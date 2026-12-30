@@ -8,7 +8,7 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
-## 5.01 (December 30, 2026, 2:45 PM)
+## 5.01 (December 30, 2026, 2:34 PM)
 
 - Version number in the corner of the game
 
@@ -22,7 +22,7 @@ An update with several changes goes up once, by its biggest one. Times are Pacif
 - Clothes stay out of stairs, slopes and legs
 - Kestrel no longer sinks into a flight of stairs
 
-## 4.10 (December 30, 2026, 12:45 PM)
+## 4.10 (December 30, 2026, 12:34 PM)
 
 - Bigger cape of real cloth, sewn on at the neck
 - All eight momentum attacks redrawn. They land from every distance
