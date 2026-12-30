@@ -1,0 +1,188 @@
+import { Move } from './poser';
+
+/**
+ * Key poses for the tricks. The left hand leads, the poser mirrors them for the right.
+ * Tricks run from 0 to 1 over their own duration. Contacts come from the simulation
+ * and override hands and feet, so these only have to describe the body around them.
+ */
+
+/** Speed vault: one hand down, both legs swing past on the other side. */
+export const VAULT = new Move([
+  {
+    t: 0,
+    pelvis: [0, 0.9, 0], turn: [18, 0, 0], spine: [10, -8, 0], head: [-14, 0, 0],
+    armL: [62, 8, 0, 35, 0], armR: [-30, 14, 0, 70, 0], legL: [-22, 2, 0, 20, 25], legR: [58, 6, 0, 70, 10],
+  },
+  {
+    t: 0.32,
+    pelvis: [-0.06, 0.52, 0], turn: [34, 6, 28], spine: [16, -10, 10], head: [-36, 4, -20],
+    armL: [56, 20, 0, 20, 0], armR: [-10, 44, 0, 60, 0], legL: [40, -20, 0, 74, 25], legR: [82, 24, 0, 48, 20],
+  },
+  {
+    t: 0.54,
+    pelvis: [-0.1, 0.38, 0], turn: [22, 8, 42], spine: [18, -12, 8], head: [-24, 6, -30],
+    armL: [14, 26, 0, 10, 0], armR: [16, 44, 0, 45, 0], legL: [92, -24, 0, 80, 28], legR: [94, 14, 0, 26, 22],
+  },
+  {
+    t: 0.8,
+    pelvis: [-0.02, 0.7, 0], turn: [8, 4, 12], spine: [14, 10, 2], head: [-12, 0, -8],
+    armL: [-28, 24, 0, 40, 0], armR: [42, 26, 0, 60, 0], legL: [66, -6, 0, 92, 20], legR: [54, 6, 0, 26, 0],
+  },
+  {
+    t: 1,
+    pelvis: [0, 0.9, 0], turn: [12, 0, 0], spine: [8, 8, 0], head: [-8, 0, 0],
+    armL: [-26, 14, 0, 70, 0], armR: [38, 10, 0, 80, 0], legL: [26, 2, 0, 88, 20], legR: [28, 2, 0, 20, 0],
+  },
+]);
+
+/** Kong vault: dives onto both hands, knees tuck through between the arms. */
+export const KONG = new Move([
+  {
+    t: 0,
+    pelvis: [0, 0.92, 0], turn: [28, 0, 0], spine: [10, 0, 0], head: [-24, 0, 0],
+    armL: [92, 8, 0, 35, 0], armR: [92, 8, 0, 35, 0], legL: [-24, 2, 0, 15, 30], legR: [20, 2, 0, 60, 20],
+  },
+  {
+    t: 0.3,
+    pelvis: [0, 0.5, 0], turn: [76, 0, 0], spine: [4, 0, 0], head: [-52, 0, 0],
+    armL: [112, 6, 0, 14, 0], armR: [112, 6, 0, 14, 0], legL: [-4, 6, 0, 30, 35], legR: [8, 6, 0, 45, 35],
+  },
+  {
+    t: 0.52,
+    pelvis: [0, 0.46, 0], turn: [56, 0, 0], spine: [22, 0, 0], head: [-46, 0, 0],
+    armL: [44, 12, 0, 8, 0], armR: [44, 12, 0, 8, 0], legL: [122, 4, 0, 134, 20], legR: [122, 4, 0, 134, 20],
+  },
+  {
+    t: 0.76,
+    pelvis: [0, 0.68, 0], turn: [10, 0, 0], spine: [22, 0, 0], head: [-12, 0, 0],
+    armL: [-40, 22, 0, 24, 0], armR: [-40, 22, 0, 24, 0], legL: [66, 4, 0, 62, 5], legR: [84, 4, 0, 52, 0],
+  },
+  {
+    t: 1,
+    pelvis: [0, 0.88, 0], turn: [14, 0, 0], spine: [12, 0, 0], head: [-10, 0, 0],
+    armL: [-24, 18, 0, 50, 0], armR: [10, 18, 0, 60, 0], legL: [0, 2, 0, 64, 20], legR: [34, 2, 0, 24, 0],
+  },
+]);
+
+/** A quick step up: one hand on top, the other side's foot follows. */
+export const HOP = new Move([
+  {
+    t: 0,
+    pelvis: [0, 0.9, 0], turn: [20, 0, 0], spine: [10, -6, 0], head: [-16, 0, 0],
+    armL: [60, 8, 0, 35, 0], armR: [-28, 14, 0, 70, 0], legL: [-18, 2, 0, 20, 25], legR: [56, 4, 0, 80, 5],
+  },
+  {
+    t: 0.4,
+    pelvis: [0, 0.72, 0], turn: [36, 0, 8], spine: [16, -6, 4], head: [-32, 0, -8],
+    armL: [42, 16, 0, 16, 0], armR: [-12, 34, 0, 60, 0], legL: [-14, 4, 0, 50, 30], legR: [98, 8, 0, 104, 0],
+  },
+  {
+    t: 0.72,
+    pelvis: [0, 0.72, 0], turn: [30, 0, 0], spine: [14, 6, 0], head: [-26, 0, 0],
+    armL: [-20, 20, 0, 40, 0], armR: [40, 16, 0, 70, 0], legL: [20, 4, 0, 92, 25], legR: [84, 4, 0, 84, 0],
+  },
+  {
+    t: 1,
+    pelvis: [0, 0.9, 0], turn: [16, 0, 0], spine: [8, 8, 0], head: [-12, 0, 0],
+    armL: [-30, 14, 0, 70, 0], armR: [40, 10, 0, 80, 0], legL: [40, 2, 0, 80, 10], legR: [2, 2, 0, 12, 8],
+  },
+]);
+
+/** Pull up, press down, step on top. */
+export const MANTLE = new Move([
+  {
+    t: 0,
+    pelvis: [0, 0.96, 0], turn: [-4, 0, 0], spine: [-6, 0, 0], head: [-26, 0, 0],
+    armL: [168, 8, 0, 14, 0], armR: [168, 8, 0, 14, 0], legL: [34, 4, 0, 52, 5], legR: [8, 4, 0, 30, 25],
+  },
+  {
+    t: 0.24,
+    pelvis: [0, 0.96, -0.02], turn: [2, 0, 0], spine: [4, 0, 0], head: [-26, 0, 0],
+    armL: [142, 22, 0, 78, 0], armR: [142, 22, 0, 78, 0], legL: [64, 6, 0, 84, 0], legR: [-4, 4, 0, 30, 30],
+  },
+  {
+    t: 0.46,
+    pelvis: [0, 0.94, -0.04], turn: [26, 0, 0], spine: [22, 0, 0], head: [-34, 0, 0],
+    armL: [40, 34, 0, 100, 0], armR: [40, 34, 0, 100, 0], legL: [12, 6, 0, 26, 30], legR: [34, 8, 0, 66, 20],
+  },
+  {
+    t: 0.66,
+    pelvis: [0, 0.86, -0.02], turn: [46, 0, 6], spine: [26, 0, 0], head: [-44, 0, 0],
+    armL: [16, 16, 0, 14, 0], armR: [16, 16, 0, 14, 0], legL: [-6, 4, 0, 36, 35], legR: [112, 18, 0, 126, 0],
+  },
+  {
+    t: 0.86,
+    pelvis: [0, 0.68, 0], turn: [40, 0, 0], spine: [18, 6, 0], head: [-32, 0, 0],
+    armL: [2, 18, 0, 26, 0], armR: [46, 14, 0, 60, 0], legL: [50, 6, 0, 110, 20], legR: [98, 6, 0, 104, 0],
+  },
+  {
+    t: 1,
+    pelvis: [0, 0.88, 0], turn: [18, 0, 0], spine: [10, 6, 0], head: [-14, 0, 0],
+    armL: [-22, 14, 0, 60, 0], armR: [34, 10, 0, 70, 0], legL: [46, 2, 0, 70, 0], legR: [6, 2, 0, 26, 0],
+  },
+]);
+
+/** Hanging by the hands, balls of the feet on the wall. Time is the swing: 0 out, 1 against the wall. */
+export const HANG = new Move([
+  {
+    t: 0,
+    pelvis: [0, 0.96, 0.06], turn: [-24, 0, 0], spine: [-6, 0, 0], head: [-6, 0, 0],
+    armL: [172, 6, 0, 8, 0], armR: [172, 6, 0, 8, 0], legL: [44, 4, 0, 30, 10], legR: [30, 4, 0, 36, 20],
+  },
+  {
+    t: 1,
+    pelvis: [0, 0.96, 0], turn: [-2, 0, 0], spine: [-4, 0, 0], head: [-24, 0, 0],
+    armL: [168, 8, 0, 18, 0], armR: [168, 8, 0, 18, 0], legL: [52, 6, 0, 76, 8], legR: [28, 6, 0, 56, 14],
+  },
+]);
+
+/** Down on the hip, front leg out, back leg folded under. */
+export const SLIDE = new Move([
+  {
+    t: 0,
+    pelvis: [0, 0.23, -0.2], turn: [-36, -16, 8], spine: [14, 14, 4], head: [22, 6, -8],
+    armL: [-34, 38, 0, 12, 0], armR: [34, 48, 0, 30, 0], legL: [58, 40, 24, 124, 30], legR: [42, 6, 0, 12, 14],
+  },
+]);
+/** Lower and stretched out, blended in with speed. */
+export const SLIDE_LOW = new Move([
+  {
+    t: 0,
+    pelvis: [0, 0.2, -0.26], turn: [-50, -18, 10], spine: [16, 16, 4], head: [34, 6, -8],
+    armL: [-38, 46, 0, 8, 0], armR: [26, 62, 0, 22, 0], legL: [66, 44, 26, 128, 30], legR: [36, 8, 0, 4, 16],
+  },
+]);
+
+/** Over one shoulder, once around. The turn runs through 360 degrees. */
+export const ROLL = new Move([
+  {
+    t: 0,
+    pelvis: [0, 0.78, 0], turn: [30, 0, 0], spine: [26, -6, 4], head: [14, 0, 0],
+    armL: [84, 14, 0, 40, 0], armR: [66, 14, 0, 50, 0], legL: [70, 4, 0, 96, 10], legR: [46, 4, 0, 84, 15],
+  },
+  {
+    t: 0.2,
+    pelvis: [0, 0.68, 0.1], turn: [96, 12, 8], spine: [50, -10, 8], head: [44, 0, 6],
+    armL: [100, 18, 0, 70, 0], armR: [70, 14, 0, 84, 0], legL: [76, 4, 0, 84, 25], legR: [58, 4, 0, 74, 25],
+  },
+  {
+    t: 0.42,
+    pelvis: [0, 0.5, 0.08], turn: [186, 14, 6], spine: [58, -8, 6], head: [50, 0, 6],
+    armL: [74, 14, 0, 104, 0], armR: [66, 12, 0, 104, 0], legL: [122, 4, 0, 136, 20], legR: [112, 4, 0, 130, 20],
+  },
+  {
+    t: 0.64,
+    pelvis: [0, 0.27, 0], turn: [282, 6, 2], spine: [48, 0, 0], head: [34, 0, 0],
+    armL: [62, 16, 0, 88, 0], armR: [62, 16, 0, 88, 0], legL: [118, 6, 0, 128, 10], legR: [102, 6, 0, 122, 10],
+  },
+  {
+    t: 0.82,
+    pelvis: [0, 0.5, -0.04], turn: [370, 0, 0], spine: [32, 0, 0], head: [-6, 0, 0],
+    armL: [48, 18, 0, 60, 0], armR: [30, 18, 0, 60, 0], legL: [114, 6, 0, 118, 0], legR: [70, 6, 0, 112, 20],
+  },
+  {
+    t: 1,
+    pelvis: [0, 0.86, 0], turn: [380, 0, 0], spine: [12, 8, 0], head: [-14, 0, 0],
+    armL: [-20, 14, 0, 70, 0], armR: [40, 12, 0, 80, 0], legL: [44, 2, 0, 60, 0], legR: [0, 2, 0, 56, 20],
+  },
+]);

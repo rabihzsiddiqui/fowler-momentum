@@ -1,34 +1,42 @@
-import { Euler, Quaternion, Vector3 } from 'three';
+import { Box3, Euler, Quaternion, Vector3 } from 'three';
 import { C } from '../config';
-import { TAU, UP, Spring, angleTo, damp, smoothstep } from '../core/math';
+import { TAU, UP, Spring, angleTo, clamp, damp, smoothstep } from '../core/math';
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import type { Character } from '../sim/character';
 import type { SimEvent } from '../sim/events';
+import { leftAlong } from '../sim/probes';
+import type { TrickKind } from '../sim/trick';
 import type { View } from '../sim/view';
 import { Airborne } from './airborne';
 import { BodyLayer, add } from './body';
 import { JUMP_TIMES } from './clips';
 import { Feet } from './feet';
-import { Garment, type Plane } from './garment';
+import { Garment } from './garment';
+import { lowest } from './hull';
 import { Inertializer } from './inertialize';
 import { type KestrelData, Rig } from './kestrel';
 import { Locomotion } from './locomotion';
+import { HANG, HOP, KONG, MANTLE, ROLL, SLIDE, SLIDE_LOW, VAULT } from './moves';
+import { Plants, plantWeight } from './plants';
+import { type Move, Poser, mixChannels, newChannels } from './poser';
 import { ModelSpace, Pose, type Skeleton } from './skeleton';
 
-type Source = 'run' | 'air' | 'settle';
+type Source = 'run' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll';
 
 const _q = new Quaternion();
 const _v = new Vector3();
 const _e = new Euler(0, 0, 0, 'YXZ');
+const _w = new Vector3();
 const _hit = new RayHit();
 const X = new Vector3(1, 0, 0);
 const Z = new Vector3(0, 0, 1);
+const TRICKS: Record<TrickKind, Move> = { vault: VAULT, kong: KONG, hop: HOP, mantle: MANTLE };
 
 /**
  * Turns the movement state into a pose, once per drawn frame.
  *
- *   baked clip -> inertialization -> body layers -> feet IK -> cloth -> bones
+ *   baked clip or key poses -> inertialization -> body layers -> feet IK -> planted hands and feet -> cloth -> bones
  *
  * It only reads the character. Nothing here feeds back into movement.
  */
@@ -44,6 +52,11 @@ export class Animator {
   private readonly blend: Inertializer;
   private readonly air: Airborne;
   private readonly cloth: Garment;
+  readonly plants: Plants;
+  private readonly poser: Poser;
+  private readonly scratch: Pose;
+  private readonly keys = newChannels();
+  private readonly keysB = newChannels();
 
   /** Where the model stands in the world this frame. */
   readonly position = new Vector3();
@@ -59,7 +72,14 @@ export class Animator {
   private readonly pivot = new Spring();
   private readonly ankles: [Vector3, Vector3] = [new Vector3(), new Vector3()];
   private readonly soles: [Quaternion, Quaternion] = [new Quaternion(), new Quaternion()];
-  private readonly floor: Plane = { point: new Vector3(), normal: new Vector3(0, 1, 0) };
+  /** How far stride warping moved each ankle. Fades when another source takes over. */
+  private readonly warp: [Vector3, Vector3] = [new Vector3(), new Vector3()];
+  private warpWeight = 1;
+  /** Ground she is laid out along while sliding and rolling. */
+  private readonly surface = new Vector3(0, 1, 0);
+  private readonly swing = new Spring(1);
+  private side: 1 | -1 = 1;
+  private readonly around = new Box3();
 
   constructor(data: KestrelData) {
     this.data = data;
@@ -73,6 +93,9 @@ export class Animator {
     this.feet = new Feet(this.sk);
     this.body = new BodyLayer(this.sk);
     this.cloth = new Garment(this.sk);
+    this.plants = new Plants(this.sk);
+    this.poser = new Poser(this.sk);
+    this.scratch = new Pose(this.sk);
   }
 
   private use(source: Source, halflife: number): void {
@@ -90,7 +113,8 @@ export class Animator {
         break;
       }
       case 'land':
-        this.body.land(e.impact);
+        this.body.land(e.kind === 'roll' ? e.impact * 0.35 : e.impact);
+        if (e.kind === 'roll' || c.state === 'slide') break;
         if (c.speed > 1.5) {
           this.gait.stepInto(this.air.mirrored ? 1 : 0);
           this.use('run', C.blend.land);
@@ -98,6 +122,15 @@ export class Animator {
           this.settleTime = JUMP_TIMES.land;
           this.use('settle', C.blend.land);
         }
+        break;
+      case 'trick':
+        this.side = c.trick!.side;
+        this.use('trick', C.blend.trick);
+        break;
+      case 'grab':
+        // She swings in with the speed she arrived at.
+        this.swing.set(1 - Math.min(1, e.speed * 0.09 * C.hands.swing), -e.speed * 0.9 * C.hands.swing);
+        this.use('hang', C.blend.trick);
         break;
       case 'respawn':
         this.reset(c);
@@ -110,6 +143,8 @@ export class Animator {
     this.body.reset();
     this.feet.reset();
     this.cloth.reset();
+    this.plants.clear();
+    this.surface.copy(UP);
     this.source = 'run';
     this.gait.run = 0;
     this.lastVel.set(0, 0, 0);
@@ -121,11 +156,8 @@ export class Animator {
   update(c: Character, view: View, events: readonly SimEvent[], world: CollisionWorld, dt: number): void {
     if (dt <= 0) return;
     for (const e of events) this.onEvent(e, c);
+    this.follow(c);
     const grounded = c.ground.on;
-    if (!grounded && this.source !== 'air' && c.state === 'air') {
-      this.air.start('fall', 0, false);
-      this.use('air', C.blend.fall);
-    }
 
     // Movement in her own space
     this.yawTurn.setFromAxisAngle(UP, view.yaw);
@@ -147,8 +179,10 @@ export class Animator {
       this.settleTime += dt;
       this.data.clips.Jump.sample(this.settleTime, this.pose);
       if (view.speed > 0.8 || this.settleTime > this.data.clips.Jump.duration - 0.25) this.use('run', view.speed > 0.8 ? 0.07 : 0.14);
-    } else {
+    } else if (this.source === 'run') {
       this.gait.evaluate(this.pose);
+    } else {
+      this.keyed(c, view, dt);
     }
     this.blend.apply(this.pose, dt);
 
@@ -159,7 +193,16 @@ export class Animator {
       const foot = k === 0 ? b.foot_l : b.foot_r;
       this.ankles[k].copy(this.model.pos[foot]);
       this.soles[k].copy(this.model.rot[foot]);
-      if (this.source === 'run') this.gait.warp(this.ankles[k], k);
+      if (this.source === 'run') {
+        this.warpWeight = Math.min(1, this.warpWeight + dt / 0.12);
+        this.warp[k].copy(this.ankles[k]);
+        this.gait.warp(this.warp[k], k);
+        this.warp[k].sub(this.ankles[k]).multiplyScalar(this.warpWeight);
+      } else {
+        this.warpWeight = 0;
+        this.warp[k].multiplyScalar(1 - damp(0.04, dt));
+      }
+      this.ankles[k].add(this.warp[k]);
     }
 
     // Body layers
@@ -169,7 +212,12 @@ export class Animator {
     if (this.source === 'air') this.brace(view.vel.y, dt);
     this.model.solve(this.pose);
 
+    this.rest(c, dt);
+
+    const standing = grounded && (this.source === 'run' || this.source === 'settle');
     this.place(view, grounded, dt, c);
+    this.position.addScaledVector(this.surface, this.lift);
+    this.plants.reach(this.model, this.position, this.rotation, dt);
     this.feet.update(
       {
         pose: this.pose,
@@ -180,15 +228,18 @@ export class Animator {
         ankles: this.ankles,
         soles: this.soles,
         contact: this.source === 'run' ? this.gait.contact : BOTH,
-        grounded,
+        grounded: standing,
         velocity: view.vel,
       },
       world,
       dt,
     );
+    this.sinceTrick = this.source === 'trick' ? 0 : this.sinceTrick + dt;
+    if (c.trick && this.sinceTrick < 0.4) this.plants.clearLegs(this.pose, this.model, this.position, this.rotation, c.trick.over);
+    this.plants.solve(this.pose, this.model, this.position, this.rotation, dt);
 
-    this.floor.point.copy(this.position);
-    this.floor.normal.copy(grounded ? c.ground.normal : UP);
+    this.around.setFromCenterAndSize(_v.copy(this.position).setY(this.position.y + 0.8), _w.set(3, 3.4, 3));
+    const solids = world.query(this.around);
     this.cloth.update(
       {
         pose: this.pose,
@@ -197,8 +248,8 @@ export class Animator {
         rotation: this.rotation,
         velocity: view.vel,
         velocityStep: step,
-        planes: grounded ? [this.floor] : [],
-        loose: 1,
+        solids,
+        loose: this.source === 'roll' ? 0.2 : 1,
       },
       dt,
     );
@@ -206,6 +257,84 @@ export class Animator {
     this.rig.object.position.copy(this.position);
     this.rig.object.quaternion.copy(this.rotation);
     this.rig.apply(this.pose);
+  }
+
+  /** Picks the source of the base pose from the movement state. */
+  private follow(c: Character): void {
+    const { state } = c;
+    if (state === 'air' && this.source !== 'air') {
+      this.air.start('fall', 0, false);
+      this.use('air', C.blend.fall);
+    } else if (state === 'slide' && this.source !== 'slide') {
+      this.side = c.lead;
+      this.use('slide', C.blend.trick * 1.3);
+    } else if (state === 'roll' && this.source !== 'roll') {
+      this.side = c.lead;
+      this.use('roll', C.blend.trick);
+    } else if ((state === 'ground' || state === 'squat') && this.source !== 'run' && this.source !== 'settle') {
+      // Out of a trick on the foot that is in front.
+      const front = this.source === 'trick' && (c.trick?.kind === 'vault' || c.trick?.kind === 'kong') ? 1 : 0;
+      if (c.speed > 1.5) this.gait.stepInto((this.side === 1 ? front : 1 - front) as 0 | 1);
+      this.use('run', C.blend.trickOut);
+    }
+  }
+
+  /** Base pose for everything the file has no clip for: key poses on top of the idle, with its hands, face and cloth. */
+  private keyed(c: Character, view: View, dt: number): void {
+    const out = this.scratch;
+    this.data.clips.Idle_Bolt.sample(c.clock, out);
+    const { hands, feet } = this.plants;
+    if (this.source === 'trick' && c.trick) {
+      const t = c.trick;
+      TRICKS[t.kind].sample(view.time / t.duration, this.keys);
+      for (const k of [0, 1] as const) {
+        const hand = t.hands[k];
+        const foot = t.feet[k];
+        if (hand) hands[k].set(hand, plantWeight(hand, view.time));
+        if (foot) feet[k].set(foot, plantWeight(foot, view.time, 0.09));
+      }
+    } else if (this.source === 'hang' && c.hang) {
+      this.side = 1;
+      this.swing.updateBouncy(1, 0.16, 0.55, dt);
+      HANG.sample(this.swing.x, this.keys);
+      this.hangPlants(c, dt);
+    } else if (this.source === 'slide') {
+      SLIDE.sample(0, this.keys);
+      mixChannels(this.keys, SLIDE_LOW.sample(0, this.keysB), smoothstep(6, 13, view.speed));
+    } else if (this.source === 'roll') {
+      ROLL.sample(view.time / C.roll.time, this.keys);
+    }
+    this.poser.write(this.keys, out);
+    if (this.side === 1) this.pose.copy(out);
+    else this.pose.mirrorFrom(out, this.sk);
+  }
+
+  private hangPlants(c: Character, dt: number): void {
+    const h = c.hang!;
+    const left = leftAlong(h.out);
+    const glide = damp(0.035, dt);
+    const ease = smoothstep(0, Math.max(0.04, C.ledge.snapTime * 0.85), c.time);
+    for (const k of [0, 1] as const) {
+      const s = k === 0 ? 1 : -1;
+      const point = _w.copy(h.hands[k]).addScaledVector(h.out, -0.055);
+      this.plants.hands[k].set({ point, normal: UP, along: _v.copy(h.out).negate() }, ease, glide);
+      // Balls of the feet on the wall, one a little higher. They lift off while she swings out.
+      point.copy(h.edge).addScaledVector(left, s * 0.12).addScaledVector(UP, -1.5 - (k === 0 ? 0 : 0.17));
+      const pressed = Math.max(0, 1 - Math.abs(1 - this.swing.x) * 3.5) * ease;
+      this.plants.feet[k].set({ point, normal: h.out, along: UP }, pressed, glide);
+    }
+  }
+
+  private sinceTrick = 9;
+  private lift = 0;
+  private lying = 0;
+  /** Slides and rolls: whatever part of her is lowest rests on the ground, no more and no less. */
+  private rest(c: Character, dt: number): void {
+    const flat = (this.source === 'slide' || this.source === 'roll') && c.ground.on;
+    this.lying += ((flat ? 1 : 0) - this.lying) * damp(0.03, dt);
+    this.lift = 0;
+    if (this.lying < 0.01) return;
+    this.lift = clamp(-lowest(this.data.hull, this.model), -0.3, 0.3) * this.lying;
   }
 
   /** Puts the model at her feet, tilted by the lean, with step edges smoothed out. */
@@ -217,8 +346,13 @@ export class Animator {
     this.stepOffset *= 1 - damp(C.feet.stepSmooth, dt);
     if (Math.abs(this.stepOffset) > 0.6) this.stepOffset = 0.6 * Math.sign(this.stepOffset);
 
+    const flat = this.source === 'slide' || this.source === 'roll';
+    if (!grounded || flat || this.source === 'trick' || this.source === 'hang') this.body.relax(dt);
     _e.set(this.body.tiltX.x, view.yaw, this.body.tiltZ.x);
     this.rotation.setFromEuler(_e);
+    // Low moves lie along the slope instead of standing upright on it.
+    this.surface.lerp(flat && grounded ? c.ground.normal : UP, damp(0.05, dt)).normalize();
+    this.rotation.premultiply(_q.setFromUnitVectors(UP, this.surface));
     // On the ground she leans around her feet, in the air around her hips.
     this.pivot.update(grounded ? 0 : 0.95, 0.05, dt);
     _v.set(0, this.pivot.x, 0);

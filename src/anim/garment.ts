@@ -1,12 +1,8 @@
 import { Quaternion, Vector3 } from 'three';
 import { C } from '../config';
 import { clamp, saturate, smoothstep } from '../core/math';
+import type { Collider } from '../physics/colliders';
 import type { GarmentBone, ModelSpace, Pose, Skeleton } from './skeleton';
-
-export interface Plane {
-  point: Vector3;
-  normal: Vector3;
-}
 
 export interface GarmentInput {
   pose: Pose;
@@ -17,8 +13,8 @@ export interface GarmentInput {
   velocity: Vector3;
   /** Change of velocity this frame that the clips know nothing about. */
   velocityStep: Vector3;
-  /** Ground, and walls she is pressed against. Cloth stays in front of them. */
-  planes: Plane[];
+  /** Everything solid close to her. Cloth stays outside of it. */
+  solids: readonly Collider[];
   /** 1 lets cloth hang freely, 0 glues it to her, for tight spins. */
   loose: number;
 }
@@ -181,10 +177,7 @@ export class Garment {
         pushOut(p.at, this.legs[0]);
         pushOut(p.at, this.legs[2]);
       }
-      for (const plane of input.planes) {
-        const d = _v.subVectors(p.at, plane.point).dot(plane.normal);
-        if (d < 0.02) p.at.addScaledVector(plane.normal, 0.02 - d);
-      }
+      keepOut(p.at, input.solids, 0.02);
 
       // Cloth does not stretch: keep the length to the bone above.
       if (p.above >= 0) {
@@ -193,10 +186,7 @@ export class Garment {
         _v.subVectors(p.at, above.at);
         const now = _v.length();
         if (now > 1e-5) p.at.copy(above.at).addScaledVector(_v, clamp(now, length * 0.82, length * 1.06) / now);
-        for (const plane of input.planes) {
-          const d = _v.subVectors(p.at, plane.point).dot(plane.normal);
-          if (d < 0.012) p.at.addScaledVector(plane.normal, 0.012 - d);
-        }
+        keepOut(p.at, input.solids, 0.012);
         _d.subVectors(p.held, above.held).normalize();
         _q.setFromUnitVectors(_d, _v.subVectors(p.at, above.at).normalize());
       } else {
@@ -247,6 +237,14 @@ function pushOut(p: Vector3, c: Capsule): void {
   _w.subVectors(p, _v);
   const d = _w.length();
   if (d < c.r && d > 1e-5) p.addScaledVector(_w, (c.r - d) / d);
+}
+
+function keepOut(p: Vector3, solids: readonly Collider[], gap: number): void {
+  for (const s of solids) {
+    if (!s.aabb.containsPoint(p)) continue;
+    const d = s.closest(p, _v, _w);
+    if (d < gap) p.copy(_v).addScaledVector(_w, gap);
+  }
 }
 
 /** Damped spring towards `target`, exact for any step. */

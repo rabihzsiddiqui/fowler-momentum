@@ -151,27 +151,27 @@ export const TOWER = [15, 12.4, 7.6, 0] as const;
 function dropTower(b: LevelBuilder): void {
   b.station('Drop tower', 38, TOWER[0], -64, 270);
   b.box(37.5, 0, -64, 6, TOWER[0], 7, 'stone');
-  b.box(32, 0, -64, 5, TOWER[1], 7, 'stone');
-  b.box(26, 0, -64, 7, TOWER[2], 7, 'stone');
+  b.box(31, 0, -64, 7, TOWER[1], 7, 'stone');
+  b.box(22.5, 0, -64, 10, TOWER[2], 7, 'stone');
   b.label('3 m', 35.2, TOWER[0] + 0.02, -64, 270, 1);
-  b.label('5 m', 30.2, TOWER[1] + 0.02, -64, 270, 1);
-  b.label('8 m', 23.4, TOWER[2] + 0.02, -64, 270, 1);
+  b.label('5 m', 28.4, TOWER[1] + 0.02, -64, 270, 1);
+  b.label('8 m', 18.4, TOWER[2] + 0.02, -64, 270, 1);
 }
 
 /** Beams at waist height and a tunnel. */
 export const BEAM_CLEARANCE = 1.02;
 function slides(b: LevelBuilder): void {
-  b.station('Slides', 15, 0, -64, 270);
+  b.station('Slides', 12, 0, -64, 270);
   const beam = (x: number, yaw = 0) => {
     b.box(x, BEAM_CLEARANCE, -64, 0.6, 1.3, 7, 'wood', { yaw, climb: false });
     for (const z of [-67.2, -60.8]) b.box(x, 0, z, 0.7, BEAM_CLEARANCE, 0.6, 'wood', { climb: false });
   };
-  beam(9);
-  beam(3);
+  beam(5);
+  beam(-1);
   // Tunnel
-  b.box(-8, BEAM_CLEARANCE + 0.1, -64, 8, 1.6, 7, 'stone', { climb: false });
-  b.box(-8, 0, -61, 8, BEAM_CLEARANCE + 0.1, 1, 'stone', { climb: false });
-  b.box(-8, 0, -67, 8, BEAM_CLEARANCE + 0.1, 1, 'stone', { climb: false });
+  b.box(-12, BEAM_CLEARANCE + 0.1, -64, 8, 1.6, 7, 'stone', { climb: false });
+  b.box(-12, 0, -61, 8, BEAM_CLEARANCE + 0.1, 1, 'stone', { climb: false });
+  b.box(-12, 0, -67, 8, BEAM_CLEARANCE + 0.1, 1, 'stone', { climb: false });
 }
 
 /** Open ring for the fight. */

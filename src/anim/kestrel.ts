@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import url from '../../assets/kestrel.glb?url';
 import { CLIPS, Clip, type ClipName, type Gait, readGait } from './clips';
+import { type BoneHull, readHull } from './hull';
 import { MORPHS, type Pose, Skeleton } from './skeleton';
 
 export type RunName = 'Run_Forward' | 'Run_Back' | 'Run_Left' | 'Run_Right';
@@ -13,6 +14,7 @@ export interface KestrelData {
   skeleton: Skeleton;
   clips: Record<ClipName, Clip>;
   gaits: Record<RunName, Gait>;
+  hull: BoneHull[];
 }
 
 export async function loadKestrel(): Promise<KestrelData> {
@@ -37,7 +39,7 @@ export async function loadKestrel(): Promise<KestrelData> {
     Run_Left: readGait(clips.Run_Left, new Vector3(1, 0, 0), skeleton),
     Run_Right: readGait(clips.Run_Right, new Vector3(-1, 0, 0), skeleton),
   };
-  return { scene: gltf.scene as Group, skeleton, clips, gaits };
+  return { scene: gltf.scene as Group, skeleton, clips, gaits, hull: readHull(gltf.scene, skeleton) };
 }
 
 /** One drawable Kestrel. Takes a finished pose and puts it on the bones. */

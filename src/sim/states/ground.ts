@@ -1,6 +1,7 @@
 import { C } from '../../config';
-import { DEG, lerp, saturate, yawOf } from '../../core/math';
+import { lerp, saturate, yawOf } from '../../core/math';
 import type { Character, State } from '../character';
+import { groundTricks } from './tricks';
 
 /** Standing, running and sprinting. */
 export const ground: State = {
@@ -10,8 +11,13 @@ export const ground: State = {
   },
 
   tick(c, dt) {
+    if (groundTricks(c, c.jumpBuffer > 0)) return;
     if (c.jumpBuffer > 0) {
       c.go('squat');
+      return;
+    }
+    if (c.crouchBuffer > 0) {
+      c.go(c.speed > C.slide.minSpeed ? 'slide' : 'roll');
       return;
     }
     groundMove(c, dt);
@@ -50,5 +56,3 @@ export function stick(c: Character, grade: number): boolean {
   c.go('air');
   return false;
 }
-
-export const facingError = (c: Character) => Math.abs(yawOf(c.vel.x, c.vel.z) - c.yaw) / DEG;

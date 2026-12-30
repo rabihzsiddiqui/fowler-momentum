@@ -2,6 +2,7 @@ import { C } from '../../config';
 import { yawOf } from '../../core/math';
 import type { Character, State } from '../character';
 import { gravityAt } from '../jump';
+import { airLedge } from './hang';
 
 export const air: State = {
   tick(c, dt) {
@@ -30,6 +31,7 @@ export const air: State = {
     }
 
     fall(c, dt / 2);
+    if (airLedge(c)) return;
     c.steerAir(dt);
     if (c.speed > 1) c.face(yawOf(vel.x, vel.z), dt, C.run.facingHalflife * 1.8);
 

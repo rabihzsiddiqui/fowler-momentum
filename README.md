@@ -21,6 +21,11 @@ npm run build    # type check and production build in dist/
 | Look | Mouse (click to capture) | Right stick |
 | Sprint | Shift | RT or L3 |
 | Jump, and again in the air | Space | A |
+| Slide while running, roll while standing | C or Ctrl | B |
+| Roll out of a drop | C or Ctrl just before landing | B |
+| Vault | Run at anything up to waist height | |
+| Climb | Jump at a wall, keep holding forward to pull up | |
+| On a ledge | Sideways to shimmy, C to drop, away and Space to kick off | |
 | Restart at the current station | R | |
 | Tuning panel | ` | |
 
@@ -43,7 +48,10 @@ Each drawn frame goes through these steps in `src/anim/animator.ts`:
 2. Inertialization, which absorbs every switch between clips
 3. Body layers: lean, counter swing, trailing limbs, knee bend
 4. Foot locking and leg IK
-5. Skirt and cape: baked movement plus trailing, hanging and leg contact
+5. Planted hands and feet for tricks, with the body moved until the arms reach
+6. Skirt and cape: baked movement plus trailing, hanging, leg contact and solid geometry
+
+Tricks have no baked clip. They are key poses in `src/anim/moves.ts`, written in body language (bend, turn, lean, lift, elbow) and mirrored for the other side. The simulation fixes the contact points when a trick starts, and hands and feet are pinned to them.
 
 The simulation runs in fixed ticks of 1/120 s. Drawing interpolates between ticks.
 
@@ -66,3 +74,12 @@ The simulation runs in fixed ticks of 1/120 s. Drawing interpolates between tick
 - On top: stride warping, foot locking, feet on slopes and steps, lean into turns, speed changes and slopes, hip and shoulder counter swing, trailing arms, spine and head, landing knee bend.
 - Skirt and cape keep their baked movement and also trail behind turns, hang when she tilts and follow legs that IK moved.
 - Measured foot slip while planted: 0.00 m/s at 1.9, 3.8, 5.7, 7.6 and 11.8 m/s, on stairs, uphill and in circles. Up to 0.11 m/s on the downhill ramp. One frame on the tilted rooftops still slips.
+
+### Session 3: tricks
+
+- Speed vault, two-handed kong for deep blocks, quick hop onto low ones, full mantle, ledge grab with swing, shimmy and kick off, slide, roll.
+- Motion warping: a trick is a path through key moments pinned to the obstacle. It starts at the position and speed she arrives with, so any approach meets the edge exactly.
+- Hand IK puts the centre of each palm on the edge. When an arm is too short the whole body gives way. Measured palm error while planted: 0.000 m on every trick.
+- Free legs lift over the obstacle, slides and rolls rest on the lowest point of her real outline and lie along the slope.
+- Skirt and cape stay outside of solid geometry.
+- Drops above 4.2 m end in a roll. Crouch just before touching down to roll out of smaller ones.

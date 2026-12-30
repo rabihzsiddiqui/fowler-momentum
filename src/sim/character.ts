@@ -8,7 +8,12 @@ import { Intent } from './intent';
 import { jumpSpeed } from './jump';
 import { air } from './states/air';
 import { ground } from './states/ground';
+import { hang } from './states/hang';
+import { roll } from './states/roll';
+import { slide } from './states/slide';
 import { squat } from './states/squat';
+import { trick } from './states/tricks';
+import type { Hang, Trick } from './trick';
 
 export interface State {
   enter?(c: Character, from: StateId): void;
@@ -16,7 +21,7 @@ export interface State {
   exit?(c: Character, to: StateId): void;
 }
 
-const STATES = { ground, squat, air } satisfies Record<string, State>;
+const STATES = { ground, squat, air, slide, roll, trick, hang } satisfies Record<string, State>;
 export type StateId = keyof typeof STATES;
 
 const _o = new Vector3();
@@ -51,6 +56,14 @@ export class Character {
   /** Seconds since she last stood on something. */
   offGround = 0;
   jumpBuffer = 0;
+  crouchBuffer = 0;
+  /** Seconds until she may grab a ledge again. */
+  noGrab = 0;
+  /** The current trick while the state is `trick`, and the ledge while it is `hang`. */
+  trick: Trick | null = null;
+  hang: Hang | null = null;
+  /** Hand and foot that lead next: 1 left, -1 right. Alternates. */
+  lead: 1 | -1 = 1;
   airJumps = 0;
   /** True while the current air time came from a jump, which is what earns the apex hang. */
   jumped = false;
@@ -76,7 +89,7 @@ export class Character {
   }
   /** Current capsule height. Low states shrink it. */
   get height(): number {
-    return C.body.height;
+    return this.state === 'slide' || this.state === 'roll' ? C.body.crouchHeight : C.body.height;
   }
 
   teleport(at: Vector3, yaw: number): void {
@@ -105,6 +118,8 @@ export class Character {
     this.landing.since += dt;
     this.offGround = this.ground.on ? 0 : this.offGround + dt;
     this.jumpBuffer = this.intent.jump ? C.jump.buffer : Math.max(0, this.jumpBuffer - dt);
+    this.crouchBuffer = this.intent.crouch ? C.roll.buffer : Math.max(0, this.crouchBuffer - dt);
+    this.noGrab = Math.max(0, this.noGrab - dt);
     (STATES[this.state] as State).tick(this, dt);
     this.intent.clearPresses();
     if (this.pos.y < -30) this.respawn();
@@ -287,7 +302,10 @@ export class Character {
   land(): void {
     const impact = -this.vel.y;
     const fall = Math.max(0, this.peakY - this.ground.y);
-    const kind: LandingKind = fall < C.land.softHeight ? 'soft' : 'hard';
+    const asked = this.crouchBuffer > 0;
+    let kind: LandingKind = fall < C.land.softHeight ? 'soft' : 'hard';
+    if (fall > C.land.rollHeight || (asked && fall > C.roll.minFall)) kind = 'roll';
+    if (fall > C.land.ragdollHeight && !asked) kind = 'crash';
     this.pos.y = this.ground.y;
     this.vel.y = 0;
     this.ground.on = true;
@@ -295,17 +313,18 @@ export class Character {
     this.landing.impact = impact;
     this.landing.fall = fall;
     this.landing.since = 0;
-    if (kind === 'hard') {
-      this.vel.x *= C.land.hardKeep;
-      this.vel.z *= C.land.hardKeep;
-    }
+    const keep = kind === 'soft' ? 1 : kind === 'roll' ? C.roll.keep : kind === 'hard' ? C.land.hardKeep : 0.2;
+    this.vel.x *= keep;
+    this.vel.z *= keep;
     this.events.push({ type: 'land', impact, fall, kind });
-    this.go('ground');
+    if (kind === 'roll') this.go('roll');
+    else if (kind === 'soft' && this.intent.crouchHeld && this.speed > C.slide.minSpeed) this.go('slide');
+    else this.go('ground');
   }
 
   /** 0 right after a hard landing, 1 once she has recovered. */
   recovery(): number {
-    if (this.landing.kind === 'soft') return 1;
+    if (this.landing.kind === 'soft' || this.landing.kind === 'roll') return 1;
     return saturate(this.landing.since / Math.max(C.land.hardTime, 1e-3));
   }
 
