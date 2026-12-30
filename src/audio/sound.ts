@@ -1,4 +1,5 @@
 import type { PerspectiveCamera, Vector3 } from 'three';
+import { MEET } from '../anim/fusion';
 import { C } from '../config';
 import { clamp } from '../core/math';
 import type { Foe } from '../sim/combat/foe';
@@ -134,9 +135,20 @@ export class Sound {
   }
 
   /** Metal or glass. */
-  private ring(at: Place, pitch: number, gain: number, time = 0.3): void {
+  private ring(at: Place, pitch: number, gain: number, time = 0.3, delay = 0): void {
     const n = this.place(at);
-    for (const [k, g] of [[1, 1], [2.76, 0.5], [5.4, 0.28]] as const) this.tone(n, { type: 'triangle', from: pitch * k, to: pitch * k * 0.985, time: time / Math.sqrt(k), gain: gain * g, attack: 0.002 });
+    for (const [k, g] of [[1, 1], [2.76, 0.5], [5.4, 0.28]] as const) this.tone(n, { type: 'triangle', from: pitch * k, to: pitch * k * 0.985, time: time / Math.sqrt(k), gain: gain * g, attack: 0.002, delay });
+  }
+
+  /** Two daggers become one sword, or part again: a breath of air, the clang when they touch, and light that runs up or down the blade. */
+  private join(one: boolean): void {
+    const whole = C.weapons.fuse;
+    const meet = whole * (one ? MEET : 1 - MEET);
+    this.whoosh(null, 1100, 0.12, meet);
+    this.ring(null, one ? 1500 : 1040, 0.08, 0.25, meet);
+    this.ring(null, one ? 1040 : 1620, 0.08, one ? 0.6 : 0.3, meet + 0.03);
+    const glow = one ? meet : meet - whole * 0.38;
+    this.tone(this.out, { from: one ? 420 : 1300, to: one ? 1300 : 420, time: whole * 0.4, gain: 0.07, attack: 0.05, delay: Math.max(0, glow) });
   }
 
   private endHum(): void {
@@ -164,6 +176,7 @@ export class Sound {
         } else this.tone(this.out, { type: 'triangle', from: 900, to: 620, time: 0.12, gain: 0.07 });
         return;
       case 'style':
+        if (e.arms !== 'hands' && e.from !== 'hands') return this.join(e.arms === 'sword');
         this.ring(null, e.arms === 'daggers' ? 1500 : e.arms === 'sword' ? 1040 : 760, 0.09, e.arms === 'sword' ? 0.4 : 0.22);
         return;
       case 'strike':

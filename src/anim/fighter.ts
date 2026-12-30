@@ -8,6 +8,7 @@ import type { View } from '../sim/view';
 import { add } from './body';
 import { Contact, type Mark } from './contact';
 import { type CastPose, CASTS } from './casts';
+import { Fusion } from './fusion';
 import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, DROP_AIR, DROP_LAND, DROP_ONTO, DROP_ONTO_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import type { KestrelData } from './kestrel';
@@ -16,6 +17,7 @@ import { type Chain, type Cut, FOOT, type Grip, type Move, Poser, bodyTurn, mirr
 import { SWORD_CHARGE, SWORD_DIVE_AIR, SWORD_DIVE_LAND, SWORD_DIVE_STEPS, SWORD_GUARD, SWORD_STANCE } from './swordMoves';
 import { ModelSpace, Pose, type Skeleton, nlerp } from './skeleton';
 import { type StrikePose, strikePose } from './strikes';
+import { FUSE } from './strikes/fuse';
 import { PUSH_OFF } from './strikes/rush';
 import { READY } from './strikes/stance';
 import { type Mood, Weight, strikeMood } from './weight';
@@ -36,6 +38,8 @@ const RECOIL = 0.26;
 const RETURN = 0.32;
 /** From the hand to the point of what is in it (m). */
 const REACH = { daggers: 0.36, sword: 0.85, hands: 0 } as const;
+/** She needs the whole weapon at once. */
+const AT_ONCE = new Set(['strike', 'rush', 'charge', 'dive', 'guard', 'dodge']);
 /** Turn of the hips in her stance, the middle of every wind-up and follow-through. */
 const REST_TURN = -24;
 
@@ -115,6 +119,13 @@ export class Fighter {
   private readonly strides: Pair<number> = [0, 0];
   /** 0 to 1: how much each dagger is there. They dissolve when a hand is needed for something else. */
   readonly daggers: Pair<number> = [0, 0];
+  /** The two daggers are the sword, taken apart. */
+  readonly fusion = new Fusion();
+  /** 0 to 1: how much there is of what she holds, dagger or sword, and how much her arms are busy joining it. */
+  private readonly drawn: Pair<number> = [0, 0];
+  private joining = 0;
+  /** 0 to 1: her left hand around the grip of its dagger. */
+  private closed = 0;
   /** The same for the sword in her right hand. */
   sword = 0;
   /** 0 to 1: the left hand is on the grip of the sword as well. */
@@ -251,6 +262,7 @@ export class Fighter {
     this.ready.set(0);
     this.aim.set(0);
     this.glow = 0;
+    this.drawn.fill(0);
   }
 
   /** Starts the baked cast over whatever she is doing. */
@@ -300,12 +312,18 @@ export class Fighter {
     const flat = t ? Math.hypot(t.pos.x - view.pos.x, t.pos.z - view.pos.z) : 1;
     this.tilt.update(this.spell && t ? clamp(Math.atan2(t.pos.y + t.height * 0.6 - view.pos.y - 1.3, Math.max(flat, 0.5)), -0.7, 0.7) : 0, 0.05, dt);
 
+    const bare = this.drawn[0] + this.drawn[1] === 0;
     for (const k of [0, 1] as const) {
       const free = !handsBusy[k] && !(k === 1 && this.spell && this.spell.time < 0.44);
-      const fade = (now: number, here: boolean) => clamp(now + (here && free ? dt / 0.14 : -dt / 0.07), 0, 1);
-      this.daggers[k] = fade(this.daggers[k], f.arms === 'daggers');
-      if (k === 1) this.sword = fade(this.sword, f.arms === 'sword');
+      this.drawn[k] = clamp(this.drawn[k] + (f.arms !== 'hands' && free ? dt / 0.14 : -dt / 0.07), 0, 1);
     }
+    const idle = c.state === 'ground' || c.state === 'squat' || c.state === 'air';
+    this.fusion.update(f.arms, !bare, AT_ONCE.has(c.state), dt);
+    this.joining = dampTo(this.joining, idle && !this.spell ? 1 : 0, 0.02, dt);
+    this.daggers[0] = this.fusion.one ? 0 : this.drawn[0];
+    this.daggers[1] = this.fusion.one ? 0 : this.drawn[1];
+    this.sword = this.fusion.one ? this.drawn[1] : 0;
+    this.closed = dampTo(this.closed, this.daggers[0], 0.025, dt);
     const punch = (c.state === 'strike' && f.strike?.series === 'light') || c.state === 'rush';
     for (const k of [0, 1] as const) {
       // The left hand has nothing to hold next to a sword either.
@@ -384,7 +402,22 @@ export class Fighter {
       for (const u of this.upper) if (u.spine) nlerp(out.rot[u.bone], clip.rot[u.bone], share);
       for (let m = 0; m < out.face.length; m++) out.face[m] = lerp(out.face[m], clip.face[m], 0.8);
     }
+    this.join(out);
     if (this.spell) this.throwSpell(this.spell, c.fight.arms === 'daggers', out);
+  }
+
+  /** Two daggers become one sword in her hands, or the other way round, whatever her legs are doing. */
+  private join(out: Pose): void {
+    const w = this.fusion.arms * this.joining;
+    if (w < 0.01) return;
+    const { written, model } = this;
+    written.copy(out);
+    FUSE.sample(this.fusion.at, this.keys);
+    this.poser.write(this.keys, written);
+    model.solve(written);
+    this.poser.aimBlades(this.keys, written, model, this.grips);
+    this.fusion.guide(this.sk, written, model, this.grips);
+    for (const u of this.upper) nlerp(out.rot[u.bone], written.rot[u.bone], u.spine ? w * 0.7 : w);
   }
 
   /** 0 to 1 until the spell leaves, 1 to 2 the recoil, 2 to 3 the way back. */
@@ -458,7 +491,7 @@ export class Fighter {
   grip(out: Pose): void {
     for (const k of [0, 1] as const) {
       if (this.fists[k] > 0.01) for (const f of this.bare[k]) nlerp(out.rot[f.bone], f.rot, this.fists[k]);
-      const w = smoothstep(0.1, 0.8, k === 1 ? Math.max(this.daggers[1], this.sword) : Math.max(this.daggers[0], this.both * this.sword));
+      const w = smoothstep(0.1, 0.8, k === 1 ? Math.max(this.daggers[1], this.sword) : Math.max(this.closed, this.both * this.sword));
       if (w > 0) for (const f of this.fist[k]) nlerp(out.rot[f.bone], f.rot, w);
     }
   }

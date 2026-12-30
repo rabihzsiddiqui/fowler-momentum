@@ -206,6 +206,7 @@ Not measured yet: the frame rate on a real graphics card.
 
 - Two sets of three strikes for every direction: none held for thrusts, forward for verticals, left and right for horizontals. The third strike of set one leads into set two and back. 24 with the daggers, 24 more with the sword.
 - X swaps the daggers for a curved sword. It is slower, reaches further, hits several opponents in a sweep, and has its own heavy spin and jump attack.
+- The sword is the two daggers in one. When she changes, her arms open like wings, the blades meet in a flash, and her left hand draws the long blade out of them. Changing back takes the same way in reverse. It happens in her arms only (`src/anim/fusion.ts`), so she keeps running and jumping, and an attack in the middle of it has the finished weapon at once. `Weapons` in the panel has its length.
 - Both weapons are modelled after Rabih's pictures. The daggers are larger than before.
 - Every strike is drawn around the moment of the hit: that is where the picture freezes, the blade is on the target, its edge leads and her eyes are on the opponent.
 - Side attacks step 0.15 m, before it was 0.75 m each time (`travel` of the horizontals in the panel).
