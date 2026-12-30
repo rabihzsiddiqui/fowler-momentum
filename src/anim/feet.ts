@@ -5,6 +5,7 @@ import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import type { BoneHull } from './hull';
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
+import { ANKLE } from './locomotion';
 import type { ModelSpace, Pose, Skeleton } from './skeleton';
 
 const _w = new Vector3();
@@ -14,11 +15,14 @@ const _from = new Vector3();
 const _down = new Vector3();
 const _q = new Quaternion();
 const _r = new Quaternion();
+const _ball = new Vector3();
 const _hit = new RayHit();
 const _ahead = new RayHit();
 const KNEE = new Vector3(1, 0, 0);
 /** Toes in front of the ankle (m). */
 const TOE = 0.2;
+/** From the ankle to the ball of her foot. */
+const BALL = new Vector3(0, -(ANKLE - 0.02), 0.125);
 
 export interface FeetInput {
   pose: Pose;
@@ -42,6 +46,8 @@ export interface FeetInput {
   /** Standing rather than running: a foot left behind is picked up and put back under her. */
   standing: boolean;
   velocity: Vector3;
+  /** Her feet turn on their toes: a planted one is held by the ball, so the heel can rise and swing out. */
+  toes: boolean;
 }
 
 class Foot {
@@ -111,6 +117,10 @@ export class Feet {
       const contact = grounded && input.contact[k];
       const animated = _w.copy(input.ankles[k]).applyQuaternion(input.steps).add(position);
 
+      const ball = _ball.set(0, 0, 0);
+      if (input.toes) ball.copy(BALL).applyQuaternion(input.soles[k]).applyQuaternion(input.steps);
+      animated.add(ball);
+
       if (foot.step >= 0) {
         foot.step += dt / cfg.stepTime;
         if (foot.step >= 1 || !contact || !input.standing) foot.step = -1;
@@ -148,7 +158,7 @@ export class Feet {
         foot.offset.multiplyScalar(1 - damp(cfg.release, dt));
       }
       foot.weight = dampTo(foot.weight, contact && foot.step < 0 ? 1 : 0, 0.025, dt);
-      foot.goal.copy(animated).addScaledVector(foot.offset, cfg.lock).addScaledVector(up, lift);
+      foot.goal.copy(animated).sub(ball).addScaledVector(foot.offset, cfg.lock).addScaledVector(up, lift);
 
       // Ground under the foot. While it swings, look a little ahead so it clears the next step.
       let rise = 0;

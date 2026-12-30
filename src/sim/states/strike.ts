@@ -186,16 +186,19 @@ export const dive: State = {
     const foe = f.aim(c, 7);
     const yaw = foe ? f.bearing(c, foe) : c.speed > 1 ? yawOf(c.vel.x, c.vel.z) : c.yaw;
     c.face(yaw, dt, 0.035);
-    let forward = Math.min(cfg.forward, Math.max(c.speed, 3));
+    // Bare hands take the speed of the run along.
+    const most = hands ? Math.max(cfg.forward, Math.min(c.speed, C.momentum.fly)) : cfg.forward;
+    let forward = Math.min(most, Math.max(c.speed, 3));
     if (foe) {
       // Falls short of the target or right in front of it, never past it.
       const gap = Math.max(0, Math.hypot(foe.pos.x - c.pos.x, foe.pos.z - c.pos.z) - foe.radius - f.spacing * 0.8);
-      const left = Math.max(dt, (c.pos.y - foe.pos.y) / cfg.speed + Math.max(0, cfg.delay - c.time));
-      forward = Math.min(cfg.forward, gap / left);
+      const v = Math.max(1, -c.vel.y, cfg.speed);
+      const left = Math.max(dt, (Math.sqrt(v * v + 2 * cfg.pull * Math.max(0, c.pos.y - foe.pos.y)) - v) / cfg.pull + Math.max(0, cfg.delay - c.time));
+      forward = Math.min(most, gap / left);
     }
     const hang = c.time < cfg.delay;
-    // A heel drop gathers speed, so height makes it heavier.
-    const fall = hands ? Math.min(C.heelDrop.top, C.heelDrop.speed + C.heelDrop.pull * (c.time - cfg.delay)) : cfg.speed;
+    // Falls like a weight that is pulled down hard: slow over the top, then faster and faster. Height makes the slam heavier.
+    const fall = Math.min(cfg.top, cfg.speed + cfg.pull * (c.time - cfg.delay));
     c.vel.set(Math.sin(yaw) * forward, hang ? cfg.rise * (1 - c.time / cfg.delay) : -fall, Math.cos(yaw) * forward);
     c.move(dt);
     c.peakY = Math.max(c.peakY, c.pos.y);

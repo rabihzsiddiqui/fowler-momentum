@@ -237,7 +237,7 @@ function arena(b: LevelBuilder): void {
     b.box(ARENA.x + Math.sin(a) * (ARENA.radius + 0.6), 0, ARENA.z + Math.cos(a) * (ARENA.radius + 0.6), 4.1, 0.9, 0.5, 'stone', { yaw: deg });
   }
   // A wall to kick off from, beside the dummies
-  b.box(ARENA.x + 14.9, 0, ARENA.z - 2, 0.8, 4.6, 11, 'dark', { wallRun: true, climb: false });
+  b.box(ARENA.x + 13.4, 0, ARENA.z - 2, 0.8, 4.6, 10, 'dark', { wallRun: true, climb: false });
 }
 
 /** Middle of the courtyard. */

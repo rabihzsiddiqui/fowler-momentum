@@ -295,6 +295,7 @@ export class FoeActor {
           grounded: foe.kind !== 'dummy' && !(build.glides && walks),
           standing: !walks || this.gait.run < 0.3,
           velocity: _v.copy(foe.vel).multiplyScalar(1 / scale),
+        toes: false,
         },
         FLAT,
         dt,

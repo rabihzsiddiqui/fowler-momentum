@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { DEG, clamp } from '../core/math';
+import { DEG, clamp, lerp } from '../core/math';
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import { ANKLE } from './locomotion';
 import type { ModelSpace, Pose, Side, Skeleton } from './skeleton';
@@ -42,9 +42,9 @@ const PARTS = [
   ['pelvis', 3], ['turn', 3], ['spine', 3], ['head', 3], ['armL', 5], ['armR', 5], ['legL', 5], ['legR', 5],
   ['footL', 4], ['footR', 4], ['bladeL', 3], ['bladeR', 3],
 ] as const;
-const CHANNELS = 46;
-const FOOT = 32;
-const BLADE = 40;
+export const CHANNELS = 46;
+export const FOOT = 32;
+export const BLADE = 40;
 const STAND: Required<Omit<Key, 't'>> = {
   pelvis: [0, 0.96, 0],
   turn: [0, 0, 0],
@@ -410,6 +410,40 @@ export class Poser {
     out.rot[b[`lowerarm_${side}`]].copy(_u).invert().multiply(_f);
     out.rot[b[`hand_${side}`]].identity();
     upper.normalize();
+  }
+
+  /**
+   * What feet do by themselves under moving hips: they turn on the ball when the hips turn further than
+   * the leg can, and the heel comes up when the leg gets too short. Changes the spots in `ch`.
+   * Needs `model` solved.
+   */
+  pivot(ch: Float32Array, model: ModelSpace, amount: number, lift: readonly [number, number]): void {
+    const { b, restPos } = this.sk;
+    const reach = (restPos[b.calf_l].length() + restPos[b.foot_l].length()) * 0.98;
+    for (const k of [0, 1] as const) {
+      const o = FOOT + k * 4;
+      const out = k === 0 ? 1 : -1;
+      const yaw = ch[o + 2];
+      let open = (yaw - ch[4]) * out;
+      open -= 360 * Math.round(open / 360);
+      // A hip opens about 60 degrees to the outside and 15 to the inside.
+      const over = Math.abs(open) > 130 ? 0 : open > 60 ? open - 60 : open < -15 ? open + 15 : 0;
+      const turn = -out * over * amount;
+      const [a0, a1] = [yaw * DEG, (yaw + turn) * DEG];
+      ch[o] += BALL * (Math.sin(a0) - Math.sin(a1));
+      ch[o + 1] += BALL * (Math.cos(a0) - Math.cos(a1));
+      ch[o + 2] += turn;
+      let heel = ch[o + 3] + Math.min(16, Math.abs(turn) * 0.4);
+      const hip = model.pos[k === 0 ? b.thigh_l : b.thigh_r];
+      for (let i = 0; i < 4; i++) {
+        footAt(ch[o], ch[o + 1], ch[o + 2], heel, _goal, _f);
+        _goal.y += lift[k];
+        const far = _goal.distanceTo(hip) - reach;
+        if (far <= 0 || heel > 62) break;
+        heel += Math.min(18, (far / BALL / DEG) * 0.9);
+      }
+      ch[o + 3] = lerp(ch[o + 3], Math.min(heel, 64), amount);
+    }
   }
 
   /**
