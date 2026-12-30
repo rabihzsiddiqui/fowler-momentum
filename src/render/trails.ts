@@ -33,6 +33,8 @@ class Track {
   readonly offBase = new Vector3();
   readonly offTip = new Vector3();
   time = -1;
+  /** Of the tip (m/s). */
+  speed = 0;
   strike: Strike | null = null;
 }
 
@@ -114,9 +116,12 @@ export class Trails {
     const tip = _b.copy(this.tip).applyMatrix4(matrixWorld);
     const strike = fighter.swing ? fighter.current : null;
     const traced = strike !== null && light > 0.01;
-    const near = track.strike === strike && track.time >= 0 && view.time > track.time;
+    const near = track.strike === strike && track.time >= 0 && view.time >= track.time;
+    // Frozen in a blow: nothing new to draw.
+    if (near && view.time - track.time < 1e-5) return;
     if (light > 0.01 && !near) {
       // A new swing starts from nothing.
+      track.speed = 0;
       band?.cut();
       line.cut();
       band?.add(base, tip, 0);
@@ -132,6 +137,7 @@ export class Trails {
         offTip.subVectors(_v.subVectors(tip, animator.position).applyQuaternion(inv), offTip);
       }
       const [p, q, before] = [new Vector3(), new Vector3(), new Vector3().copy(near ? track.tip : tip)];
+      const each = near ? (view.time - track.time) / steps : 1;
       for (let i = 1; i <= steps; i++) {
         const u = i / steps;
         if (i === steps || !traced) {
@@ -146,10 +152,13 @@ export class Trails {
         }
         const age = (1 - u) * dt;
         const then = near ? track.time + (view.time - track.time) * u : view.time;
-        const bright = strike ? light * glow(stageOf(strike, then)) : light;
-        band?.add(p, q, bright * share, age);
         _v.subVectors(q, before);
         const far = _v.length();
+        // A blade that waits or drifts leaves no light, only one that cuts.
+        track.speed += (far / each - track.speed) * (1 - Math.exp(-each / 0.008));
+        const bright = (strike ? light * glow(stageOf(strike, then)) : light) * smoothstep(4, 16, track.speed);
+        if (far < 0.012 && i < steps) continue;
+        band?.add(p, q, bright * share, age);
         if (far > 1e-4 && far < 1.5) {
           _v.divideScalar(far);
           const along = band ? smoothstep(0.7, 0.95, Math.abs(_v.dot(_w.subVectors(q, p).normalize()))) : 1;
