@@ -179,6 +179,38 @@ const schema = {
     comeIn: [9, 2, 40, 0.5, 'How fast it comes closer then (m/s)'],
     clear: [0.6, 0, 2, 0.05, 'She turns see-through closer than (m)'],
   },
+  pad: {
+    dead: [0.15, 0, 0.5, 0.01, 'Left stick: does nothing closer to the middle than'],
+    deadLook: [0.12, 0, 0.5, 0.01, 'Right stick: does nothing closer to the middle than'],
+    edge: [0.92, 0.5, 1, 0.01, 'Sticks are all the way out at'],
+    turn: [190, 40, 500, 5, 'Camera turns by (°/s)'],
+    tilt: [120, 20, 400, 5, 'Camera tilts by (°/s)'],
+    curve: [1.7, 1, 4, 0.05, 'Finer close to the middle (power)'],
+    boost: [0.45, 0, 2, 0.05, 'Turns this much faster when held at the edge'],
+    invert: [false, 'Stick up looks down'],
+    lockLook: [0.35, 0, 1, 0.05, 'Camera speed while locked on'],
+    flick: [0.6, 0.2, 1, 0.01, 'Right stick changes the target from'],
+    trigger: [0.3, 0.02, 0.95, 0.01, 'Triggers count from'],
+    hold: [0.6, 0.2, 2, 0.05, 'Menu starts a new lap when held for (s)'],
+    align: [0.8, 0, 6, 0.1, 'Swings behind her, half-life (s), 0 is off'],
+    wait: [0.6, 0, 6, 0.1, 'Swings behind her after the stick rested for (s)'],
+    rumble: [0.8, 0, 1, 0.05, 'Rumble'],
+  },
+  touch: {
+    size: [1, 0.6, 1.5, 0.05, 'Size of the buttons'],
+    solid: [0.9, 0.1, 1, 0.05, 'How solid the buttons look'],
+    look: [0.0055, 0.001, 0.02, 0.0005, 'Camera turns per pixel of the thumb (rad)'],
+    slop: [9, 0, 40, 1, 'A thumb on a button turns the camera after (pixels)'],
+    dead: [0.14, 0, 0.6, 0.01, 'Stick: does nothing closer to the middle than'],
+    sprint: [1.35, 1, 2.5, 0.05, 'Sprints when pushed past (x the ring)'],
+    tap: [0.3, 0, 0.6, 0.01, 'A tap on jump counts as held for (s)'],
+    linger: [0.22, 0, 0.8, 0.01, 'A slide goes on after the thumb left for (s)'],
+    align: [0.8, 0, 6, 0.1, 'Camera swings behind her, half-life (s), 0 is off'],
+    wait: [0.35, 0, 6, 0.05, 'Camera swings behind her after the thumb left for (s)'],
+    sideways: [true, 'Sideways, also when the phone is held upright'],
+    names: [true, 'Names under the buttons until they were used'],
+    buzz: [0.6, 0, 1, 0.05, 'Vibration, where the phone allows it'],
+  },
   gait: {
     strideShare: [0.52, 0, 1, 0.01, 'Speed taken by longer strides, the rest by cadence'],
     sprintStride: [0.1, 0, 0.6, 0.01, 'Extra stride at sprint'],
@@ -694,6 +726,16 @@ const schema = {
   },
 } as const satisfies Record<string, Group>;
 
+/**
+ * What phones and tablets start with instead, because their graphics chips are a fraction of a
+ * computer's. A group that does not exist is left out.
+ */
+const HANDHELD: Record<string, Record<string, number | boolean>> = {
+  look: { sharpness: 1.6 },
+  shading: { full: false },
+};
+let handheld = false;
+
 type Widen<T> = T extends readonly [infer V, ...unknown[]] ? (V extends number ? number : boolean) : never;
 export type Config = { -readonly [G in keyof typeof schema]: { -readonly [K in keyof (typeof schema)[G]]: Widen<(typeof schema)[G][K]> } };
 
@@ -723,10 +765,11 @@ export function entries(): EntryInfo[] {
   const out: EntryInfo[] = [];
   for (const [group, items] of Object.entries(schema)) {
     for (const [key, e] of Object.entries(items as Group)) {
-      if (typeof e[0] === 'boolean') out.push({ group, key, label: e[1] as string, initial: e[0] });
+      const lighter = handheld ? HANDHELD[group]?.[key] : undefined;
+      if (typeof e[0] === 'boolean') out.push({ group, key, label: e[1] as string, initial: lighter ?? e[0] });
       else {
         const n = e as Num;
-        out.push({ group, key, label: n[4], initial: n[0], min: n[1], max: n[2], step: n[3] });
+        out.push({ group, key, label: n[4], initial: lighter ?? n[0], min: n[1], max: n[2], step: n[3] });
       }
     }
   }
@@ -753,6 +796,12 @@ export function applyChanges(values: unknown): void {
     const v = (values as Loose)[e.group]?.[e.key];
     if (typeof v === typeof e.initial && (typeof v !== 'number' || Number.isFinite(v))) live[e.group][e.key] = v;
   }
+}
+
+/** Starts over with the values for a phone, before anything that was saved is loaded. */
+export function startHandheld(on = true): void {
+  handheld = on;
+  resetConfig();
 }
 
 export function resetConfig(): void {

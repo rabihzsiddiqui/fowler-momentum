@@ -6,6 +6,7 @@ import { Sound } from './audio/sound';
 import { Input } from './core/input';
 import { DEG, saturate, yawOf } from './core/math';
 import { FixedLoop } from './core/loop';
+import { pulse } from './core/rumble';
 import { DebugDraw } from './debug/draw';
 import { DebugPanel } from './debug/panel';
 import { Readout } from './debug/readout';
@@ -20,10 +21,12 @@ import { FollowCamera } from './render/camera';
 import { Weapon } from './render/weapon';
 import { Effects } from './render/effects';
 import { Gates } from './render/gates';
+import { Help } from './render/help';
 import { LapClock } from './render/lapClock';
 import { Opponents } from './render/opponents';
 import { CLEAR, seeThrough } from './render/seeThrough';
 import { Stage } from './render/stage';
+import { TouchControls } from './render/touchControls';
 import type { Character } from './sim/character';
 import { Battle } from './sim/combat/battle';
 import { Course, type Lap } from './sim/course';
@@ -59,6 +62,8 @@ export class Game {
   /** The plain level underneath, built when somebody asks for it. */
   private greybox: Group | null = null;
   private readonly readout: Readout;
+  private readonly help: Help;
+  private readonly glass: TouchControls;
   readonly canvas: HTMLCanvasElement;
   /** Red edge of the picture after a blow. */
   private readonly pain = document.createElement('div');
@@ -111,14 +116,19 @@ export class Game {
         },
       },
     });
+    const back = () => this.goTo(this.player.spawn, this.player.spawnYaw);
+    const again = () => this.visit(this.level.stations[0]);
     this.input.onKey = (code) => {
       if (code === 'Backquote') panel.toggle();
-      if (code === 'KeyR') this.goTo(this.player.spawn, this.player.spawnYaw);
-      if (code === 'KeyT') this.visit(this.level.stations[0]);
+      if (code === 'KeyR') back();
+      if (code === 'KeyT') again();
     };
+    this.help = new Help(document.body);
+    this.glass = new TouchControls(document.body, this.input, { gate: back, lap: again, tuning: () => panel.toggle() });
 
     this.visit(this.level.stations[0]);
-    addEventListener('resize', () => this.resize());
+    // Also hears about a phone that is turned, which not every browser reports as a new window size.
+    new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
   }
 
@@ -175,11 +185,33 @@ export class Game {
     else if (e.type === 'guard' && e.what !== 'up') follow.jolt(_p.subVectors(player.pos, e.at).setY(0).normalize(), kick * (e.what === 'break' ? 2.2 : 1));
     else if (e.type === 'slam') follow.jolt(_p.set(0, -1, 0), (kick * 14) / Math.max(4, e.at.distanceTo(player.pos)));
     else if (e.type === 'dive' && e.landed) follow.jolt(_p.set(0, -1, 0), kick * 1.4);
+    this.shake(e);
     if (e.type === 'hurt') this.ache = Math.max(this.ache, 0.45 + 0.55 * (1 - saturate(player.fight.health / C.kestrel.health)));
+  }
+
+  /** What a moment does to the hands. */
+  private shake(e: SimEvent): void {
+    const { input } = this;
+    const p = input.device === 'keys' ? null : pulse(e, 'at' in e ? e.at.distanceTo(this.player.pos) : 0);
+    if (!p) return;
+    if (input.device === 'pad') input.pad.rumble(...p);
+    // A phone only has on and off, so a lighter moment is a shorter one.
+    else if (C.touch.buzz > 0) navigator.vibrate?.(Math.round(C.touch.buzz * p[2] * 400 * Math.max(p[0], p[1] * 0.5)));
+  }
+
+  /** The page shows the buttons of whatever the player holds. */
+  private outfit(dt: number): void {
+    const { input } = this;
+    const root = document.documentElement;
+    if (root.dataset.device !== input.device) root.dataset.device = input.device;
+    if (root.classList.contains('upright') === C.touch.sideways) root.classList.toggle('upright', !C.touch.sideways);
+    this.help.update(input.device, input.pad.brand, input.pad.refused);
+    if (input.device === 'touch') this.glass.update(this.player, dt);
   }
 
   private frame(dt: number, alpha: number, real: number, raw: number): void {
     const { player, view } = this;
+    this.input.facing = player.yaw;
     const { target } = player.fight;
     this.input.bearing = target ? yawOf(target.pos.x - player.pos.x, target.pos.z - player.pos.z) : null;
     if (!this.driver) this.input.sample(player.intent, real);
@@ -228,6 +260,7 @@ export class Game {
     this.dress();
     this.drawDebug();
     this.readout.visible = this.options.readout;
+    this.outfit(real);
     const { mouse } = this.input;
     this.readout.update(player, raw, `\nmouse   ${!this.input.locked ? 'free' : this.input.raw ? 'direct' : 'system'}, ${mouse.dropped} false jumps dropped`);
     this.stage.render(this.follow.camera, view.pos, real, raw);

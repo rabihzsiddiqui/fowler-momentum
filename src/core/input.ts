@@ -1,21 +1,47 @@
 import { Vector3 } from 'three';
 import { C } from '../config';
 import type { Intent } from '../sim/intent';
-import { DEG, angleTo, clamp, smoothstep } from './math';
+import type { Action, Device } from './actions';
+import { DEG, angleTo, clamp, damp, smoothstep } from './math';
 import { MouseFilter } from './mouse';
+import { Pad } from './pad';
+import { handheld } from './screen';
+import { Touch } from './touch';
 
-const DEAD = 0.18;
+/** How far the camera looks down when nobody has moved it. */
+const LEVEL = 0.22;
+/** The camera takes this long to get behind her when it is asked to (s). */
+const BEHIND = 0.45;
 
-/** Keyboard, mouse and gamepad, merged into one intent. */
+const KEYS: Readonly<Record<Action, readonly string[]>> = {
+  jump: ['Space'],
+  slide: ['KeyC'],
+  sprint: ['ShiftLeft', 'ShiftRight'],
+  strike: ['Mouse0', 'KeyF'],
+  guard: ['Mouse2', 'KeyG'],
+  lock: ['Mouse1', 'KeyQ'],
+  cast: ['KeyE'],
+  bolt: ['Digit1'],
+  ember: ['Digit2'],
+  ray: ['Digit3'],
+  weapon: ['KeyX'],
+  style: ['Tab'],
+};
+const SPELL_ACTIONS = ['bolt', 'ember', 'ray'] as const;
+
+/** Keyboard, mouse, controller and touch, merged into one intent. */
 export class Input {
   yaw = 0;
-  pitch = 0.22;
-  /** True while the mouse or stick moved the camera recently. */
+  pitch = LEVEL;
+  /** Seconds since the player moved the camera. */
   lookIdle = 99;
+  /** What the player used last. */
+  device: Device = handheld() ? 'touch' : 'keys';
+  readonly pad = new Pad();
+  readonly touch = new Touch();
   readonly rawMove = new Vector3();
   private readonly held = new Set<string>();
   private readonly pressed = new Set<string>();
-  private readonly padHeld = new Set<number>();
   private readonly element: HTMLElement;
   /** Keys the debug tools listen for. */
   onKey: ((code: string) => void) | null = null;
@@ -28,14 +54,20 @@ export class Input {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if (['Space', 'Tab', 'AltLeft', 'KeyQ'].includes(e.code)) e.preventDefault();
       if (e.repeat) return;
+      this.device = 'keys';
       this.held.add(e.code);
       this.pressed.add(e.code);
       this.onKey?.(e.code);
     });
     // Caught on the way down, because the tuning panel keeps key events to itself.
     addEventListener('keyup', (e) => this.held.delete(e.code), true);
-    addEventListener('blur', () => this.held.clear());
+    addEventListener('blur', () => {
+      this.held.clear();
+      this.touch.release();
+    });
+    document.addEventListener('visibilitychange', () => document.hidden && this.touch.release());
     element.addEventListener('mousedown', (e) => {
+      this.device = 'keys';
       if (document.pointerLockElement !== element) {
         this.capture(C.camera.raw);
         this.dragging = true;
@@ -78,6 +110,10 @@ export class Input {
   readonly mouse = new MouseFilter((x, y) => this.look(x * C.camera.sensitivity, y * C.camera.sensitivity));
   /** Direction from her to the locked opponent, or null. */
   bearing: number | null = null;
+  /** Where she faces. */
+  facing = 0;
+  /** Seconds left in which the camera swings behind her, because the player asked for it. */
+  private swing = 0;
   /** The page may not capture the mouse. Buttons then act at once and dragging turns the camera. */
   private free = false;
   /** Recent sideways camera movement, for flicking between targets. */
@@ -103,8 +139,24 @@ export class Input {
     return codes.some((c) => this.pressed.has(c));
   }
 
+  private down(action: Action): boolean {
+    return this.any(...KEYS[action]) || this.pad.held(action) || this.touch.held(action);
+  }
+  private went(action: Action): boolean {
+    return this.hit(...KEYS[action]) || this.pad.hit(action) || this.touch.hit(action);
+  }
+
+  /**
+   * How the view swings behind her by itself. A thumb has more to do than a hand on a mouse, so on a
+   * controller and on a phone the camera helps sooner. Null leaves it to the values for the mouse.
+   */
+  get trailing(): { align: number; wait: number } | null {
+    return this.device === 'keys' ? null : C[this.device];
+  }
+
   /** Reads the devices once per frame. Presses stay in the intent until a tick uses them. */
   sample(intent: Intent, dt: number): void {
+    const { pad, touch } = this;
     this.lookIdle += dt;
     let x = (this.any('KeyD', 'ArrowRight') ? 1 : 0) - (this.any('KeyA', 'ArrowLeft') ? 1 : 0);
     let y = (this.any('KeyW', 'ArrowUp') ? 1 : 0) - (this.any('KeyS', 'ArrowDown') ? 1 : 0);
@@ -114,30 +166,20 @@ export class Input {
       y /= len;
     }
 
-    const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard') ?? null;
-    const padHit = (i: number) => {
-      const down = !!pad?.buttons[i]?.pressed;
-      const was = this.padHeld.has(i);
-      if (down) this.padHeld.add(i);
-      else this.padHeld.delete(i);
-      if (!down || was) return false;
-      this.onPad?.();
-      return true;
-    };
-    const padDown = (i: number) => !!pad?.buttons[i]?.pressed;
-    if (pad) {
-      const m = Math.hypot(pad.axes[0], pad.axes[1]);
-      if (m > DEAD) {
-        const s = Math.min(1, (m - DEAD) / (0.95 - DEAD)) / m;
-        x = pad.axes[0] * s;
-        y = -pad.axes[1] * s;
-      }
-      const l = Math.hypot(pad.axes[2], pad.axes[3]);
-      if (l > DEAD) {
-        const s = ((l - DEAD) / (1 - DEAD)) ** 1.6 / l;
-        this.look(pad.axes[2] * s * 3.4 * dt, pad.axes[3] * s * 2.4 * dt);
-      }
-    }
+    pad.read(dt, this.bearing !== null);
+    if (pad.used) this.device = 'pad';
+    if (pad.pressed) this.onPad?.();
+    if (pad.x || pad.y) [x, y] = [pad.x, pad.y];
+    if (touch.stick) [x, y] = [touch.x, touch.y];
+    // The lock button also brings the camera behind her. With somebody to lock on to, the lock takes over from there.
+    if (pad.behind || (pad.hit('lock') && this.bearing === null)) this.swing = BEHIND;
+    // Clicking the stick always tilts it as well.
+    if (this.swing < BEHIND - 0.2) this.look(pad.yaw, pad.pitch);
+    const drag = touch.drag();
+    this.look(drag.x * C.touch.look, drag.y * C.touch.look);
+    this.follow(dt);
+    // A thumb that rests on the glass holds the camera still.
+    if (touch.resting) this.lookIdle = 0;
 
     // Camera space to world: the camera looks along (sin yaw, cos yaw), its right is (-cos yaw, sin yaw).
     // With a target, forward is towards the target as long as the camera looks roughly that way.
@@ -151,33 +193,45 @@ export class Input {
     this.rawMove.set(x, 0, y);
     intent.move.set(s * y - c * x, 0, c * y + s * x);
     intent.lookYaw = this.yaw;
-    intent.sprint = this.any('ShiftLeft', 'ShiftRight') || padDown(7) || padDown(10);
-    intent.jumpHeld = this.any('Space') || padDown(0);
-    intent.crouchHeld = this.any('KeyC') || padDown(1);
-    intent.attackHeld = this.any('Mouse0', 'KeyF') || padDown(2);
-    intent.guardHeld = this.any('Mouse2', 'KeyG') || padDown(5);
-    intent.lockHeld = this.any('Mouse1', 'KeyQ') || padDown(6);
-    if (this.hit('Space') || padHit(0)) intent.jump = true;
-    if (this.hit('KeyC') || padHit(1)) intent.crouch = true;
-    if (this.hit('Mouse0', 'KeyF') || padHit(2)) intent.attack = true;
-    if (this.hit('KeyE') || padHit(3)) intent.cast = true;
-    if (this.hit('Mouse1', 'KeyQ') || padHit(6)) intent.lock = true;
-    if (this.hit('Tab') || padHit(8)) intent.style = true;
-    if (this.hit('KeyX') || padHit(4)) intent.weapon = true;
-    // Left, up and right on the cross.
-    [14, 12, 15].forEach((button, i) => {
-      if (this.hit(`Digit${i + 1}`) || padHit(button)) intent.spell = i + 1;
+    intent.sprint = this.down('sprint');
+    intent.jumpHeld = this.down('jump');
+    intent.crouchHeld = this.down('slide');
+    intent.attackHeld = this.down('strike');
+    intent.guardHeld = this.down('guard');
+    intent.lockHeld = this.down('lock');
+    if (this.went('jump')) intent.jump = true;
+    if (this.went('slide')) intent.crouch = true;
+    if (this.went('strike')) intent.attack = true;
+    if (this.went('cast')) intent.cast = true;
+    if (this.went('lock')) intent.lock = true;
+    if (this.went('style')) intent.style = true;
+    if (this.went('weapon')) intent.weapon = true;
+    SPELL_ACTIONS.forEach((action, i) => {
+      if (this.went(action)) intent.spell = i + 1;
     });
-    // Start: a new lap. Down on the cross: back to the last gate.
-    if (padHit(9)) this.onKey?.('KeyT');
-    if (padHit(13)) this.onKey?.('KeyR');
+    // The menu button: a tap goes back to the last gate, holding it starts a new lap.
+    if (pad.menu) this.onKey?.(pad.menu === 'tap' ? 'KeyR' : 'KeyT');
+
     this.flickWait = Math.max(0, this.flickWait - dt);
-    if (Math.abs(this.swipe) > C.lock.flick && this.flickWait === 0) {
+    if (pad.flick) intent.flick = pad.flick;
+    else if (Math.abs(this.swipe) > C.lock.flick && this.flickWait === 0) {
       intent.flick = Math.sign(this.swipe);
       this.flickWait = 0.35;
       this.swipe = 0;
     }
     this.swipe *= Math.exp(-dt * 9);
     this.pressed.clear();
+    touch.next(dt);
+  }
+
+  private follow(dt: number): void {
+    if (this.swing <= 0 || this.bearing !== null || this.lookIdle === 0) {
+      this.swing = 0;
+      return;
+    }
+    this.swing -= dt;
+    const k = damp(0.06, dt);
+    this.yaw += angleTo(this.yaw, this.facing) * k;
+    this.pitch += (LEVEL - this.pitch) * k;
   }
 }

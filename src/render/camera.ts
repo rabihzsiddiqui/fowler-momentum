@@ -133,15 +133,16 @@ export class FollowCamera {
     if (!subject.bounce) this.lane = null;
     else this.lane ??= this.alongWalls(subject.pos, subject.bounce, input.yaw, world);
     this.laneTime = this.lane === null || input.lookIdle <= cfg.wallWait ? 0 : this.laneTime + dt;
-    if (!subject.target && cfg.autoAlign > 0) {
+    const { align, wait } = input.trailing ?? { align: cfg.autoAlign, wait: cfg.autoWait };
+    if (!subject.target && align > 0) {
       if (this.lane !== null) {
         // Between two walls it looks along them. Both stay in the picture and the keys keep their direction.
         input.yaw += angleTo(input.yaw, this.lane) * damp(cfg.wallAlign, dt) * smoothstep(0, 0.4, this.laneTime);
-      } else if (!subject.bounce && subject.speed > 2 && input.lookIdle > cfg.autoWait) {
+      } else if (!subject.bounce && subject.speed > 2 && input.lookIdle > wait) {
         // Swings behind her when she steers sideways and the player leaves the camera alone.
         const off = angleTo(input.yaw, yawOf(subject.vel.x, subject.vel.z));
-        const share = Math.min(1, subject.speed / 8) * smoothstep(cfg.autoWait, cfg.autoWait + 0.8, input.lookIdle);
-        if (Math.abs(off) < 150 * DEG) input.yaw += off * damp(cfg.autoAlign, dt) * share;
+        const share = Math.min(1, subject.speed / 8) * smoothstep(wait, wait + 0.8, input.lookIdle);
+        if (Math.abs(off) < 150 * DEG) input.yaw += off * damp(align, dt) * share;
       }
     }
 

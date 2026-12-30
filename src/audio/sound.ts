@@ -41,8 +41,8 @@ export class Sound {
   private readonly winding = new Map<Foe, GainNode>();
 
   constructor(private readonly ears: PerspectiveCamera) {
-    // Browsers only allow sound after the player did something.
-    for (const type of ['pointerdown', 'keydown'] as const) addEventListener(type, () => this.wake());
+    // Browsers only allow sound after the player did something. A finger counts once it is lifted.
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown'] as const) addEventListener(type, () => this.wake());
     // Nothing draws in a hidden tab, so nothing would end a sound that is being held.
     document.addEventListener('visibilitychange', () => void (document.hidden ? this.ctx?.suspend() : this.ctx?.resume()));
   }
@@ -51,7 +51,8 @@ export class Sound {
   wake(): void {
     if (document.hidden) return;
     this.ctx ??= this.open();
-    if (this.ctx?.state === 'suspended') void this.ctx.resume();
+    // iPhones have a third state, after a call or another app took the sound away.
+    if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
   }
 
   private open(): AudioContext | null {

@@ -1,8 +1,13 @@
 import './style.css';
 import { loadKestrel } from './anim/kestrel';
+import { startHandheld } from './config';
+import { handheld } from './core/screen';
 import { Game } from './game';
 
 const status = document.querySelector<HTMLElement>('#status')!;
+
+// Before anything reads the config, and before the tuning that was saved on this device is loaded.
+if (handheld()) startHandheld();
 
 try {
   const game = new Game(document.querySelector<HTMLCanvasElement>('#view')!, await loadKestrel());

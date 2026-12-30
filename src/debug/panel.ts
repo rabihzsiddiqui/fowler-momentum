@@ -1,8 +1,11 @@
 import GUI from 'lil-gui';
 import { C, applyChanges, changed, entries, resetConfig } from '../config';
+import { followFingers } from './sideways';
 
 const STORE = 'kestrel.tuning';
 const TITLES: Record<string, string> = {
+  pad: 'Controller',
+  touch: 'Phone and tablet',
   momentum: 'Momentum attacks',
   knee: 'Momentum: running knee',
   ram: 'Momentum: ram',
@@ -33,6 +36,7 @@ export class DebugPanel {
       const e = document.activeElement;
       if (e instanceof HTMLElement && this.gui.domElement.contains(e) && !(e instanceof HTMLInputElement && /text|number/.test(e.type))) e.blur();
     });
+    followFingers(this.gui);
     try {
       applyChanges(JSON.parse(localStorage.getItem(STORE) ?? '{}'));
     } catch {

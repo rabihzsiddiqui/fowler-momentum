@@ -1,0 +1,195 @@
+import { C } from '../config';
+import type { Action } from './actions';
+import { DEG, saturate, smoothstep } from './math';
+
+/** Whose names the buttons go by. */
+export type PadBrand = 'xbox' | 'playstation' | 'nintendo';
+
+/** What a button does, by its place in the browser's standard layout. */
+const BUTTONS: Readonly<Record<number, Action>> = {
+  0: 'jump', 1: 'slide', 2: 'strike', 3: 'cast',
+  // Slide has a second button, because one thumb cannot hold it and strike as well.
+  4: 'slide', 5: 'guard', 6: 'lock', 7: 'sprint',
+  8: 'style',
+  12: 'ember', 13: 'weapon', 14: 'bolt', 15: 'ray',
+};
+const MENU = 9;
+const LEFT_CLICK = 10;
+const RIGHT_CLICK = 11;
+const TRIGGERS: ReadonlySet<number> = new Set([6, 7]);
+/** A stick has to go this far to say that this controller is the one in use. */
+const AWAKE = 0.5;
+/** Below this the player has let go of the left stick, which ends a sprint that was clicked on. */
+const LET_GO = 0.3;
+
+/** Reads the controller that was used last. */
+export class Pad {
+  /** Left stick, length 0 to 1. Forward is positive. */
+  x = 0;
+  y = 0;
+  /** How far the right stick turns the camera in this frame (rad). */
+  yaw = 0;
+  pitch = 0;
+  /** The right stick was pushed to a side: 1 left, -1 right. For changing targets. */
+  flick = 0;
+  /** The right stick was clicked. */
+  behind = false;
+  /** The menu button was tapped, or held long enough. */
+  menu: 'tap' | 'hold' | null = null;
+  /** Somebody plays with it in this frame. A stick that only drifts does not count. */
+  used = false;
+  /** A button went down in this frame. */
+  pressed = false;
+  /** The page may not read controllers at all. */
+  refused = false;
+  brand: PadBrand = 'xbox';
+
+  private readonly down = new Set<number>();
+  private readonly fresh = new Set<Action>();
+  private index = -1;
+  private device: Gamepad | null = null;
+  private running = false;
+  private rim = 0;
+  private cocked = true;
+  private menuTime = -1;
+
+  held(action: Action): boolean {
+    if (action === 'sprint' && this.running) return true;
+    for (const b of this.down) if (BUTTONS[b] === action) return true;
+    return false;
+  }
+
+  hit(action: Action): boolean {
+    return this.fresh.has(action);
+  }
+
+  /** `locked`: the camera is on an opponent, so the right stick picks targets. */
+  read(dt: number, locked: boolean): void {
+    this.x = this.y = this.yaw = this.pitch = this.flick = 0;
+    this.used = this.pressed = this.behind = false;
+    this.menu = null;
+    this.fresh.clear();
+    const pad = (this.device = this.pick());
+    if (!pad) {
+      this.release();
+      return;
+    }
+    this.buttons(pad, dt);
+    this.move(pad);
+    this.look(pad, dt, locked);
+  }
+
+  private release(): void {
+    this.down.clear();
+    this.running = false;
+    this.rim = 0;
+    this.cocked = true;
+    this.menuTime = -1;
+  }
+
+  /** The one somebody plays with. Others lie around with a stick that drifts, or are no controllers at all. */
+  private pick(): Gamepad | null {
+    let all: (Gamepad | null)[];
+    try {
+      all = [...(navigator.getGamepads?.() ?? [])];
+      this.refused = false;
+    } catch {
+      // The page around this one does not let it read controllers.
+      this.refused = true;
+      return null;
+    }
+    const here = all.filter((p): p is Gamepad => !!p?.connected);
+    const current = here.find((p) => p.index === this.index) ?? null;
+    const busy = (p: Gamepad) => p.buttons.some((b) => b.pressed) || (p.mapping === 'standard' && p.axes.some((a) => Math.abs(a) > AWAKE));
+    const next = current && busy(current) ? current : (here.find(busy) ?? current ?? here.find((p) => p.mapping === 'standard') ?? null);
+    if (next && next.index !== this.index) {
+      this.release();
+      this.index = next.index;
+      this.brand = brandOf(next.id);
+    }
+    return next;
+  }
+
+  private buttons(pad: Gamepad, dt: number): void {
+    pad.buttons.forEach((b, i) => {
+      const was = this.down.has(i);
+      // A trigger lets go a little later than it catches, so it cannot flutter in between.
+      const now = TRIGGERS.has(i) ? Math.max(b.value, b.pressed && b.value === 0 ? 1 : 0) > C.pad.trigger * (was ? 0.6 : 1) : b.pressed;
+      if (now) this.used = true;
+      if (now === was) return;
+      if (!now) {
+        this.down.delete(i);
+        if (i === MENU && this.menuTime >= 0) this.menu = 'tap';
+        if (i === MENU) this.menuTime = -1;
+        return;
+      }
+      this.down.add(i);
+      this.pressed = true;
+      if (BUTTONS[i]) this.fresh.add(BUTTONS[i]);
+      if (i === MENU) this.menuTime = 0;
+      if (i === LEFT_CLICK) this.running = !this.running;
+      if (i === RIGHT_CLICK) this.behind = true;
+    });
+    if (this.menuTime < 0) return;
+    this.menuTime += dt;
+    if (this.menuTime < C.pad.hold) return;
+    this.menu = 'hold';
+    // Counts once, and letting go is no tap any more.
+    this.menuTime = -1;
+  }
+
+  private move(pad: Gamepad): void {
+    const [ax = 0, ay = 0] = pad.axes;
+    const far = Math.hypot(ax, ay);
+    const push = stick(far, C.pad.dead);
+    if (push > 0) {
+      this.x = (ax / far) * push;
+      this.y = (-ay / far) * push;
+    }
+    if (push > AWAKE) this.used = true;
+    if (push < LET_GO) this.running = false;
+  }
+
+  private look(pad: Gamepad, dt: number, locked: boolean): void {
+    // Without the standard layout only two pairs of axes are sure to be two sticks. A trigger there would spin the view.
+    if (pad.mapping !== 'standard' && pad.axes.length !== 4) return;
+    const [, , ax = 0, ay = 0] = pad.axes;
+    const far = Math.hypot(ax, ay);
+    const push = stick(far, C.pad.deadLook);
+    this.rim = push > 0.97 ? this.rim + dt : 0;
+    if (push > AWAKE) this.used = true;
+    if (push > 0) {
+      const k = (push ** C.pad.curve / far) * (locked ? C.pad.lockLook : 1 + C.pad.boost * smoothstep(0.15, 0.6, this.rim)) * DEG * dt;
+      this.yaw = ax * k * C.pad.turn;
+      this.pitch = ay * k * C.pad.tilt * (C.pad.invert ? -1 : 1);
+    }
+    // One push changes the target once. The stick has to come back before the next.
+    if (Math.abs(ax) < C.pad.flick * 0.55) this.cocked = true;
+    else if (this.cocked && Math.abs(ax) > C.pad.flick) {
+      this.cocked = false;
+      if (locked) this.flick = -Math.sign(ax);
+    }
+  }
+
+  /** Shakes the controller: the heavy motor, the fine one, and for how long (s). */
+  rumble(heavy: number, fine: number, seconds: number): void {
+    const k = C.pad.rumble;
+    const motor = this.device?.vibrationActuator;
+    if (k <= 0 || !motor?.playEffect) return;
+    try {
+      void motor.playEffect('dual-rumble', { duration: seconds * 1000, strongMagnitude: saturate(heavy * k), weakMagnitude: saturate(fine * k) }).catch(() => {});
+    } catch {
+      /* this one has no motors */
+    }
+  }
+}
+
+/** 0 inside the part that does nothing, 1 at the edge. */
+const stick = (far: number, dead: number) => (far <= dead ? 0 : saturate((far - dead) / Math.max(0.01, C.pad.edge - dead)));
+
+/** Browsers name a controller by its maker's number, its product name, or both. */
+export function brandOf(id: string): PadBrand {
+  if (/054c|playstation|dualshock|dualsense|sony|^wireless controller/i.test(id)) return 'playstation';
+  if (/057e|nintendo|switch|joy-?con/i.test(id)) return 'nintendo';
+  return 'xbox';
+}
