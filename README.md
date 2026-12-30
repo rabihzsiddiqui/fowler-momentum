@@ -63,12 +63,13 @@ Sound starts with the first click, touch, key or controller button, because brow
 | `src/anim` | Reads the state and poses Kestrel and her opponents. Never writes back |
 | `src/render` | Stage, night sky, glow, camera, gates, lap clock, opponents' bodies, daggers, effects, help and the buttons on a phone |
 | `src/render/hud` | Health bar, spell select and weapon select. The weapons' names are in `weapons.ts`, the look is in `src/hud.css` |
-| `src/audio` | Placeholder sound cues, made in the browser. No files, no music |
+| `src/audio` | Sounds. `cues.ts` says which recording plays when, `voice.ts` who may speak, `sound.ts` plays them and makes the rest in code. No music |
 | `src/debug` | Tuning panel and readout |
 | `src/version.ts` | The number in the corner of the game. The rule for raising it and what came with each version is in `CHANGELOG.md` |
 | `tests/hands.ts` | A controller and two thumbs for tests |
 | `tests/bot.ts` | Runs a whole lap with the inputs a player has |
 | `assets` | Kestrel and the README that describes her |
+| `assets/sounds` | Recordings from Peak Fowler |
 
 Each drawn frame goes through these steps in `src/anim/animator.ts`:
 
@@ -346,3 +347,28 @@ Rabih's request: a jump up similar to Bayonetta's, where the cape briefly turns 
 - An attack, a wall, a ledge or a landing folds the wings in 0.16 s. Next to a wall a wing only gets as long as the space it has.
 - New group in the panel: `wings`. Size, timing, angles, light, loose feathers, and the turn, which 0 switches off.
 - `tests/wings.test.ts` checks that they beat once, close from any moment, end as exactly the cape that was there, look the same at every frame rate, and leave the jump as high as it was.
+
+### Sounds from Peak Fowler
+
+110 files, copied unchanged from Peak Fowler. They replace the placeholders wherever Peak Fowler had something that fits.
+
+**What plays where**
+
+| Moment | Peak Fowler's sound |
+|---|---|
+| Bolt, ember, ray | Bolt, Ember, Ray, and Ember's blast where it lands |
+| Charged strike | Bolt gathering, the gold signal and its hum, the gold release, the gold landing |
+| Hits she lands | Magic on a body, the blow of a charged Bolt for finishers and heavies, the boar's thud for momentum attacks |
+| Hits she takes | Hurt, her cries, and the takedown when she is beaten |
+| Brute | Tusk's growls and roars, his fire building up as the wind-up, the boar's shockwave for the slam |
+| Caster | The same fire, higher, then Ember and its blast |
+| Movement | Jump and landing for jumps, landings, walls, ledges, vaults and dodges. The bird's wings for the double jump |
+| Her voice | Breaths on some jumps, shouts on double jumps, finishers and charged strikes, straining while she charges |
+| Rest | Choosing a spell, putting the blades away, and the sealed gate opening |
+
+- **Still made in code**, because Peak Fowler has nothing like it: blades through the air, the ward, lock-on, Janah fusing into Janahayn, gate chimes.
+- **Silent**: footsteps, sliding, wind at high speed.
+- **Timing**: wind-ups and the charge are stretched to the length set in the panel, so they peak when the blow falls. The wing beat follows the `wings` sliders, and stays away when something folds the wings early.
+- **Tuning**: one volume per group under `Sound`, and how often she uses her voice.
+- **Loading**: 5.4 MB in the background after the game is on screen. Until then the moments with recordings are silent.
+- **Credits**: the sounds are Peak Fowler's own. Rabih recorded `bolt-overcharge`, `bolt-release` and `takedown`. The `voice-` files were made by Rabih with ElevenLabs text to speech. ElevenLabs' terms apply to them, which among other things rule out training AI on them.
