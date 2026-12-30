@@ -114,12 +114,16 @@ export class Move {
     return this.times[this.times.length - 1];
   }
 
-  /** Smooth curve through the keys that never swings past them. */
-  sample(t: number, out: Float32Array): Float32Array {
+  /**
+   * Smooth curve through the keys that never swings past them. `from` takes the place of the first
+   * key, for a move that grows out of the one before.
+   */
+  sample(t: number, out: Float32Array, from: Float32Array | null = null): Float32Array {
     const T = this.times;
     const V = this.values;
     const last = T.length - 1;
-    if (t <= T[0] || last === 0) return out.set(V[0]), out;
+    const first = from ?? V[0];
+    if (t <= T[0] || last === 0) return out.set(first), out;
     if (t >= T[last]) return out.set(V[last]), out;
     let i = 0;
     while (t > T[i + 1]) i++;
@@ -127,12 +131,15 @@ export class Move {
     const u = (t - T[i]) / h;
     const u2 = u * u;
     const u3 = u2 * u;
+    const at = (k: number) => (k === 0 ? first : V[k]);
+    const [a, b] = [at(i), at(i + 1)];
+    const before = i > 0 ? at(i - 1) : null;
+    const after = i + 2 <= last ? at(i + 2) : null;
     for (let c = 0; c < CHANNELS; c++) {
-      const a = V[i][c];
-      const b = V[i + 1][c];
-      const m0 = slope(T, V, i, c) * h;
-      const m1 = slope(T, V, i + 1, c) * h;
-      out[c] = (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * b + (u3 - u2) * m1;
+      const s = (b[c] - a[c]) / h;
+      const m0 = before ? slope((a[c] - before[c]) / (T[i] - T[i - 1]), s) * h : 0;
+      const m1 = after ? slope(s, (after[c] - b[c]) / (T[i + 2] - T[i + 1])) * h : 0;
+      out[c] = (2 * u3 - 3 * u2 + 1) * a[c] + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * b[c] + (u3 - u2) * m1;
     }
     return out;
   }
@@ -140,12 +147,12 @@ export class Move {
 
 const _part = new Float32Array(CHANNELS);
 /** Samples a move with every link of the kinetic chain at its own time. `at` turns seconds into key time. */
-export function sampleChain(m: Move, at: (offset: number) => number, chain: Chain, out: Float32Array): Float32Array {
-  m.sample(at(0), out);
+export function sampleChain(m: Move, at: (offset: number) => number, chain: Chain, out: Float32Array, from: Float32Array | null = null): Float32Array {
+  m.sample(at(0), out, from);
   const take = (offset: number, ...ranges: [number, number][]) => {
     if (offset === 0) return;
-    m.sample(at(offset), _part);
-    for (const [from, to] of ranges) out.set(_part.subarray(from, to), from);
+    m.sample(at(offset), _part, from);
+    for (const [a, b] of ranges) out.set(_part.subarray(a, b), a);
   };
   take(chain.hips, [0, 6], [22, BLADE]);
   take(chain.torso, [6, 12]);
@@ -154,18 +161,25 @@ export function sampleChain(m: Move, at: (offset: number) => number, chain: Chai
   return out;
 }
 
-/** Monotone tangent: flat at turning points, so a key is never overshot. */
-function slope(T: number[], V: Float32Array[], i: number, c: number): number {
-  if (i === 0 || i === T.length - 1) return 0;
-  const a = (V[i][c] - V[i - 1][c]) / (T[i] - T[i - 1]);
-  const b = (V[i + 1][c] - V[i][c]) / (T[i + 1] - T[i]);
-  return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
-}
+/** Monotone tangent from the slopes on both sides: flat at turning points, so a key is never overshot. */
+const slope = (a: number, b: number) => (a * b <= 0 ? 0 : (2 * a * b) / (a + b));
 
 export const newChannels = () => new Float32Array(CHANNELS);
 export function mixChannels(a: Float32Array, b: Float32Array, w: number): Float32Array {
   for (let i = 0; i < CHANNELS; i++) a[i] += (b[i] - a[i]) * w;
   return a;
+}
+
+/** Channels that change their sign in a mirror: metres to her left, turns and leans. */
+const FLIPS = [0, 4, 5, 7, 8, 10, 11, 32, 34, 36, 38, 40, 43] as const;
+/** Left and right parts: where they start, and their size. */
+const PAIRS = [[12, 17, 5], [22, 27, 5], [32, 36, 4], [40, 43, 3]] as const;
+
+/** The same pose with left and right swapped. */
+export function mirrorChannels(ch: Float32Array): Float32Array {
+  for (const i of FLIPS) ch[i] = -ch[i];
+  for (const [l, r, size] of PAIRS) for (let i = 0; i < size; i++) [ch[l + i], ch[r + i]] = [ch[r + i], ch[l + i]];
+  return ch;
 }
 
 const X = new Vector3(1, 0, 0);

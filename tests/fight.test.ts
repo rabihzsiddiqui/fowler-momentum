@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { C, resetConfig } from '../src/config';
 import { TICK } from '../src/core/loop';
-import { angleTo } from '../src/core/math';
+import { DEG, angleTo } from '../src/core/math';
 import { Sim } from './sim';
 
 afterEach(resetConfig);
@@ -106,11 +106,30 @@ describe('dagger strikes', () => {
     }
   });
 
-  it('alternates into the partner series while attack keeps coming', () => {
+  it('goes through both sets of a series and back while attack keeps coming', () => {
+    for (const [yaw, series] of [[null, 'thrust'], [0, 'chop'], [90, 'left'], [-90, 'right']] as const) {
+      const { s } = duel();
+      s.move(yaw);
+      combo(s, 7, yaw);
+      expect(s.all('strike').map(({ strike: k }) => `${k.series}${k.set}${k.step}`)).toEqual(['00', '01', '02', '10', '11', '12', '00'].map((n) => series + n));
+    }
+  });
+
+  it('starts the first set of another series when the direction changes', () => {
     const { s } = duel();
-    expect(combo(s, 7)).toEqual(['thrust0', 'thrust1', 'thrust2', 'chop0', 'chop1', 'chop2', 'thrust0']);
-    const b = duel().s.move(-90);
-    expect(combo(b, 7, -90).join(' ')).toBe('right0 right1 right2 left0 left1 left2 right0');
+    combo(s, 4);
+    s.move(-90);
+    combo(s, 1, -90);
+    const { strike } = s.all('strike').at(-1)!;
+    expect([strike.series, strike.set, strike.step]).toEqual(['right', 0, 0]);
+  });
+
+  it('stays in front of the target through a whole sideways series', () => {
+    const { s, d } = duel();
+    s.move(-90);
+    const from = s.c.fight.bearing(s.c, d);
+    combo(s, 6, -90);
+    expect(Math.abs(angleTo(from, s.c.fight.bearing(s.c, d)))).toBeLessThan(45 * DEG);
   });
 
   it('starts over after letting go', () => {

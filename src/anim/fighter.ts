@@ -7,11 +7,12 @@ import type { Strike } from '../sim/combat/strikes';
 import type { View } from '../sim/view';
 import { add } from './body';
 import type { ClipName } from './clips';
-import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, FLINCH, GUARD, HEAVY, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS, STRIKES, type StrikePose } from './fightMoves';
+import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
 import type { KestrelData } from './kestrel';
 import { ANKLE } from './locomotion';
-import { type Chain, type Grip, type Move, Poser, newChannels, readGrip, readPalm, sampleChain } from './poser';
+import { type Chain, type Grip, type Move, Poser, mirrorChannels, newChannels, readGrip, readPalm, sampleChain } from './poser';
 import { ModelSpace, Pose, type Skeleton, nlerp } from './skeleton';
+import { type StrikePose, strikePose } from './strikes';
 
 const X = new Vector3(1, 0, 0);
 const FINGERS = ['index', 'middle', 'ring', 'pinky'] as const;
@@ -49,6 +50,10 @@ export class Fighter {
   private readonly written: Pose;
   private readonly idle: Pose;
   private readonly keys = newChannels();
+  /** Where the strike before this one left her, as the first key of this one. */
+  private readonly from = newChannels();
+  private chained = false;
+  private current: Strike | null = null;
   private readonly fist: { bone: number; rot: Quaternion }[][];
   private readonly upper: { bone: number; spine: boolean }[] = [];
   private readonly free: Pair<number> = [1, 1];
@@ -92,6 +97,7 @@ export class Fighter {
 
   reset(): void {
     this.spell = null;
+    this.current = null;
     this.swing = null;
     this.ready.set(0);
     this.aim.set(0);
@@ -219,8 +225,18 @@ export class Fighter {
 
   /** `t` seconds into a strike. */
   strike(s: Strike, t: number, armed: boolean, out: Pose): void {
-    const pose = s.series === 'heavy' ? HEAVY : STRIKES[s.series === 'left' ? 'right' : s.series][s.step];
+    const pose = strikePose(s);
     const mirrored = s.side === -1;
+    if (s !== this.current) {
+      // The next strike grows out of the follow-through of the last one, without a stop in her stance.
+      this.chained = this.swing !== null && s.series !== 'heavy';
+      if (this.chained) {
+        this.from.set(this.keys);
+        if (mirrored !== this.swing!.mirrored) mirrorChannels(this.from);
+        this.from[4] -= 360 * Math.round((this.from[4] - REST_TURN) / 360);
+      }
+      this.current = s;
+    }
     const stage = (time: number) =>
       time < s.startup ? Math.max(0, time) / s.startup
       : time < s.startup + s.active ? 1 + (time - s.startup) / s.active
@@ -236,10 +252,11 @@ export class Fighter {
     base.copy(written);
 
     const chain: Chain = C.chain;
-    sampleChain(pose.move, (offset) => stage(t + offset), chain, this.keys);
+    // The hips start early, so that the blade, which comes last, still arrives when the strike hits.
+    sampleChain(pose.move, (offset) => stage(t + offset + chain.blade), chain, this.keys, this.chained ? this.from : null);
     // The heavies swing wider the longer they were held.
     const twist = C.chain.twist * (1 + 0.15 * s.charge);
-    if (pose.move !== STRIKES.right[2].move) this.keys[4] = REST_TURN + (this.keys[4] - REST_TURN) * twist;
+    if (!pose.spins) this.keys[4] = REST_TURN + (this.keys[4] - REST_TURN) * twist;
     this.keys[7] *= twist;
     this.poser.write(this.keys, written);
     const share = C.chain.clip * smoothstep(0.2, 1, now) * (1 - smoothstep(2, 2.8, now));

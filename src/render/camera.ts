@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { C } from '../config';
 import type { Input } from '../core/input';
-import { DEG, Spring, Spring3, angleTo, clamp, damp, dampTo, invLerp, lerp, yawOf } from '../core/math';
+import { DEG, Spring, Spring3, angleTo, clamp, damp, dampTo, invLerp, lerp, smoothstep, yawOf } from '../core/math';
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 
@@ -17,6 +17,8 @@ const LOW = 0.5;
 const LOST = -2.5;
 /** Looks this far ahead of her for something low (s). While she stands only right here, or every roof edge would count. */
 const AHEAD = { low: [0, 0.08, 0.16], up: [0] } as const;
+/** Moments at which it checks what the view will run into, as shares of `C.camera.foresee`. */
+const SOON = [0.15, 0.3, 0.45, 0.6, 0.8, 1] as const;
 const _hit = new RayHit();
 
 export interface CameraSubject {
@@ -62,10 +64,18 @@ export class FollowCamera {
   private head = 1;
   /** 0 to 1: under something low. */
   private tight = 0;
-  /** Seconds it stays down after the last low thing, so it can pass underneath as well. */
+  /** Seconds it stays down after the last low thing, so it can pass underneath as well, and the longest it waits for that. */
   private under = 0;
+  private longest = 0;
   private lowest = 1;
   private fov = 62;
+  /** The view of the last frame, and how fast it turns (rad/s). */
+  private yaw = 0;
+  private pitch = 0;
+  private turning = 0;
+  private tilting = 0;
+  /** Her velocity, without its sudden changes. */
+  private readonly drift = new Vector3();
   /** What it looks at. */
   private readonly gaze = new Vector3();
 
@@ -89,8 +99,10 @@ export class FollowCamera {
     this.between.set(0, 0, 0);
     this.apart = 0;
     this.room = 1;
+    this.turning = this.tilting = 0;
+    this.drift.set(0, 0, 0);
     this.head = C.camera.height - LOW;
-    this.tight = this.under = 0;
+    this.tight = this.under = this.longest = 0;
   }
 
   kick(impact: number): void {
@@ -113,9 +125,10 @@ export class FollowCamera {
     this.frame(subject, input, dt);
 
     // Swings behind her when she steers sideways and the player leaves the camera alone.
-    if (!subject.target && cfg.autoAlign > 0 && subject.speed > 2 && input.lookIdle > 0.7) {
+    if (!subject.target && cfg.autoAlign > 0 && subject.speed > 2 && input.lookIdle > cfg.autoWait) {
       const off = angleTo(input.yaw, yawOf(subject.vel.x, subject.vel.z));
-      if (Math.abs(off) < 150 * DEG) input.yaw += off * damp(0.6931 / cfg.autoAlign, dt) * Math.min(1, subject.speed / 8);
+      const share = Math.min(1, subject.speed / 8) * smoothstep(cfg.autoWait, cfg.autoWait + 0.8, input.lookIdle);
+      if (Math.abs(off) < 150 * DEG) input.yaw += off * damp(cfg.autoAlign, dt) * share;
     }
 
     const fast = invLerp(C.run.speed * 0.95, C.sprint.speed, subject.speed);
@@ -128,16 +141,22 @@ export class FollowCamera {
 
     // Under beams and in tunnels it comes down to her and looks along the ground.
     const high = lerp(cfg.height, C.lockCamera.height, lock) - LOW;
-    _pivot.copy(this.follow).addScaledVector(this.ahead, 1 - lock).setY(Math.max(this.follow.y, subject.pos.y - 0.2) + LOW);
     let roof = high;
     for (const t of subject.low ? AHEAD.low : AHEAD.up) {
-      _focus.copy(_pivot).addScaledVector(subject.vel, t);
+      _focus.copy(subject.pos).addScaledVector(subject.vel, t);
+      _focus.y += LOW;
       if (world.sphereCast(_focus, UP, 0.2, high, _hit)) roof = Math.min(roof, Math.max(0, _hit.distance - 0.1));
     }
     if (roof < high * 0.6) {
       this.lowest = this.under > 0 ? Math.min(this.lowest, roof) : roof;
-      this.under = 0.5;
-    } else this.under = Math.max(0, this.under - dt);
+      this.under = 0.35;
+      this.longest = 1.2;
+    } else if (this.under > 0) {
+      this.under -= dt;
+      this.longest -= dt;
+      // She is out, but from further up the thing she went under would be in the way: it follows her through first.
+      if (this.under <= 0 && this.longest > 0 && this.blocked(high, input, world)) this.under = dt;
+    }
     if (this.under > 0) roof = this.lowest;
     this.head = dampTo(this.head, roof, roof < this.head ? 0.035 : 0.14, dt);
     this.tight = dampTo(this.tight, this.under > 0 ? 1 : 0, this.under > 0 ? 0.05 : 0.18, dt);
@@ -166,12 +185,14 @@ export class FollowCamera {
     }
 
     const want = lerp(cfg.distance + this.pull, C.lockCamera.distance + this.apart * C.lockCamera.spread, lock) + this.backOff.x * C.lockCamera.heavyPull;
+    const girth = lerp(0.2, 0.14, this.tight);
     let arm = want;
-    if (world.sphereCast(_pivot, _back, lerp(0.2, 0.14, this.tight), want, _hit)) arm = Math.max(0.12, _hit.distance);
+    if (world.sphereCast(_pivot, _back, girth, want, _hit)) arm = Math.max(0.12, _hit.distance);
+    const soon = Math.min(arm, this.foresee(subject.vel, input.yaw, pitch, girth, want, world, dt));
     // With a wall at her back it looks at her instead of the middle, so she stays in the picture.
     this.room = dampTo(this.room, clamp((arm / want) * 1.6 - 0.6, 0, 1), 0.12, dt);
-    // In fast when something is in the way, out slowly afterwards.
-    this.arm = arm < this.arm ? arm : dampTo(this.arm, arm, 0.16, dt);
+    // In at once when something is in the way, out slowly afterwards.
+    this.arm = Math.min(arm, soon < this.arm ? Math.max(soon, this.arm - cfg.comeIn * 1.2 * dt) : dampTo(this.arm, soon, 0.16, dt));
 
     const cam = this.camera;
     cam.position.copy(_pivot).addScaledVector(_back, this.arm).add(this.shaken);
@@ -181,6 +202,58 @@ export class FollowCamera {
       cam.fov = this.fov;
       cam.updateProjectionMatrix();
     }
+  }
+
+  /** Whether something cuts off the view from its normal height. */
+  private blocked(high: number, input: Input, world: CollisionWorld): boolean {
+    _pivot.copy(this.follow).setY(this.follow.y + LOW + high);
+    const c = Math.cos(input.pitch);
+    _dir.set(-Math.sin(input.yaw) * c, Math.sin(input.pitch), -Math.cos(input.yaw) * c);
+    return world.sphereCast(_pivot, _dir, 0.2, C.camera.distance, _hit) && _hit.distance < this.arm - 0.4;
+  }
+
+  /**
+   * How long the arm may be now, so that it is short enough when something gets in its way, because
+   * the view turns on or she moves on. It comes closer at a steady speed instead of all at once.
+   */
+  private foresee(vel: Vector3, yaw: number, pitch: number, girth: number, want: number, world: CollisionWorld, dt: number): number {
+    const { foresee, comeIn } = C.camera;
+    const k = damp(0.03, dt);
+    this.turning += (clamp(angleTo(this.yaw, yaw) / Math.max(dt, 1e-3), -12, 12) - this.turning) * k;
+    this.tilting += (clamp((pitch - this.pitch) / Math.max(dt, 1e-3), -8, 8) - this.tilting) * k;
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.drift.lerp(vel, damp(0.05, dt));
+    // She stops at walls and on the ground, so the point it looks at does too.
+    const speed = this.drift.length();
+    let path = speed * foresee;
+    if (speed > 0.1 && world.sphereCast(_pivot, _dir.copy(this.drift).multiplyScalar(1 / speed), 0.25, path, _hit)) path = _hit.distance;
+    const free = (t: number) => {
+      const a = yaw + this.turning * t;
+      const b = clamp(pitch + this.tilting * t, -1.1, 1.35);
+      _dir.set(-Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b));
+      return world.sphereCast(_focus.copy(_pivot).addScaledVector(this.drift, speed > 0.1 ? Math.min(t, path / speed) : 0), _dir, girth, want, _hit) ? _hit.distance : want;
+    };
+    let soon = want;
+    let before = want;
+    let from = 0;
+    for (const share of SOON) {
+      let at = share * foresee;
+      const room = free(at);
+      const next = at;
+      if (room < before - 0.3) {
+        // The moment it gets in the way, not just the check that found it.
+        for (let i = 0; i < 4; i++) {
+          const mid = (from + at) / 2;
+          if (free(mid) < (room + before) / 2) at = mid;
+          else from = mid;
+        }
+      }
+      soon = Math.min(soon, room + comeIn * at);
+      before = room;
+      from = next;
+    }
+    return Math.max(0.12, soon);
   }
 
   /** Turns towards the locked opponent, past the shoulder that is nearer to the current view. */

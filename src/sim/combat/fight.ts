@@ -6,7 +6,7 @@ import type { Character } from '../character';
 import type { Battle } from './battle';
 import type { Foe } from './foe';
 import { SPELLS, type SpellKind } from './shots';
-import { PARTNER, type Series, type Strike, makeHeavy, makeStrike } from './strikes';
+import { type Series, type Strike, following, makeHeavy, makeStrike } from './strikes';
 
 /** `lock`: twin daggers, lock-on, guard and heavies. `light`: quick bare-handed strikes that find their own target. */
 export type Style = 'light' | 'lock';
@@ -224,16 +224,11 @@ export class Fight {
     const d = this.heading(c, towards);
     const asked: Series = this.style === 'light' ? 'light' : d === 'forward' ? 'chop' : d === 'left' ? 'left' : d === 'right' ? 'right' : 'thrust';
 
-    let series = asked;
-    let step = 0;
     const last = this.strike;
-    if (last && last.series !== 'heavy' && this.asked === asked) {
-      // The same direction goes on with the series, and over into its partner after the finisher.
-      series = last.finisher ? PARTNER[last.series] : last.series;
-      step = last.finisher ? 0 : last.step + 1;
-    }
+    // The same direction goes on with the series, any other one starts its own.
+    const on = last && this.asked === asked && last.series === asked;
     this.asked = asked;
-    this.begin(c, makeStrike(series, step), foe);
+    this.begin(c, on ? following({ ...last, series: asked }) : makeStrike(asked, 0), foe);
   }
 
   startHeavy(c: Character): void {

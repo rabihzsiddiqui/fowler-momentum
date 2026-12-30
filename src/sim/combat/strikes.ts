@@ -6,6 +6,8 @@ export type Series = 'thrust' | 'chop' | 'right' | 'left' | 'light';
 
 export interface Strike {
   series: Series | 'heavy';
+  /** Every dagger series has two sets of three strikes. */
+  set: 0 | 1;
   /** 0, 1 and the finisher 2. */
   step: number;
   finisher: boolean;
@@ -30,15 +32,19 @@ export interface Strike {
 
 const FRAME = 1 / 60;
 
-/** What a series turns into when it is over and attack keeps being pressed. */
-export const PARTNER: Record<Series, Series> = { thrust: 'chop', chop: 'thrust', right: 'left', left: 'right', light: 'light' };
+/** The strike after `last` when attack keeps being pressed: on through the set, then into the other set of the same series. */
+export function following(last: Strike & { series: Series }): Strike {
+  if (!last.finisher) return makeStrike(last.series, last.step + 1, last.set);
+  return makeStrike(last.series, 0, last.series === 'light' || last.set === 1 ? 0 : 1);
+}
 
-export function makeStrike(series: Series, step: number): Strike {
+export function makeStrike(series: Series, step: number, set: 0 | 1 = 0): Strike {
   const cfg = series === 'thrust' ? C.thrust : series === 'chop' ? C.chop : series === 'light' ? C.light : C.sweep;
   const finisher = step === 2;
   const recovery = (finisher ? cfg.endRecovery : cfg.recovery) * FRAME;
   return {
     series,
+    set,
     step,
     finisher,
     // Right is the written side. Thrusts, chops and punches change hands instead of being mirrored as a whole.
@@ -62,6 +68,7 @@ export function makeHeavy(charge: number): Strike {
   const h = C.heavy;
   return {
     series: 'heavy',
+    set: 0,
     step: 0,
     finisher: true,
     side: 1,
