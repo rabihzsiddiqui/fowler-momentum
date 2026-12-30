@@ -22,7 +22,7 @@ const KNEE_UP = new Vector3(0, 0.6, 0.8);
 const SOFT = 0.12;
 
 /** Rotation that takes the axes (up, forward) of a limb onto a surface. */
-function basis(up: Vector3, forward: Vector3, out: Quaternion): Quaternion {
+export function basis(up: Vector3, forward: Vector3, out: Quaternion): Quaternion {
   _y.copy(up).normalize();
   _z.copy(forward).addScaledVector(_y, -forward.dot(_y));
   if (_z.lengthSq() < 1e-6) _z.set(0, 1, 0).addScaledVector(_y, -_y.y);

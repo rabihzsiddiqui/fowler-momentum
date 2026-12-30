@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { C } from '../config';
-import { UP, damp, dampTo } from '../core/math';
+import { damp, dampTo } from '../core/math';
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
@@ -9,6 +9,8 @@ import type { ModelSpace, Pose, Skeleton } from './skeleton';
 const _w = new Vector3();
 const _o = new Vector3();
 const _hip = new Vector3();
+const _from = new Vector3();
+const _down = new Vector3();
 const _q = new Quaternion();
 const _r = new Quaternion();
 const _hit = new RayHit();
@@ -21,7 +23,12 @@ export interface FeetInput {
   /** World placement of the model. */
   position: Vector3;
   rotation: Quaternion;
-  yaw: Quaternion;
+  /** Out of the surface she stands on: straight up on the ground, sideways on a wall. */
+  up: Vector3;
+  /** Rotation of the steps. Same as the body on the ground, laid against the wall on a wall run. */
+  steps: Quaternion;
+  /** Rotation of a planted sole on a level surface. */
+  stance: Quaternion;
   /** Where the clips want the ankles, in model space, before anything moved the hips. */
   ankles: [Vector3, Vector3];
   soles: [Quaternion, Quaternion];
@@ -75,7 +82,7 @@ export class Feet {
   }
 
   update(input: FeetInput, world: CollisionWorld, dt: number): void {
-    const { pose, model, position, rotation, grounded } = input;
+    const { pose, model, position, rotation, grounded, up } = input;
     const { b } = this.sk;
     const cfg = C.feet;
     let drop = 0;
@@ -83,14 +90,15 @@ export class Feet {
     for (const k of [0, 1] as const) {
       const foot = this.feet[k];
       const contact = grounded && input.contact[k];
-      const animated = _w.copy(input.ankles[k]).applyQuaternion(rotation).add(position);
+      const animated = _w.copy(input.ankles[k]).applyQuaternion(input.steps).add(position);
 
       if (contact) {
         if (!foot.locked) {
           foot.locked = true;
           foot.lock.copy(animated).add(foot.offset);
         }
-        foot.offset.subVectors(foot.lock, animated).setY(0);
+        foot.offset.subVectors(foot.lock, animated);
+        foot.offset.addScaledVector(up, -foot.offset.dot(up));
         if (foot.offset.length() > cfg.lockBreak) {
           foot.locked = false;
           foot.offset.setLength(cfg.lockBreak);
@@ -104,38 +112,39 @@ export class Feet {
 
       // Ground under the foot. While it swings, look a little ahead so it clears the next step.
       let rise = 0;
-      _o.set(0, 1, 0);
+      _o.copy(up);
       if (grounded) {
-        if (this.under(world, foot.goal, position.y, _hit)) {
-          rise = _hit.point.y - position.y;
+        if (this.under(world, foot.goal, position, up, _hit)) {
+          rise = _hit.point.sub(position).dot(up);
           _o.copy(_hit.normal);
         }
         if (!contact) {
           _hip.copy(foot.goal).addScaledVector(input.velocity, 0.05);
-          if (this.under(world, _hip, position.y, _ahead)) rise = Math.max(rise, _ahead.point.y - position.y);
+          if (this.under(world, _hip, position, up, _ahead)) rise = Math.max(rise, _ahead.point.sub(position).dot(up));
         }
       }
       foot.rise = dampTo(foot.rise, rise * cfg.ground, contact ? cfg.groundHalflife * 0.35 : cfg.groundHalflife, dt);
       foot.normal.lerp(_o, damp(0.03, dt)).normalize();
-      foot.goal.y += foot.rise;
+      foot.goal.addScaledVector(up, foot.rise);
 
       // A planted sole follows the ground and ignores her body lean.
-      _q.setFromUnitVectors(UP, foot.normal);
+      _q.setFromUnitVectors(up, foot.normal);
       _r.identity().slerp(_q, cfg.align);
-      foot.sole.copy(rotation).slerp(input.yaw, foot.weight).premultiply(_r).multiply(input.soles[k]);
+      foot.sole.copy(rotation).slerp(input.stance, foot.weight).premultiply(_r).multiply(input.soles[k]);
 
       // Lower the hips until this leg can reach.
       _hip.copy(model.pos[k === 0 ? b.thigh_l : b.thigh_r]).applyQuaternion(rotation).add(position);
-      const flat = Math.hypot(foot.goal.x - _hip.x, foot.goal.z - _hip.z);
+      _hip.sub(foot.goal);
+      const above = _hip.dot(up);
       const reach = this.legLength * 0.992;
-      const height = Math.sqrt(Math.max(0.01, reach * reach - flat * flat));
-      const need = _hip.y - foot.goal.y - height;
+      const height = Math.sqrt(Math.max(0.01, reach * reach - (_hip.lengthSq() - above * above)));
+      const need = above - height;
       drop = Math.max(drop, need * foot.weight);
     }
 
     this.drop = dampTo(this.drop, Math.min(drop, 0.45), drop > this.drop ? cfg.pelvisHalflife * 0.5 : cfg.pelvisHalflife, dt);
     _q.copy(rotation).invert();
-    pose.pos[b.pelvis].add(_o.set(0, -this.drop, 0).applyQuaternion(_q));
+    pose.pos[b.pelvis].add(_o.copy(up).multiplyScalar(-this.drop).applyQuaternion(_q));
     model.solve(pose, b.pelvis);
 
     for (const k of [0, 1] as const) {
@@ -146,16 +155,16 @@ export class Feet {
       setModelRotation(this.sk, pose, model, ankle, _r.copy(_q).multiply(foot.sole));
 
       _w.copy(model.pos[ankle]).applyQuaternion(rotation).add(position);
-      foot.slip = foot.locked && foot.held ? Math.hypot(_w.x - foot.shown.x, _w.z - foot.shown.z) / Math.max(dt, 1e-4) : 0;
+      _o.subVectors(_w, foot.shown);
+      foot.slip = foot.locked && foot.held ? _o.addScaledVector(up, -_o.dot(up)).length() / Math.max(dt, 1e-4) : 0;
       foot.held = foot.locked;
       foot.shown.copy(_w);
     }
   }
 
-  private under(world: CollisionWorld, p: Vector3, base: number, hit: RayHit): boolean {
-    _o2.set(p.x, base + 0.75, p.z);
-    return world.down(_o2, 1.3, hit) && hit.normal.y > 0.6;
+  /** Looks for the surface under a point, from a little above the height she stands at. */
+  private under(world: CollisionWorld, p: Vector3, base: Vector3, up: Vector3, hit: RayHit): boolean {
+    _from.copy(p).addScaledVector(up, 0.75 - _down.subVectors(p, base).dot(up));
+    return world.raycast(_from, _down.copy(up).negate(), 1.3, hit) && hit.normal.dot(up) > 0.6;
   }
 }
-
-const _o2 = new Vector3();

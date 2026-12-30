@@ -3,6 +3,7 @@ import { C } from './config';
 import { Animator } from './anim/animator';
 import type { KestrelData } from './anim/kestrel';
 import { Input } from './core/input';
+import { DEG } from './core/math';
 import { FixedLoop } from './core/loop';
 import { DebugDraw } from './debug/draw';
 import { DebugPanel } from './debug/panel';
@@ -93,7 +94,8 @@ export class Game {
     }
     this.animator.update(player, view, player.events, this.world, dt);
     player.events.length = 0;
-    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, roll: 0 }, this.input, this.world, dt);
+    const roll = player.state === 'wall' && player.wall!.run ? player.wall!.side * C.wall.camera * DEG : 0;
+    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, roll }, this.input, this.world, dt);
     this.stage.followShadow(view.pos);
     this.drawDebug();
     this.readout.visible = this.options.readout;

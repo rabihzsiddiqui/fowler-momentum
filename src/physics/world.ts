@@ -57,6 +57,13 @@ export class CollisionWorld {
     return this.found;
   }
 
+  /** Solids whose bounds come within `reach` of a point. */
+  near(p: Vector3, reach: number): readonly Collider[] {
+    _box.min.copy(p).subScalar(reach);
+    _box.max.copy(p).addScalar(reach);
+    return this.query(_box);
+  }
+
   private rayBox(origin: Vector3, dir: Vector3, max: number, pad: number): Box3 {
     _end.copy(origin).addScaledVector(dir, max);
     _box.min.copy(origin).min(_end).subScalar(pad);

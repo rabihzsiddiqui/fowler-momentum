@@ -136,6 +136,20 @@ export const HANG = new Move([
   },
 ]);
 
+/** Caught a wall head on: hands and feet against it. 0 is the catch, 1 is coiled for the jump. */
+export const CLING = new Move([
+  {
+    t: 0,
+    pelvis: [0, 0.8, -0.1], turn: [6, 0, 0], spine: [6, 0, 0], head: [-22, 0, 0],
+    armL: [92, 16, 0, 40, 0], armR: [92, 16, 0, 40, 0], legL: [62, 10, 0, 84, 0], legR: [38, 8, 0, 62, 8],
+  },
+  {
+    t: 1,
+    pelvis: [0, 0.62, -0.02], turn: [16, 0, 0], spine: [12, 0, 0], head: [-30, 0, 0],
+    armL: [96, 26, 0, 78, 0], armR: [96, 26, 0, 78, 0], legL: [92, 16, 0, 124, 0], legR: [70, 14, 0, 108, 8],
+  },
+]);
+
 /** Down on the hip, front leg out, back leg folded under. */
 export const SLIDE = new Move([
   {

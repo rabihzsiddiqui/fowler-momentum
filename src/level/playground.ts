@@ -128,7 +128,7 @@ function wallRuns(b: LevelBuilder): void {
   const y = LEDGES[2];
   b.station('Wall runs', 68, y, -31, 180);
   // Pair of walls, 12 m of air between the platforms
-  for (const x of [64.6, 71.4]) b.box(x, 3, -43, 0.8, y + 2.5, 13.5, 'dark', { wallRun: true, climb: false });
+  for (const x of [65.5, 70.5]) b.box(x, 3, -43, 0.8, y + 2.5, 13.5, 'dark', { wallRun: true, climb: false });
   b.slab(68, y, -51.5, 6, 5, 1, 'stone');
   b.box(68, 0, -51.5, 2.6, y - 1, 2.6, 'dark', { climb: false });
   // Bent wall: enter heading down the map, leave heading left

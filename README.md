@@ -25,6 +25,8 @@ npm run build    # type check and production build in dist/
 | Roll out of a drop | C or Ctrl just before landing | B |
 | Vault | Run at anything up to waist height | |
 | Climb | Jump at a wall, keep holding forward to pull up | |
+| Wall run | Jump along a dark wall and keep moving along it | |
+| Wall jump | Jump on the wall, or shortly after leaving it | |
 | On a ledge | Sideways to shimmy, C to drop, away and Space to kick off | |
 | Restart at the current station | R | |
 | Tuning panel | ` | |
@@ -83,3 +85,11 @@ The simulation runs in fixed ticks of 1/120 s. Drawing interpolates between tick
 - Free legs lift over the obstacle, slides and rolls rest on the lowest point of her real outline and lie along the slope.
 - Skirt and cape stay outside of solid geometry.
 - Drops above 4.2 m end in a roll. Crouch just before touching down to roll out of smaller ones.
+
+### Session 4: wall run and wall jump
+
+- Jump next to a dark wall and she runs along it. It holds her height for 1.25 s, then gravity fades back in. Works on flat and bent walls, the direction follows the curve.
+- Meeting a wall head on, she catches it with hands and feet and coils. Jump from there to climb a shaft from side to side.
+- Wall jumps plant and compress for 0.07 s first. They also work for a moment after a wall ends. A press just before a wall waits for the contact instead of spending the air jump.
+- The same wall cannot be used twice in a row.
+- Her steps are the baked run laid flat against the wall: feet lock onto the wall like they do on the ground, the body tilts away from it, the chest rolls back and the inner hand runs along the surface. Measured on the wall: soles flat at contact, palm within 2 cm.

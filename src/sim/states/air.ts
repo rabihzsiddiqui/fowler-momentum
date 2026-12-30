@@ -3,6 +3,7 @@ import { yawOf } from '../../core/math';
 import type { Character, State } from '../character';
 import { gravityAt } from '../jump';
 import { airLedge } from './hang';
+import { airWall, wallAhead, wallJump } from './wall';
 
 export const air: State = {
   tick(c, dt) {
@@ -13,7 +14,9 @@ export const air: State = {
       if (!c.jumped && c.offGround < C.jump.coyote) {
         c.pos.y = Math.max(c.pos.y, c.peakY);
         c.launch(C.jump.height, false);
-      } else if (c.airJumps > 0 && c.time > 0.08) {
+      } else if (c.wallGrace > 0 && c.lastWall) {
+        wallJump(c, c.lastWall.normal, c.lastWall.side);
+      } else if (c.airJumps > 0 && c.time > 0.08 && !wallAhead(c)) {
         c.airJumps--;
         // A second jump also lets her change direction.
         const speed = c.speed;
@@ -31,7 +34,7 @@ export const air: State = {
     }
 
     fall(c, dt / 2);
-    if (airLedge(c)) return;
+    if (airLedge(c) || airWall(c)) return;
     c.steerAir(dt);
     if (c.speed > 1) c.face(yawOf(vel.x, vel.z), dt, C.run.facingHalflife * 1.8);
 

@@ -13,6 +13,7 @@ import { roll } from './states/roll';
 import { slide } from './states/slide';
 import { squat } from './states/squat';
 import { trick } from './states/tricks';
+import { type Wall, wall } from './states/wall';
 import type { Hang, Trick } from './trick';
 
 export interface State {
@@ -21,7 +22,7 @@ export interface State {
   exit?(c: Character, to: StateId): void;
 }
 
-const STATES = { ground, squat, air, slide, roll, trick, hang } satisfies Record<string, State>;
+const STATES = { ground, squat, air, slide, roll, trick, hang, wall } satisfies Record<string, State>;
 export type StateId = keyof typeof STATES;
 
 const _o = new Vector3();
@@ -62,6 +63,13 @@ export class Character {
   /** The current trick while the state is `trick`, and the ledge while it is `hang`. */
   trick: Trick | null = null;
   hang: Hang | null = null;
+  wall: Wall | null = null;
+  /** The wall she left last. It cannot be used again before she touches something else. */
+  lastWall: { collider: Collider; normal: Vector3; side: 1 | -1 } | null = null;
+  /** Seconds in which a wall jump still works after leaving the wall. */
+  wallGrace = 0;
+  /** Seconds until air steering is back in full after a wall jump. */
+  steerLock = 0;
   /** Hand and foot that lead next: 1 left, -1 right. Alternates. */
   lead: 1 | -1 = 1;
   airJumps = 0;
@@ -102,6 +110,8 @@ export class Character {
     this.jumped = false;
     this.landing.since = 99;
     this.jumpBuffer = 0;
+    this.crouchBuffer = this.wallGrace = this.steerLock = this.noGrab = 0;
+    this.lastWall = null;
     this.go('air');
     this.events.push({ type: 'respawn', at: at.clone() });
   }
@@ -120,6 +130,9 @@ export class Character {
     this.jumpBuffer = this.intent.jump ? C.jump.buffer : Math.max(0, this.jumpBuffer - dt);
     this.crouchBuffer = this.intent.crouch ? C.roll.buffer : Math.max(0, this.crouchBuffer - dt);
     this.noGrab = Math.max(0, this.noGrab - dt);
+    this.wallGrace = Math.max(0, this.wallGrace - dt);
+    this.steerLock = Math.max(0, this.steerLock - dt);
+    if (this.ground.on || this.state === 'hang') this.lastWall = null;
     (STATES[this.state] as State).tick(this, dt);
     this.intent.clearPresses();
     if (this.pos.y < -30) this.respawn();
@@ -177,6 +190,8 @@ export class Character {
   steerAir(dt: number): void {
     const wish = this.intent.move;
     const want = Math.min(1, wish.length());
+    // Right after a wall jump the push decides, then control fades back in.
+    dt *= (1 - this.steerLock / Math.max(C.wallJump.steerLock, 1e-3)) ** 2;
     let speed = this.speed;
     let heading = speed > 0.05 ? yawOf(this.vel.x, this.vel.z) : this.yaw;
     if (want < 0.05) {
@@ -287,7 +302,7 @@ export class Character {
 
   // Jumping and landing, shared by several states
 
-  launch(height: number, isAir: boolean): void {
+  launch(height: number, isAir: boolean, wall = 0): void {
     const grade = this.ground.on ? this.grade() : 0;
     this.vel.y = jumpSpeed(height) + Math.max(0, grade) * this.speed * C.jump.slopeBoost;
     this.ground.on = false;
@@ -295,7 +310,7 @@ export class Character {
     this.cutDone = false;
     this.jumpBuffer = 0;
     this.peakY = this.pos.y;
-    this.events.push({ type: 'jump', air: isAir, speed: this.speed });
+    this.events.push({ type: 'jump', air: isAir, speed: this.speed, wall });
     this.go('air');
   }
 
