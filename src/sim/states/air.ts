@@ -11,7 +11,7 @@ export const air: State = {
     c.ground.on = false;
     const foe = c.fight.engaged(c);
 
-    if (c.fight.attackBuffer > 0 && c.fight.style === 'lock' && c.time > 0.05) return c.go('dive');
+    if (c.fight.attackBuffer > 0 && c.time > 0.05) return c.fight.airAttack(c);
     if (c.jumpBuffer > 0) {
       if (!c.jumped && c.offGround < C.jump.coyote) {
         c.pos.y = Math.max(c.pos.y, c.peakY);

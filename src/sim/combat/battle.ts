@@ -1,13 +1,13 @@
 import { Vector3 } from 'three';
 import { C } from '../../config';
-import { DEG, angleTo, clamp, yawOf } from '../../core/math';
+import { DEG, angleTo, clamp, lerp, yawOf } from '../../core/math';
 import { RayHit } from '../../physics/colliders';
 import type { CollisionWorld } from '../../physics/world';
 import { Character } from '../character';
 import type { HitWeight, SimEvent } from '../events';
 import { Foe, type FoeKind } from './foe';
 import { Shot, type SpellKind, lob, spellStats } from './shots';
-import { type Strike, diveReach } from './strikes';
+import { type Strike, diveReach, impact } from './strikes';
 
 const _to = new Vector3();
 const _at = new Vector3();
@@ -135,7 +135,7 @@ export class Battle {
     for (const f of this.foes) {
       if (!f.up || already.has(f.id)) continue;
       _to.subVectors(f.pos, c.pos);
-      if (Math.abs(_to.y) > 1.5) continue;
+      if (Math.abs(_to.y) > (c.ground.on ? 1.5 : 1.1)) continue;
       const d = Math.hypot(_to.x, _to.z);
       if (d - f.radius > s.reach) continue;
       if (s.arc < 360 && d > f.radius) {
@@ -144,30 +144,40 @@ export class Battle {
         if (Math.abs(angleTo(c.yaw, yawOf(_to.x, _to.z))) - slack > (s.arc / 2) * DEG) continue;
       }
       already.add(f.id);
-      this.hurt(f, s.damage, s.knock, s.series === 'heavy' ? 'heavy' : s.finisher ? 'finisher' : 'light');
+      if (s.series === 'rush') this.crashInto(f, Math.max(c.vel.length(), c.fight.rush.speed), s.damage, s.knock);
+      else this.hurt(f, s.damage, s.knock, s.series === 'heavy' ? 'heavy' : s.finisher ? 'finisher' : 'light');
     }
   }
 
-  /** The landing of a dive. */
-  crash(): void {
+  /** A blow that is as heavy as she is fast. */
+  private crashInto(f: Foe, speed: number, damage: number, knock: number): void {
+    const hit = impact(speed, damage, knock);
+    this.player.fight.blow = { speed, times: hit.damage / Math.max(1e-3, damage), damage: hit.damage };
+    this.hurt(f, hit.damage, hit.knock, hit.power > 0.7 ? 'heavy' : hit.power > 0.3 ? 'finisher' : 'light', this.player.pos, undefined, hit.power);
+  }
+
+  /** The landing of a dive, after falling this fast. */
+  crash(fall: number): void {
     const c = this.player;
     const reach = diveReach(c.fight.arms);
     for (const f of this.foes) {
       if (!f.up || Math.abs(f.pos.y - c.pos.y) > 1.2) continue;
-      if (Math.hypot(f.pos.x - c.pos.x, f.pos.z - c.pos.z) - f.radius <= reach) this.hurt(f, C.dive.damage, C.dive.knock, 'heavy');
+      if (Math.hypot(f.pos.x - c.pos.x, f.pos.z - c.pos.z) - f.radius > reach) continue;
+      if (c.fight.arms === 'hands') this.crashInto(f, fall * C.heelDrop.weigh, C.heelDrop.damage, C.heelDrop.knock);
+      else this.hurt(f, C.dive.damage, C.dive.knock, 'heavy');
     }
   }
 
-  private hurt(f: Foe, damage: number, knock: number, weight: HitWeight, from: Vector3 = this.player.pos, at?: Vector3): void {
+  private hurt(f: Foe, damage: number, knock: number, weight: HitWeight, from: Vector3 = this.player.pos, at?: Vector3, drive = 0): void {
     const dir = new Vector3().subVectors(f.pos, from).setY(0);
     if (dir.lengthSq() < 1e-6) dir.set(Math.sin(this.player.yaw), 0, Math.cos(this.player.yaw));
     dir.normalize();
     const point = at?.clone() ?? f.pos.clone().addScaledVector(dir, -f.radius * 0.8).setY(Math.max(f.pos.y + 0.3, Math.min(f.pos.y + f.height * 0.9, this.player.pos.y + 1.15)));
     f.take(this, damage, dir, knock, point, weight === 'finisher' || weight === 'heavy');
-    this.events.push({ type: 'hit', foe: f, at: point, dir, power: knock, weight });
+    this.events.push({ type: 'hit', foe: f, at: point, dir, power: knock, weight, drive });
     if (weight !== 'spell') {
       const i = C.impact;
-      this.stop = Math.max(this.stop, weight === 'heavy' ? i.stopHeavy : weight === 'finisher' ? i.stopFinisher : i.stop);
+      this.stop = Math.max(this.stop, weight === 'heavy' ? i.stopHeavy : weight === 'finisher' ? i.stopFinisher : i.stop, lerp(i.stop, i.stopHeavy, drive));
       this.player.fight.sinceFight = 0;
     }
     if (f === this.player.fight.target && f.dead) this.player.fight.unlock(this.player);

@@ -166,9 +166,12 @@ export class Sound {
         this.ring(null, e.arms === 'daggers' ? 1500 : e.arms === 'sword' ? 1040 : 760, 0.09, e.arms === 'sword' ? 0.4 : 0.22);
         return;
       case 'strike':
+        if (e.strike.rush === 'wall') this.thud(null, 150, 0.3, 0.1);
         return this.whoosh(null, 420, 0.1, 0.1);
       case 'swing': {
         const big = e.strike.finisher || e.strike.series === 'heavy';
+        // A whole body going past: lower and longer than a fist.
+        if (e.strike.rush) return this.whoosh(null, 620, 0.44, 0.3);
         // The longer blade moves more air, and sings a little.
         const sword = e.strike.arms === 'sword';
         this.whoosh(null, (big ? 900 : 1500) * (sword ? 0.72 : 1), (big ? 0.42 : 0.28) * (sword ? 1.2 : 1), (big ? 0.24 : 0.14) * (sword ? 1.35 : 1));
@@ -176,7 +179,7 @@ export class Sound {
         return;
       }
       case 'hit': {
-        const heavy = e.weight === 'heavy' ? 1.5 : e.weight === 'finisher' ? 1.25 : e.weight === 'light' ? 1 : 0.7;
+        const heavy = (e.weight === 'heavy' ? 1.5 : e.weight === 'finisher' ? 1.25 : e.weight === 'light' ? 1 : 0.7) + e.drive * 0.25;
         if (e.foe.kind === 'dummy') {
           this.thud(e.at, 190, 0.42 * heavy, 0.12 * heavy);
           this.hiss(this.place(e.at), { filter: 'bandpass', from: 2400, to: 900, q: 2, time: 0.09, gain: 0.3 * heavy });

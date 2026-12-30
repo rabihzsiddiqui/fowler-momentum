@@ -28,7 +28,7 @@ import { ModelSpace, Pose, type Skeleton } from './skeleton';
 
 type Source = 'run' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll' | 'wall' | 'cling' | 'strike' | 'dodge' | 'dive' | 'hurt' | 'down' | 'rise';
 /** States with a pose source of their own in the fight. */
-const FIGHT: ReadonlySet<string> = new Set(['strike', 'dodge', 'dive', 'hurt', 'down', 'rise']);
+const FIGHT: ReadonlySet<string> = new Set(['strike', 'rush', 'dodge', 'dive', 'hurt', 'down', 'rise']);
 
 const _q = new Quaternion();
 const _v = new Vector3();
@@ -184,7 +184,7 @@ export class Animator {
         break;
       case 'dive':
         this.use('dive', e.landed ? 0.025 : C.blend.strike);
-        if (e.landed) this.body.land(C.dive.speed * 0.4);
+        if (e.landed) this.body.land((c.fight.arms === 'hands' ? C.heelDrop.speed : C.dive.speed) * 0.4);
         break;
       case 'hurt':
         this.ragdoll.start(this.model, this, c.vel);
@@ -286,7 +286,7 @@ export class Animator {
     // Where the clips want her feet, before any layer moves the hips
     this.model.solve(this.pose);
     const { b } = this.sk;
-    const planted = this.source === 'strike' || this.source === 'hurt' || (this.source === 'dive' && c.fight.landed >= 0);
+    const planted = (this.source === 'strike' && c.state !== 'rush') || this.source === 'hurt' || (this.source === 'dive' && c.fight.landed >= 0);
     for (const k of [0, 1] as const) {
       const foot = k === 0 ? b.foot_l : b.foot_r;
       this.ankles[k].copy(this.model.pos[foot]);
@@ -384,9 +384,10 @@ export class Animator {
       if (this.source === 'run') this.blend.transition(0.06);
     }
     if (FIGHT.has(state)) {
-      if (this.source === state) return;
+      const source = state === 'rush' ? 'strike' : (state as Source);
+      if (this.source === source) return;
       if (state === 'down' && c.landing.kind === 'crash' && c.landing.since < 0.1) this.crash(c);
-      this.use(state as Source, state === 'rise' ? C.ragdoll.recover : C.blend.strike);
+      this.use(source, state === 'rise' ? C.ragdoll.recover : C.blend.strike);
       return;
     }
     if (state === 'air' && this.source !== 'air') {
@@ -500,7 +501,7 @@ export class Animator {
   private lying = 0;
   /** Slides and rolls: whatever part of her is lowest rests on the ground, no more and no less. */
   private rest(c: Character, dt: number): void {
-    const flat = LYING.has(this.source) && c.ground.on;
+    const flat = (LYING.has(this.source) || (c.state === 'rush' && c.fight.strike?.rush === 'slide')) && c.ground.on;
     this.lying += ((flat ? 1 : 0) - this.lying) * damp(0.03, dt);
     this.lift = 0;
     if (this.lying < 0.01) return;

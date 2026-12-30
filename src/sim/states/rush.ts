@@ -1,0 +1,141 @@
+import { C } from '../../config';
+import { DEG, angleTo, approach, clamp, yawOf } from '../../core/math';
+import type { Character, State } from '../character';
+import type { Strike } from '../combat/strikes';
+import { gravityAt } from '../jump';
+import { canStand } from '../probes';
+import { groundMove, stick } from './ground';
+import { airLedge } from './hang';
+import { glide } from './slide';
+import { groundTricks } from './tricks';
+import { airWall } from './wall';
+
+/** A flying kick stays on its target this long before she springs off (s). */
+const PUSH_OFF = 0.05;
+
+/**
+ * An attack that grows out of the way she moves. She never stops for it: it bends her path towards a target,
+ * hits with the speed she has, and lets go of her in the same movement.
+ */
+export const rush: State = {
+  enter(c) {
+    c.pivoting = false;
+    c.crouchBuffer = c.jumpBuffer = 0;
+  },
+  tick(c, dt) {
+    const f = c.fight;
+    const s = f.strike!;
+    f.sinceFight = 0;
+    if (c.time >= s.startup && c.time - dt < s.startup) c.events.push({ type: 'swing', strike: s });
+    if (s.rush === 'fly' || s.rush === 'wall') flying(c, s, dt);
+    else if (s.rush === 'slide') sliding(c, s, dt);
+    else running(c, s, dt);
+  },
+};
+
+/** Turns her path towards the target, or where she meant to go, and brings her up to speed. */
+function bend(c: Character, dt: number, rate: number): number {
+  const { rush: r } = c.fight;
+  if (r.foe && !r.foe.up) r.foe = null;
+  const heading = c.speed > 0.5 ? yawOf(c.vel.x, c.vel.z) : r.yaw;
+  const goal = r.foe ? c.fight.bearing(c, r.foe) : r.yaw;
+  const most = rate * DEG * dt;
+  return heading + clamp(angleTo(heading, goal), -most, most);
+}
+
+function drive(c: Character, heading: number, dt: number): void {
+  const speed = approach(c.speed, c.fight.rush.speed, 70 * dt);
+  c.vel.x = Math.sin(heading) * speed;
+  c.vel.z = Math.cos(heading) * speed;
+  c.face(heading, dt, 0.03);
+}
+
+/** Knee, ram, wheel kick and handspring: over the ground, then on into the run. */
+function running(c: Character, s: Strike, dt: number): void {
+  const f = c.fight;
+  const r = f.rush;
+  const over = c.time - s.startup - s.active;
+  if (over >= 0) {
+    if (f.attackBuffer > 0 && over >= s.chain) return f.attack(c);
+    if (groundTricks(c, c.jumpBuffer > 0)) return;
+    if (c.jumpBuffer > 0) return c.go('squat');
+    if (c.crouchBuffer > 0) return c.go(c.speed > C.slide.minSpeed ? 'slide' : 'roll');
+    if (groundMove(c, dt) && over >= s.recovery) c.go('ground');
+    return;
+  }
+  drive(c, bend(c, dt, C.momentum.turn * (s.rush === 'wheel' ? 3 : 1)), dt);
+  const grade = c.grade();
+  c.move(dt, 1 / Math.sqrt(1 + grade * grade));
+  if (!stick(c, grade)) return;
+  if (c.time >= s.startup) f.reachOut(c);
+  // Ran into something that does not give way.
+  if (c.speed < r.speed * 0.3) c.go('ground');
+}
+
+function sliding(c: Character, s: Strike, dt: number): void {
+  const f = c.fight;
+  const over = c.time - s.startup - s.active;
+  if (!glide(c, dt, f.rush.foe ? bend(c, dt, C.momentum.turn * 0.5) : null)) return;
+  f.rush.speed = c.speed;
+  if (c.time >= s.startup && over < 0) f.reachOut(c);
+  if (!canStand(c)) {
+    if (over >= 0) c.go('slide');
+    return;
+  }
+  if (c.jumpBuffer > 0 && c.time > s.startup) return c.go('squat');
+  if (over < 0 && c.speed > C.slide.endSpeed) return;
+  if (f.attackBuffer > 0) return c.intent.crouchHeld ? f.startRush(c, 'slide') : f.attack(c);
+  if (c.intent.crouchHeld && c.speed > C.slide.endSpeed) c.go('slide');
+  else if (over >= s.recovery || c.speed <= C.slide.endSpeed || c.intent.move.lengthSq() > 0.05) c.go('ground');
+}
+
+/** Flying kick, also off a wall. */
+function flying(c: Character, s: Strike, dt: number): void {
+  const f = c.fight;
+  const r = f.rush;
+  c.ground.on = false;
+  if (r.hit >= 0) {
+    r.hit += dt;
+    c.vel.x *= Math.exp(-14 * dt);
+    c.vel.z *= Math.exp(-14 * dt);
+    c.vel.y = 0;
+    c.move(dt);
+    if (r.hit >= PUSH_OFF) springOff(c);
+    return;
+  }
+  const over = c.time - s.startup - s.active;
+  const heading = bend(c, dt, C.momentum.turn);
+  drive(c, heading, dt);
+  const pull = () => (c.vel.y = Math.max(-C.gravity.terminal, c.vel.y - gravityAt(c.vel.y, false) * C.momentum.float * (dt / 2)));
+  pull();
+  if (r.foe) {
+    // Comes in at the height of the chest.
+    const far = Math.hypot(r.foe.pos.x - c.pos.x, r.foe.pos.z - c.pos.z) - r.foe.radius - 0.4;
+    const want = (r.foe.pos.y + 0.3 - c.pos.y) / Math.max(0.06, far / Math.max(1, c.speed));
+    c.vel.y = approach(c.vel.y, clamp(want, -13, 5), 110 * dt);
+  } else if (airLedge(c) || airWall(c)) return;
+  c.move(dt);
+  pull();
+  c.peakY = Math.max(c.peakY, c.pos.y);
+  if (c.time >= s.startup && over < 0 && f.reachOut(c)) {
+    r.hit = 0;
+    return;
+  }
+  if (c.vel.y <= 0 && c.probeGround(C.body.step + 0.02, 0.02)) return c.land();
+  if (over >= s.recovery) c.go('air');
+}
+
+/** Off the target and up: on over it, or back when she is held back. She can jump and kick again. */
+function springOff(c: Character): void {
+  const f = c.fight;
+  const r = f.rush;
+  const m = C.momentum;
+  const { move } = c.intent;
+  const back = move.x * Math.sin(r.yaw) + move.z * Math.cos(r.yaw) < -0.3;
+  const speed = back ? -r.speed * m.carry * 0.6 : r.speed * m.carry;
+  c.vel.set(Math.sin(r.yaw) * speed, 0, Math.cos(r.yaw) * speed);
+  c.airJumps = C.jump.airJumps;
+  f.flown = false;
+  c.launch(m.bounce, true);
+  c.cutDone = true;
+}

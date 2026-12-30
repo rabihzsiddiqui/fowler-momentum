@@ -13,6 +13,7 @@ import { down, hurt, rise } from './states/down';
 import { ground } from './states/ground';
 import { hang } from './states/hang';
 import { roll } from './states/roll';
+import { rush } from './states/rush';
 import { slide } from './states/slide';
 import { squat } from './states/squat';
 import { charge, dive, dodge, guard, strike } from './states/strike';
@@ -38,7 +39,7 @@ export interface LastWall {
 
 const STATES = {
   ground, squat, air, slide, roll, trick, hang, wall,
-  strike, charge, guard, dodge, dive, hurt, down, rise,
+  strike, rush, charge, guard, dodge, dive, hurt, down, rise,
 } satisfies Record<string, State>;
 export type StateId = keyof typeof STATES;
 
@@ -117,7 +118,8 @@ export class Character {
   }
   /** Current capsule height. Low states shrink it. */
   get height(): number {
-    return LOW.has(this.state) ? C.body.crouchHeight : C.body.height;
+    const low = LOW.has(this.state) || (this.state === 'rush' && this.fight.strike?.rush === 'slide');
+    return low ? C.body.crouchHeight : C.body.height;
   }
 
   teleport(at: Vector3, yaw: number): void {

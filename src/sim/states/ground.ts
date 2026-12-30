@@ -14,7 +14,7 @@ export const ground: State = {
 
   tick(c, dt) {
     const f = c.fight;
-    if (f.attackBuffer > 0) return f.startStrike(c);
+    if (f.attackBuffer > 0) return f.attack(c);
     if (f.style === 'lock' && c.intent.guardHeld && !f.cast) return c.go('guard');
     if (f.style === 'lock' && f.held > C.heavy.hold && !f.cast) return c.go('charge');
     const foe = f.engaged(c);

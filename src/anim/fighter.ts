@@ -7,7 +7,7 @@ import type { Strike } from '../sim/combat/strikes';
 import type { View } from '../sim/view';
 import { add } from './body';
 import { type CastPose, CASTS } from './casts';
-import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
+import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, DROP_AIR, DROP_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import type { KestrelData } from './kestrel';
 import { ANKLE } from './locomotion';
@@ -230,7 +230,7 @@ export class Fighter {
       this.daggers[k] = fade(this.daggers[k], f.arms === 'daggers');
       if (k === 1) this.sword = fade(this.sword, f.arms === 'sword');
     }
-    const punch = c.state === 'strike' && f.strike?.series === 'light';
+    const punch = (c.state === 'strike' && f.strike?.series === 'light') || c.state === 'rush';
     for (const k of [0, 1] as const) {
       // The left hand has nothing to hold next to a sword either.
       const open = f.arms === 'daggers' || (k === 1 && (f.arms === 'sword' || this.spell !== null));
@@ -407,7 +407,7 @@ export class Fighter {
     const mirrored = s.side === -1;
     if (s !== this.current) {
       // The next strike grows out of the follow-through of the last one, without a stop in her stance.
-      this.chained = this.swing !== null && s.series !== 'heavy' && this.current?.arms === s.arms;
+      this.chained = this.swing !== null && s.series !== 'heavy' && s.series !== 'rush' && this.current?.series !== 'rush' && this.current?.arms === s.arms;
       if (this.chained) {
         this.from.set(this.keys);
         if (mirrored !== this.swing!.mirrored) mirrorChannels(this.from);
@@ -578,9 +578,11 @@ export class Fighter {
 
   dive(c: Character, view: View, out: Pose): void {
     const { landed, arms } = c.fight;
-    const [air, land] = arms === 'sword' ? [SWORD_DIVE_AIR, SWORD_DIVE_LAND] : [DIVE_AIR, DIVE_LAND];
-    if (landed < 0) this.keyed(air, smoothstep(C.dive.delay * 0.4, C.dive.delay + 0.06, view.time), true, false, false, out);
-    else this.keyed(land, landed / Math.max(C.dive.recovery, 1e-3), true, true, false, out);
+    const hands = arms === 'hands';
+    const { delay, recovery } = hands ? C.heelDrop : C.dive;
+    const [air, land] = hands ? [DROP_AIR, DROP_LAND] : arms === 'sword' ? [SWORD_DIVE_AIR, SWORD_DIVE_LAND] : [DIVE_AIR, DIVE_LAND];
+    if (landed < 0) this.keyed(air, smoothstep(delay * 0.4, delay + 0.06, view.time), !hands, false, false, out);
+    else this.keyed(land, landed / Math.max(recovery, 1e-3), !hands, true, false, out);
   }
 
   /** `t` from 0 to 1. */
