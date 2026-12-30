@@ -225,7 +225,8 @@ export class Game {
     this.dress();
     this.drawDebug();
     this.readout.visible = this.options.readout;
-    this.readout.update(player, raw);
+    const { mouse } = this.input;
+    this.readout.update(player, raw, `\nmouse   ${!this.input.locked ? 'free' : this.input.raw ? 'direct' : 'system'}, ${mouse.dropped} false jumps dropped`);
     this.stage.render(this.follow.camera, view.pos, real, raw);
   }
 

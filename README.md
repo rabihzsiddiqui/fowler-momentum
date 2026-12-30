@@ -181,3 +181,7 @@ A full review of the game found 50 problems. All of them are fixed, and `tests/r
 - Sounds stop when the tab is hidden.
 
 Not measured yet: the frame rate on a real graphics card.
+
+### After Rabih's first playtest
+
+- The view no longer jumps while the mouse turns it. Chromium on Windows puts the hidden cursor back in the middle of the window whenever it gets near the edge, and that hop could arrive as mouse movement: a jerk of up to a third of the window against the turn, every few centimetres. The game now reads the mouse directly where the browser allows it (`Camera > Read the mouse directly`), and `src/core/mouse.ts` holds back movements no hand can make. The readout shows which way is in use and how many false jumps it dropped.

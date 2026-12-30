@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { C } from '../config';
 import type { Intent } from '../sim/intent';
 import { DEG, angleTo, clamp, smoothstep } from './math';
+import { MouseFilter } from './mouse';
 
 const DEAD = 0.18;
 
@@ -36,12 +37,7 @@ export class Input {
     addEventListener('blur', () => this.held.clear());
     element.addEventListener('mousedown', (e) => {
       if (document.pointerLockElement !== element) {
-        // Not available in every embed. Dragging works as a fallback.
-        try {
-          void (element.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => (this.free = true));
-        } catch {
-          this.free = true;
-        }
+        this.capture(C.camera.raw);
         this.dragging = true;
         if (!this.free) return;
       }
@@ -55,10 +51,31 @@ export class Input {
     element.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== element && !this.dragging) return;
-      this.look(e.movementX * C.camera.sensitivity, e.movementY * C.camera.sensitivity);
+      this.mouse.feed(e.movementX, e.movementY, e.timeStamp, C.camera.spikes);
     });
   }
+
+  /**
+   * Asks for the mouse. With `raw` its movements come straight from the device, so neither the
+   * pointer acceleration of the system nor the browser's own cursor can bend them.
+   */
+  private capture(raw: boolean): void {
+    const refused = () => {
+      if (raw) this.capture(false);
+      // Not available in every embed. Dragging works as a fallback.
+      else this.free = true;
+    };
+    try {
+      const asked = this.element.requestPointerLock(raw ? { unadjustedMovement: true } : undefined) as Promise<void> | undefined;
+      asked?.then(() => (this.raw = raw), refused);
+    } catch {
+      refused();
+    }
+  }
   private dragging = false;
+  /** The device itself is read, without the system's pointer in between. */
+  raw = false;
+  readonly mouse = new MouseFilter((x, y) => this.look(x * C.camera.sensitivity, y * C.camera.sensitivity));
   /** Direction from her to the locked opponent, or null. */
   bearing: number | null = null;
   /** The page may not capture the mouse. Buttons then act at once and dragging turns the camera. */
