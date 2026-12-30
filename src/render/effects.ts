@@ -174,10 +174,21 @@ export class Effects {
     const chips = CHIPS[e.foe.kind];
     const strong = e.weight === 'heavy' ? 1.7 : e.weight === 'finisher' ? 1.45 : e.weight === 'light' ? 1 : 0.7;
     _d.copy(e.dir).setY(0.35).normalize();
+    if (e.weight !== 'spell') e.at.y = clamp(this.height(e.at.y), e.foe.pos.y + 0.3, e.foe.pos.y + e.foe.height - 0.1);
     this.flashes.add(e.at, e.weight === 'spell' ? BLUE : PALE, 0.72 * strong, 0.07 + 0.05 * strong, 1);
     this.sparks.spray(e.at, _d, { count: Math.round(15 * strong), speed: 3.4 * strong, spread: 3.2, color: chips.spark, color2: chips.spark2, size: 0.055, life: 0.42, gravity: 9 });
     this.dust.spray(e.at, _d, { count: Math.round(7 * strong), speed: 1.6, spread: 1.5, color: chips.dust, size: 0.26, life: 0.42, drag: 3.5 });
     if (e.weight === 'heavy') this.shocks.add(_a.copy(e.foe.pos), BLUE, 1.7, 0.35);
+  }
+
+  /** How high the blade, fist or foot is that lands the blow. */
+  private height(other: number): number {
+    const { swing } = this.animator.fighter;
+    if (!swing) return other;
+    if (swing.hand === 'foot') return this.bone(swing.mirrored ? 'foot_l' : 'foot_r', _b).y;
+    const hands = ([0, 1] as const).filter((k) => swing.hand === 'both' || (swing.hand === 'l') !== swing.mirrored === (k === 0));
+    const weapons = this.weapons();
+    return hands.reduce<number>((sum, k) => sum + (weapons[k]?.tip.y ?? this.bone(k === 0 ? 'hand_l' : 'hand_r', _b).y), 0) / hands.length;
   }
 
   private shot(shot: Shot): void {

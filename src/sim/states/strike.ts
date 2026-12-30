@@ -35,6 +35,14 @@ export const strike: State = {
       if (f.attackBuffer > 0) return f.startStrike(c);
       if (f.style === 'lock' && s.series !== 'heavy' && f.held > C.heavy.hold) return c.go('charge');
     }
+    // A strike out of a run goes on into the run while the player keeps steering.
+    const run = p.speed.length();
+    if (!f.target && s.series !== 'heavy' && run > C.run.speed * 0.6 && c.intent.move.lengthSq() > 0.05 && rest >= Math.max(s.chain, s.recovery * 0.5)) {
+      f.sinceFight = 0;
+      c.vel.x = Math.sin(p.yaw) * run * C.combo.leave;
+      c.vel.z = Math.cos(p.yaw) * run * C.combo.leave;
+      return c.go('ground');
+    }
     if (rest >= s.recovery) {
       f.sinceFight = 0;
       c.go('ground');

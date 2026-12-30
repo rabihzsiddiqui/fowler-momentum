@@ -296,7 +296,7 @@ export class Fight {
       p.yaw = yawOf(foe.pos.x - p.to.x, foe.pos.z - p.to.z);
     } else {
       const yaw = c.intent.move.lengthSq() > 0.05 ? yawOf(c.intent.move.x, c.intent.move.z) : c.yaw;
-      const step = C.combo.step + c.speed * 0.05;
+      const step = C.combo.step + c.speed * C.combo.carry;
       p.to.set(c.pos.x + Math.sin(yaw) * step + Math.cos(yaw) * s.travel, c.pos.y, c.pos.z + Math.cos(yaw) * step - Math.sin(yaw) * s.travel);
       p.yaw = yaw;
     }

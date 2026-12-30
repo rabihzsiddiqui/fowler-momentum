@@ -374,6 +374,8 @@ const schema = {
     handSpacing: [0.78, 0.3, 2, 0.01, 'Ends this far from the target with bare hands (m)'],
     swordSpacing: [1.08, 0.3, 3, 0.01, 'Ends this far from the target with the sword (m)'],
     step: [0.38, 0, 1.5, 0.01, 'Step without a target (m)'],
+    carry: [0.09, 0, 0.3, 0.01, 'Longer out of a run (s of speed)'],
+    leave: [0.6, 0, 1, 0.05, 'Speed kept when she runs on after it'],
     forget: [0.35, 0, 1.5, 0.05, 'Series resets after (s)'],
     dash: [17, 4, 40, 0.5, 'Fastest step to a target (m/s)'],
   },

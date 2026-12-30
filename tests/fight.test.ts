@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { C, resetConfig } from '../src/config';
 import { TICK } from '../src/core/loop';
+import { strikePose } from '../src/anim/strikes';
 import { DEG, angleTo } from '../src/core/math';
 import { Sim } from './sim';
 
@@ -200,6 +201,91 @@ describe('dagger strikes', () => {
     expect(before - d.health).toBeCloseTo(C.heavy.fullDamage);
     expect(d.state).toBe('down');
     s.until(() => d.state === 'idle', 6);
+  });
+});
+
+describe('the sword', () => {
+  /** The same with the sword drawn. */
+  const armed = (at?: number) => {
+    const d = duel(at);
+    d.s.c.intent.weapon = true;
+    d.s.step(TICK);
+    return d;
+  };
+
+  it('takes the place of the daggers and gives them back', () => {
+    const { s } = armed();
+    expect(s.c.fight.arms).toBe('sword');
+    s.c.intent.weapon = true;
+    s.step(TICK);
+    expect(s.c.fight.arms).toBe('daggers');
+    expect(s.all('style').map((e) => e.arms)).toEqual(['sword', 'daggers']);
+  });
+
+  it('waits with the change until a strike is over', () => {
+    const { s } = duel();
+    s.attack().step(0.05);
+    s.c.intent.weapon = true;
+    s.step(0.05);
+    expect(s.c.fight.arms).toBe('daggers');
+    s.until((c) => c.state === 'ground');
+    s.step(0.05);
+    expect(s.c.fight.arms).toBe('sword');
+  });
+
+  it('goes through two sets of its own in every direction', () => {
+    const seen = new Set<unknown>();
+    for (const [yaw, series] of [[null, 'thrust'], [0, 'chop'], [90, 'left'], [-90, 'right']] as const) {
+      const { s } = armed();
+      s.move(yaw);
+      combo(s, 7, yaw);
+      const strikes = s.all('strike').map((e) => e.strike);
+      expect(strikes.map((k) => `${k.series}${k.set}${k.step}`)).toEqual(['00', '01', '02', '10', '11', '12', '00'].map((n) => series + n));
+      // It never changes hands.
+      expect(strikes.every((k) => k.arms === 'sword' && k.side === 1)).toBe(true);
+      for (const k of strikes) seen.add(strikePose(k).move);
+    }
+    expect(seen.size).toBe(24);
+  });
+
+  it('reaches further than the daggers and strikes harder', () => {
+    const hits = [duel, armed].map((start) => {
+      const { s, d } = start(1.6);
+      // Out of the locked step, to compare the hitboxes alone
+      C.combo.lunge = 0;
+      s.place(0, 0, 0);
+      d.pos.set(0, 0, 2.1);
+      s.attack().step(0.5);
+      return 1e6 - d.health;
+    });
+    expect(hits).toEqual([0, C.swordThrust.damage]);
+    expect(C.swordThrust.damage).toBeGreaterThan(C.thrust.damage);
+  });
+
+  it('turns once around when it was charged', () => {
+    const { s, d } = armed();
+    const behind = s.foe('dummy', 0, -1.6);
+    behind.max = behind.health = 1e6;
+    s.c.intent.attackHeld = true;
+    s.attack();
+    s.until((c) => c.state === 'charge');
+    s.step(C.heavy.charge + 0.1);
+    d.health = behind.health = 1e6;
+    s.c.intent.attackHeld = false;
+    s.step(0.6);
+    expect(1e6 - d.health).toBeCloseTo(C.swordHeavy.fullDamage);
+    expect(1e6 - behind.health).toBeCloseTo(C.swordHeavy.fullDamage);
+  });
+});
+
+describe('striking out of a run', () => {
+  it('goes on into the run while the player steers', () => {
+    const s = Sim.flat().place(0, 0, 0).move(0).step(1.2);
+    s.attack();
+    s.step(0.7);
+    expect(s.all('strike')).toHaveLength(1);
+    expect(s.c.state).toBe('ground');
+    expect(s.c.speed).toBeGreaterThan(C.run.speed * 0.8);
   });
 });
 
