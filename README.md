@@ -38,6 +38,7 @@ npm run build    # type check and production build in dist/
 | Lock on, flick the camera to switch | Q or middle click | LT |
 | Side hop or backflip while locked, roll otherwise | C | B |
 | Diving strike | Attack in the air | X |
+| Momentum attacks | Bare hands: strike while running, sprinting, turning, sliding, rolling, jumping or running along a wall | X |
 | Cast | E | Y |
 | Bolt, ember, ray | 1, 2, 3 (selects and casts) | D-pad left, up, right |
 | Tuning panel | ` | |
@@ -116,7 +117,7 @@ The simulation runs in fixed ticks of 1/120 s. Drawing interpolates between tick
 Both styles are in, Tab switches between them at any time.
 
 - **Daggers and lock-on.** Twin curved daggers, lock-on with a framing camera, a three-hit series that follows the held direction (thrusts, verticals, horizontals, spin to finish), charged heavy, guard with a ward that can break, side hop, backflip, diving strike.
-- **Light, bare hands.** Quick three-hit chain without lock-on. She finds whoever she is heading for.
+- **Bare hands and feet.** No lock-on, she finds whoever she is heading for. A quick three-hit chain on the spot. Since the playtest it lives from momentum, see below.
 - Casts work in both: bolt, lobbed ember, ray. They fly, nothing hits at once. One cast per jump in the air.
 - Strikes have wind-up, active and recovery times, a buffer for the next press, and cancel into a dodge only during recovery.
 - Kinetic chain: hips start, torso, upper arm, forearm and blade follow, each with its own delay in the panel. The baked cast clips stay underneath.
@@ -202,3 +203,25 @@ Not measured yet: the frame rate on a real graphics card.
 - Every strike is drawn around the moment of the hit: that is where the picture freezes, the blade is on the target, its edge leads and her eyes are on the opponent.
 - Side attacks step 0.15 m, before it was 0.75 m each time (`travel` of the horizontals in the panel).
 - Blade light is a smooth band traced along the real path of the blade between two pictures, at any frame rate. `trails` has its length, width and brightness.
+
+**Bare hands: momentum**
+
+What she does decides the attack, and her speed decides how hard it hits.
+
+| She is | Strike gives |
+|---|---|
+| running | a knee |
+| sprinting | a ram, shoulder first |
+| turning hard, or striking again right after | a wheel kick |
+| rolling | a handspring, both heels |
+| sliding | a sliding kick that takes the legs away |
+| in the air with speed | a flying kick. She springs off the target and can kick the next one |
+| in the air without speed | a heel drop. The longer the fall, the harder |
+| running along a wall | a kick off the wall |
+| standing | the old three-hit chain |
+
+- Damage grows from 1x at 4 m/s to 2.8x at 14 m/s, knockback with it. Fast blows knock down, freeze the picture longer and shake the camera more. The readout shows speed, factor and damage of the last one.
+- None of them stops her. The path bends a little towards a target, she keeps nine tenths of her speed, and jump, slide or the next strike take over from there.
+- Holding back while springing off a target throws her backwards.
+- A dark wall next to the dummies in the arena is there for the kick off a wall.
+- `Momentum attacks` in the panel has the rules, each move its own group.

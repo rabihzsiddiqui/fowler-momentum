@@ -1,8 +1,9 @@
 import { Vector3 } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { C, resetConfig } from '../src/config';
+import { ARENA } from '../src/level/playground';
 import type { Character } from '../src/sim/character';
-import type { Foe } from '../src/sim/combat/foe';
+import { Foe } from '../src/sim/combat/foe';
 import { impact } from '../src/sim/combat/strikes';
 import { Sim } from './sim';
 
@@ -197,5 +198,44 @@ describe('speed in a blow', () => {
     expect(at(C.momentum.full).damage).toBeCloseTo(10 * C.momentum.most);
     expect(at(C.momentum.full * 2).damage).toBeCloseTo(10 * C.momentum.most);
     expect(at(9).knock).toBeGreaterThan(at(6).knock);
+  });
+
+  it('survives wild pressing all over the level', () => {
+    const s = Sim.playground();
+    const { c } = s;
+    c.fight.style = 'light';
+    let seed = 11;
+    const r = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    const chest = () => s.world.distance(new Vector3(c.pos.x, c.pos.y + 0.6, c.pos.z), 1);
+    const used = new Set<string>();
+    for (let run = 0; run < 120; run++) {
+      const [x, z] = run % 2 ? [ARENA.x, ARENA.z] : [-60 + r() * 135, -70 + r() * 140];
+      s.battle.foes.length = 0;
+      s.place(x, [0, 6, 12][Math.floor(r() * 3)], z, r() * 360);
+      c.depenetrate();
+      // Started inside a block
+      if (chest() < 0) continue;
+      for (let i = 0; i < 4; i++) s.battle.foes.push(new Foe('dummy', new Vector3(x + r() * 12 - 6, c.pos.y, z + r() * 12 - 6), 0));
+      let still = 0;
+      let yaw = r() * 360;
+      for (let k = 0; k < 40; k++) {
+        if (r() < 0.3) yaw = r() * 360;
+        s.move(yaw, r() < 0.7);
+        if (r() < 0.35) s.jump(r() < 0.7);
+        if (r() < 0.2) c.intent.crouch = true;
+        c.intent.crouchHeld = r() < 0.4;
+        if (r() < 0.6) s.attack();
+        const from = c.pos.clone();
+        const was = c.state;
+        s.step(0.12);
+        if (c.fight.strike?.rush) used.add(c.fight.strike.rush);
+        if (c.state === 'dive') used.add('drop');
+        still = was === c.state && (c.state === 'rush' || c.state === 'dive') && c.pos.distanceTo(from) < 0.01 ? still + 0.12 : 0;
+        expect(still).toBeLessThan(0.7);
+        expect(Number.isFinite(c.pos.x + c.pos.y + c.pos.z + c.yaw)).toBe(true);
+        expect(chest(), `${was} to ${c.state} near ${c.pos.toArray().map((v) => v.toFixed(1))}`).toBeGreaterThan(-0.05);
+      }
+    }
+    expect([...used].sort()).toEqual(['drop', 'fly', 'knee', 'ram', 'slide', 'spring', 'wall', 'wheel']);
   });
 });
