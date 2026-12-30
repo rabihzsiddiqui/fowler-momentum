@@ -117,8 +117,10 @@ export class Fighter {
   readonly ankleY: Pair<number> = [ANKLE, ANKLE];
   /** How high the stepping feet are above their spots (m). */
   private readonly lifts: Pair<number> = [0, 0];
-  /** How far each step goes, from where the foot stood, with the way she has come since (m). */
+  /** How far each step goes, from where the foot stood, with the way she comes meanwhile (m). */
   private readonly strides: Pair<number> = [0, 0];
+  /** How far she closes in during a strike (m), and in which time (s). */
+  private readonly way = { long: 0, time: 1 };
   /** 0 to 1: how much each dagger is there. They dissolve when a hand is needed for something else. */
   readonly daggers: Pair<number> = [0, 0];
   /** The two daggers are the sword, taken apart. */
@@ -174,9 +176,8 @@ export class Fighter {
   /** Whether keys moved her in the last picture, and in this one. */
   private keyedBefore = false;
   private keyedNow = false;
-  /** Length of this picture (s), and how fast she goes (m/s). */
+  /** Length of this picture (s). */
   private dt = 0;
-  private speed = 0;
   /** How far the sword of a dive is on its way down, 0 to 1. */
   slam = 0;
   /** The plane each blade cuts in at the moment of the hit, and how much of a cut it is. */
@@ -287,9 +288,10 @@ export class Fighter {
     const f = c.fight;
     this.breath += dt;
     this.dt = dt;
-    this.speed = view.speed;
     this.keyedBefore = this.keyedNow;
     this.keyedNow = false;
+    this.way.long = c.state === 'rush' ? 0 : Math.hypot(f.path.to.x - f.path.from.x, f.path.to.z - f.path.from.z);
+    this.way.time = f.path.time;
     this.mark = null;
     if (f.mark && (c.state === 'strike' || c.state === 'rush')) {
       this.mark = this.marked;
@@ -586,7 +588,7 @@ export class Fighter {
     this.model.solve(written);
     if (mirrored && this.mark) this.mark.at.x *= -1;
     if (this.contacts.lean(written, pose, now, this.mark, REACH[s.arms])) this.model.solve(written);
-    this.steps(pose, now);
+    this.steps(s, pose, now);
     this.poser.stand(this.keys, written, this.model, this.free, this.lifts);
     this.contacts.meet(written, this.model, pose);
     if (s.arms !== 'hands') this.poser.aimBlades(this.keys, written, this.model, this.grips, this.cutting(pose, now, this.cuts));
@@ -744,7 +746,9 @@ export class Fighter {
   }
 
   /** Works out which feet stand, and lifts the ones that step. */
-  private steps(pose: StrikePose, stage: number): void {
+  private steps(s: Strike, pose: StrikePose, stage: number): void {
+    // The share of her way she has behind her at a stage
+    const gone = (at: number) => smoothstep(0, this.way.time, Math.min(at, 1) * s.startup + Math.max(0, at - 1) * s.active);
     for (const k of [0, 1] as const) {
       const step = stepOf(k === 0 ? pose.steps.l : pose.steps.r, stage);
       const free = k === 0 ? pose.free?.l : pose.free?.r;
@@ -753,8 +757,10 @@ export class Fighter {
       if (step && this.contact[k]) {
         const o = FOOT + k * 4;
         const to = pose.move.sample(step[1], _spots);
-        this.strides[k] = Math.hypot(to[o] - this.keys[o], to[o + 1] - this.keys[o + 1]);
-      } else this.strides[k] += this.speed * this.dt;
+        // The ground runs back under her while she closes in.
+        const ground = this.way.long * (gone(step[1]) - gone(step[0]));
+        this.strides[k] = Math.hypot(to[o] - this.keys[o], to[o + 1] - this.keys[o + 1] + ground);
+      }
       this.contact[k] = !step;
       // A long step goes higher than a short one.
       this.lifts[k] = step ? C.chain.lift * clamp(this.strides[k] / 0.35, 1, 2.2) * arch(step, stage) : 0;
