@@ -75,7 +75,7 @@ class GateView {
     this.curtain = new Mesh(plane, curtainMaterial(gate.width));
     this.curtain.scale.set(gate.width, 3.4, 1);
     this.curtain.renderOrder = 4;
-    this.stone = new Mesh(crystal, new MeshStandardMaterial({ color: 0x1d55d8, emissive: 0x2a6bff, emissiveIntensity: 1, roughness: 0.12, metalness: 0.1, flatShading: true }));
+    this.stone = new Mesh(crystal, new MeshStandardMaterial({ color: 0x0c2f9a, emissive: 0x1048ff, emissiveIntensity: 1, roughness: 0.16, metalness: 0.1, flatShading: true }));
     this.glow = new Mesh(halo, glowMaterial(0x3f86ff));
     this.glow.scale.setScalar(3);
     this.jewel.add(this.stone, new Mesh(frame, gold), this.glow);
@@ -90,7 +90,7 @@ class GateView {
   update(light: number, sealed: boolean, clock: number, dt: number): void {
     this.light += (light - this.light) * damp(0.09, dt);
     this.flash *= Math.exp(-dt * 5);
-    const lit = this.light + this.flash * 2.2;
+    const lit = this.light + this.flash * 1.3;
     this.object.visible = lit > 0.004;
     if (!this.object.visible) return;
     this.color.copy(sealed ? SEAL : BLUE).lerp(PASSED, Math.min(1, this.flash * 1.4));
@@ -101,8 +101,8 @@ class GateView {
     this.curtain.scale.y = 3.4 + this.flash * 1.5;
     this.glow.material.uniforms.color.value.copy(this.color);
     this.glow.material.uniforms.light.value = 0.55 * lit;
-    this.stone.material.emissive.copy(this.color);
-    this.stone.material.emissiveIntensity = 0.25 + 1.4 * Math.min(1.5, lit);
+    this.stone.material.emissive.copy(this.color).multiply(this.color);
+    this.stone.material.emissiveIntensity = 0.1 + 0.9 * Math.min(1.5, lit);
     this.stone.rotation.y = clock * 1.1;
     this.jewel.scale.setScalar((0.55 + 0.45 * smoothstep(0, 1, this.light)) * (1 + this.flash * 0.5));
     this.jewel.children[1].rotation.y = Math.sin(clock * 0.7) * 0.4;

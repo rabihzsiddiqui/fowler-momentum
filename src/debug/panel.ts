@@ -15,7 +15,7 @@ export class DebugPanel {
   readonly gui: GUI;
 
   constructor(hooks: PanelHooks) {
-    this.gui = new GUI({ title: 'Tuning  ( ` hides )', width: 330 });
+    this.gui = new GUI({ title: 'Tuning  ( ` )', width: 330 }).close();
     try {
       applyChanges(JSON.parse(localStorage.getItem(STORE) ?? '{}'));
     } catch {
@@ -67,7 +67,6 @@ export class DebugPanel {
   }
 
   toggle(): void {
-    if (this.gui._hidden) this.gui.show();
-    else this.gui.hide();
+    this.gui.open(this.gui._closed);
   }
 }

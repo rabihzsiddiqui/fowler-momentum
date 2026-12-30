@@ -10,6 +10,9 @@ const _focus = new Vector3();
 const _dir = new Vector3();
 const _back = new Vector3();
 const _right = new Vector3();
+const UP = new Vector3(0, 1, 0);
+/** Height above her feet that is free even while she slides. */
+const LOW = 0.5;
 const _hit = new RayHit();
 
 export interface CameraSubject {
@@ -28,7 +31,7 @@ export interface CameraSubject {
 
 /** Orbit camera that follows softly, widens with speed and never clips into walls. */
 export class FollowCamera {
-  readonly camera = new PerspectiveCamera(62, 1, 0.08, 600);
+  readonly camera = new PerspectiveCamera(62, 1, 0.1, 1500);
   private readonly follow = new Vector3();
   private readonly ahead = new Vector3();
   private readonly dip = new Spring();
@@ -49,6 +52,13 @@ export class FollowCamera {
   /** Share of the arm that fits between the walls. */
   private room = 1;
   private arm = 5;
+  /** Room above her, up to the height it normally looks at. */
+  private head = 1;
+  /** 0 to 1: under something low. */
+  private tight = 0;
+  /** Seconds it stays down after the last low thing, so it can pass underneath as well. */
+  private under = 0;
+  private lowest = 1;
   private fov = 62;
 
   /** A new target was picked. */
@@ -71,6 +81,8 @@ export class FollowCamera {
     this.between.set(0, 0, 0);
     this.apart = 0;
     this.room = 1;
+    this.head = C.camera.height - LOW;
+    this.tight = this.under = 0;
   }
 
   kick(impact: number): void {
@@ -101,11 +113,24 @@ export class FollowCamera {
     this.shake.update(_dir.set(0, 0, 0), 0.05, dt, this.shaken);
     const lock = clamp(this.lock.x, 0, 1);
 
-    const cp = Math.cos(input.pitch);
-    _back.set(-Math.sin(input.yaw) * cp, Math.sin(input.pitch), -Math.cos(input.yaw) * cp);
+    // Under beams and in tunnels it comes down to her and looks along the ground.
+    const high = lerp(cfg.height, C.lockCamera.height, lock) - LOW;
+    _pivot.copy(this.follow).addScaledVector(this.ahead, 1 - lock).setY(Math.max(this.follow.y, subject.pos.y - 0.2) + LOW);
+    let roof = world.sphereCast(_pivot, UP, 0.2, high, _hit) ? Math.max(0, _hit.distance - 0.1) : high;
+    if (roof < high * 0.6) {
+      this.lowest = this.under > 0 ? Math.min(this.lowest, roof) : roof;
+      this.under = 0.5;
+    } else this.under = Math.max(0, this.under - dt);
+    if (this.under > 0) roof = this.lowest;
+    this.head = dampTo(this.head, roof, roof < this.head ? 0.035 : 0.14, dt);
+    this.tight = dampTo(this.tight, this.under > 0 ? 1 : 0, this.under > 0 ? 0.05 : 0.18, dt);
+
+    const pitch = lerp(input.pitch, Math.min(input.pitch, 0), this.tight);
+    const cp = Math.cos(pitch);
+    _back.set(-Math.sin(input.yaw) * cp, Math.sin(pitch), -Math.cos(input.yaw) * cp);
     _right.set(-Math.cos(input.yaw), 0, Math.sin(input.yaw));
     _pivot.copy(this.follow).addScaledVector(this.ahead, 1 - lock);
-    _pivot.y += lerp(cfg.height, C.lockCamera.height, lock) + this.dip.x;
+    _pivot.y += LOW + this.head + this.dip.x * (1 - this.tight);
     _pivot.addScaledVector(_right, cfg.shoulder * (1 - lock));
     // The point it looks at slides towards the target, but never through a wall.
     _dir.copy(this.between).multiplyScalar(lock * this.room);
@@ -117,7 +142,7 @@ export class FollowCamera {
 
     const want = lerp(cfg.distance + this.pull, C.lockCamera.distance + this.apart * C.lockCamera.spread, lock) + this.backOff.x * C.lockCamera.heavyPull;
     let arm = want;
-    if (world.sphereCast(_pivot, _back, 0.2, want, _hit)) arm = Math.max(0.6, _hit.distance);
+    if (world.sphereCast(_pivot, _back, lerp(0.2, 0.14, this.tight), want, _hit)) arm = Math.max(0.6, _hit.distance);
     // With a wall at her back it looks at her instead of the middle, so she stays in the picture.
     this.room = dampTo(this.room, clamp((arm / want) * 1.6 - 0.6, 0, 1), 0.12, dt);
     // In fast when something is in the way, out slowly afterwards.

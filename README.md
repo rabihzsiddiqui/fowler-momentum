@@ -28,7 +28,8 @@ npm run build    # type check and production build in dist/
 | Wall run | Jump along a dark wall and keep moving along it | |
 | Wall jump | Jump on the wall, or shortly after leaving it | |
 | On a ledge | Sideways to shimmy, C to drop, away and Space to kick off | |
-| Restart at the current station | R | |
+| New lap from the start | T | Start |
+| Back to the last gate, or to the current station | R | D-pad down |
 | Switch fight style | Tab | Back |
 | Strike, hold for a heavy | Left click or F | X |
 | Guard | Right click or G | RB |
@@ -46,12 +47,14 @@ npm run build    # type check and production build in dist/
 | `src/config.ts` | Every tuning value. The debug panel is generated from it |
 | `src/sim` | Movement state machine and physics. No rendering in here |
 | `src/sim/combat` | Strikes, spells, opponents and who hits whom |
+| `src/sim/course.ts` | Gates, lap time, splits and best lap |
 | `src/physics` | Exact boxes and bent walls, ray, sphere and capsule queries |
-| `src/level` | The playground as plain data, plus its greybox look |
+| `src/level` | The playground as plain data, its greybox look and the finished citadel built from the same parts |
 | `src/anim` | Reads the state and poses Kestrel and her opponents. Never writes back |
-| `src/render` | Stage, camera, opponents' bodies, daggers, effects |
+| `src/render` | Stage, night sky, glow, camera, gates, lap clock, opponents' bodies, daggers, effects |
 | `src/audio` | Placeholder sound cues, made in the browser. No files, no music |
 | `src/debug` | Tuning panel and readout |
+| `tests/bot.ts` | Runs a whole lap with the inputs a player has |
 | `assets` | Kestrel and the README that describes her |
 
 Each drawn frame goes through these steps in `src/anim/animator.ts`:
@@ -117,3 +120,26 @@ Both styles are in, Tab switches between them at any time.
 - Dummies, one slow brute with a slam that marks its spot, one hooded caster that keeps its distance and lobs orbs. Only one of them attacks at a time.
 - Feel: hitstop by weight, camera jolt, sliding knockback, blade trails, sparks, a sound for every wind-up, strike, guard and lock.
 - No health bars. The lock marker carries a small arc, she shows her own state by how she takes a hit.
+
+### Session 6: full loop, timer and art pass
+
+**The loop**
+
+- One lap through everything, eleven gates: sprint, stairs and rooftops, gaps, vaults, ledges, wall runs, shaft, drop tower, slides, arena, home.
+- The next gate is lit and shows through walls. The one after it glows.
+- The way out of the arena opens with one hit on anybody, so the fight belongs to the lap. A bolt in passing counts.
+- The clock counts simulated time and splits every tick at the line. Every gate shows the gap to the best lap. The best lap stays in the browser, the panel can forget it.
+- R goes back to the last gate with the clock running, T starts over.
+- A test runs a full lap with normal inputs and checks that it uses ground, air, tricks, walls, ledges, rolls and slides. It needs 0:55.
+- The bent wall now continues the right wall of the pair, the shaft got a balcony, the arena moved onto the way home.
+
+**The look**
+
+- A ruined citadel by moonlight. Pale stone is for running, gold lines mark edges she can grab, dark slate with blue runes is for wall runs, blue lines mark take-offs.
+- Built from the same parts as the greybox, so what she touches did not change. "Show greybox" in the panel brings the plain look back.
+- All surfaces are painted in code when the game loads. No image files.
+- Lanterns and dark corners are baked once into the stone. Three real lights follow her from lamp to lamp.
+- Moon shadows of the whole island are drawn once, the sharp shadow around her every frame.
+- Glow, haze, exposure, moon and lanterns have sliders under "Look".
+- The resolution drops by itself on slow machines. That can be switched off.
+- The camera goes low under beams and through the tunnel, so she stays in the picture.

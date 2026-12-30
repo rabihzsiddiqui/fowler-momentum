@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { type Group, Vector3 } from 'three';
 import { C } from './config';
 import { Animator } from './anim/animator';
 import type { KestrelData } from './anim/kestrel';
@@ -10,8 +10,11 @@ import { DebugDraw } from './debug/draw';
 import { DebugPanel } from './debug/panel';
 import { Readout } from './debug/readout';
 import type { Station } from './level/builder';
+import { Citadel } from './level/citadel';
 import { buildGreybox } from './level/greybox';
 import { ARENA, LAP, buildPlayground } from './level/playground';
+import { Surroundings } from './level/surroundings';
+import { makeSkins } from './level/textures';
 import { CollisionWorld } from './physics/world';
 import { FollowCamera } from './render/camera';
 import { Dagger } from './render/dagger';
@@ -47,8 +50,12 @@ export class Game {
   readonly sound: Sound;
   private readonly gates: Gates;
   private readonly lapClock: LapClock;
-  readonly options = { readout: true, 'show body and velocity': false, 'show foot locks': false, 'time scale': 1 };
+  readonly options = { readout: true, 'show body and velocity': false, 'show foot locks': false, 'show greybox': false, 'time scale': 1 };
   private readonly draw = new DebugDraw();
+  private readonly citadel: Citadel;
+  private readonly surroundings: Surroundings;
+  /** The plain level underneath, built when somebody asks for it. */
+  private greybox: Group | null = null;
   private readonly readout: Readout;
   readonly canvas: HTMLCanvasElement;
   /** Red edge of the picture after a blow. */
@@ -65,7 +72,12 @@ export class Game {
     for (const c of this.level.colliders) this.world.add(c);
     this.animator = new Animator(kestrel);
     this.opponents = new Opponents(kestrel);
-    this.stage.scene.add(buildGreybox(this.level), this.animator.rig.object, this.opponents.object, this.draw.object);
+    const skins = makeSkins();
+    this.citadel = new Citadel(this.level, this.world, this.stage.farShadow, this.stage.nightEnv, skins);
+    this.surroundings = new Surroundings(skins, this.stage.nightEnv);
+    this.stage.farShadow.draw(this.stage.renderer, this.citadel.solid);
+    this.stage.lamps = this.level.lamps;
+    this.stage.scene.add(this.citadel.object, this.surroundings.object, this.animator.rig.object, this.opponents.object, this.draw.object);
     this.input = new Input(canvas);
     this.battle = new Battle(this.world);
     this.player = this.battle.player;
@@ -203,11 +215,20 @@ export class Game {
     this.gates.update(this.follow.camera.position, real);
     this.ache *= Math.exp(-real * 2.6);
     this.pain.style.opacity = this.ache < 0.01 ? '0' : this.ache.toFixed(3);
-    this.stage.followShadow(view.pos);
+    this.citadel.update(dt);
+    this.surroundings.update(real, (0.5 * this.stage.renderer.domElement.height) / Math.tan((this.follow.camera.fov * DEG) / 2));
+    this.dress();
     this.drawDebug();
     this.readout.visible = this.options.readout;
     this.readout.update(player, real);
-    this.stage.renderer.render(this.stage.scene, this.follow.camera);
+    this.stage.render(this.follow.camera, view.pos, real);
+  }
+
+  private dress(): void {
+    const plain = this.options['show greybox'];
+    if (plain && !this.greybox) this.stage.scene.add((this.greybox = buildGreybox(this.level)));
+    if (this.greybox) this.greybox.visible = plain;
+    this.citadel.object.visible = !plain;
   }
 
   private drawDebug(): void {
