@@ -26,12 +26,14 @@ npm run build    # type check and production build in dist/
 | Vault | Run at anything up to waist height | |
 | Climb | Jump at a wall, keep holding forward to pull up | |
 | Wall run | Jump along a dark wall and keep moving along it | |
-| Wall jump | Jump on the wall, or shortly after leaving it | |
+| Wall jump | Space at every dark wall, whatever direction you hold. Also shortly before and after touching it | |
 | On a ledge | Sideways to shimmy, C to drop, away and Space to kick off | |
 | New lap from the start | T | Start |
 | Back to the last gate, or to the current station | R | D-pad down |
+| Daggers or sword | X | LB |
 | Switch fight style | Tab | Back |
-| Strike, hold for a heavy | Left click or F | X |
+| Strike, hold for a heavy | Left click or F. Keep pressing for two sets of three | X |
+| Direction of the strike | None: thrusts. Forward: verticals. Left or right: horizontals | Left stick |
 | Guard | Right click or G | RB |
 | Lock on, flick the camera to switch | Q or middle click | LT |
 | Side hop or backflip while locked, roll otherwise | C | B |
@@ -185,3 +187,18 @@ Not measured yet: the frame rate on a real graphics card.
 ### After Rabih's first playtest
 
 - The view no longer jumps while the mouse turns it. Chromium on Windows puts the hidden cursor back in the middle of the window whenever it gets near the edge, and that hop could arrive as mouse movement: a jerk of up to a third of the window against the turn, every few centimetres. The game now reads the mouse directly where the browser allows it (`Camera > Read the mouse directly`), and `src/core/mouse.ts` holds back movements no hand can make. The readout shows which way is in use and how many false jumps it dropped.
+
+**Camera and wall jumps**
+
+- The view follows her more calmly: it no longer answers every small change of direction, and between two facing walls it turns to look along the pair.
+- Space at a dark wall is always a wall jump. The key into the wall used to eat the push, and a press a moment too early used to spend the air jump. Bright bars in the courtyard and the shaft show where the next wall wants to be hit, and stone answers with dust, a glint and a slap.
+- Simulated players with good and bad habits now chain three jumps in most attempts at gaps from 3 to 5 m. Before, two out of three failed. Nobody has tried it by hand yet.
+
+**Weapons and attacks**
+
+- Two sets of three strikes for every direction: none held for thrusts, forward for verticals, left and right for horizontals. The third strike of set one leads into set two and back. 24 with the daggers, 24 more with the sword.
+- X swaps the daggers for a curved sword. It is slower, reaches further, hits several opponents in a sweep, and has its own heavy spin and jump attack.
+- Both weapons are modelled after Rabih's pictures. The daggers are larger than before.
+- Every strike is drawn around the moment of the hit: that is where the picture freezes, the blade is on the target, its edge leads and her eyes are on the opponent.
+- Side attacks step 0.15 m, before it was 0.75 m each time (`travel` of the horizontals in the panel).
+- Blade light is a smooth band traced along the real path of the blade between two pictures, at any frame rate. `trails` has its length, width and brightness.
