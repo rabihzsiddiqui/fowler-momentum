@@ -268,6 +268,18 @@ The poses at the moment of the hit were fine, the way between them was stiff. Al
 - On stairs her body rides the slope of the flight. It used to lag half a metre behind and sink into the steps, which folded her legs up to her chest.
 - Weak spots: when she lies on the ground after a knockdown, cloth still crumples and cuts a few centimetres into the floor.
 
+**Second round on every attack**
+
+Each attack was looked at again picture by picture by somebody who had not drawn it, and then corrected.
+
+- Crouches and wind-ups that the springs used to swallow are in the picture now, and wind-ups no longer snap.
+- Blades, both of them where both strike, touch in the frozen picture of nearly every hit. Thrusts run on a line to the target and come back along it.
+- Arms and blades keep clear of her own body. Elbows load and unfold instead of swinging like poles.
+- A step lifts higher the longer it is, the ground she covers meanwhile included.
+- The third dagger thrust and the third vertical cut wind up 2 frames longer, to make room for the crouch.
+- Still weak: feet glide a few centimetres in some long steps, the sword plunge from a great height leaves its target early, and in the fist kick she looks about 15 degrees past the target.
+- The skirt lies down flat when she falls and rises with her (`tests/cloth.test.ts`). On steps up to half a metre of it can still stand up in the worst falls, and a leg shows through for a few pictures in fast kicks.
+
 ### Graphics like Peak Fowler
 
 The rendering look of Peak Fowler, brought over to the citadel. Nothing she can touch changed, and nothing about how she moves.

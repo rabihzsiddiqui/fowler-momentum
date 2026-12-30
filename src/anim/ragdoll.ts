@@ -117,7 +117,9 @@ export class Ragdoll {
       link(HIP + s, KNEE + s);
       link(KNEE + s, FOOT + s);
       link(HIP + s, FOOT + s, 0.3, 1);
-      link(CHEST, KNEE + s, 0.42, 2);
+      link(CHEST, KNEE + s, 0.62, 2);
+      // Thighs go no further than about 25 degrees across and 50 degrees out to the side.
+      link(HIP + 1 - s, KNEE + s, 0.84, 1.25);
     }
     link(KNEE, KNEE + 1, 0.5, 9);
     link(FOOT, FOOT + 1, 0.5, 9);

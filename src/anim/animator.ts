@@ -165,6 +165,8 @@ export class Animator {
       this.ragdoll.stop();
     }
     this.source = source;
+    // Physics lays her down a little deeper than her outline allows. She comes out of that bit by bit.
+    if (source === 'rise') this.lying = 0;
     if (source !== 'air') {
       this.leaping = null;
       this.soaring = null;

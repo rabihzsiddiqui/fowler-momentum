@@ -1,16 +1,15 @@
 import { Vector3 } from 'three';
+import { C } from '../config';
 import { smoothstep } from '../core/math';
 import { ArcCollider, BoxCollider, type Collider } from '../physics/colliders';
 
 /** Cells along one side, and the size of one (m). */
 const N = 23;
 const CELL = 0.1;
-/** Tops higher than this above her feet are walls, and so is anything she could not step onto from the ground next to it (m). */
+/** Tops higher than this above her feet are walls (m). */
 const TOP = 0.95;
-const STEP = 0.44;
-/** Next to an edge the sheet falls no faster than this, so it lies over the noses of steps like a ramp. */
-const SLOPE = 0.72;
-const REACH = STEP / SLOPE;
+/** Next to an edge the sheet falls no faster than this, so it hangs over the noses of steps like cloth does. */
+const SLOPE = 1.4;
 
 const _p = new Vector3();
 const _q = new Vector3();
@@ -46,6 +45,8 @@ export class GroundSheet {
   private z0 = 0;
   private feet = NaN;
   private seen = 0;
+  /** Anything she could not step onto from the ground next to it is a wall as well (m). */
+  private step = 0;
   /** Results of the two helpers below, kept here so that they allocate nothing. */
   private readonly range = [0, 0, 0, 0];
   private y = 0;
@@ -62,6 +63,7 @@ export class GroundSheet {
     this.z0 = z0;
     this.feet = middle.y;
     this.seen = solids.length;
+    this.step = C.body.step + 0.02;
     const { raw, cells, from } = this;
     raw.fill(-Infinity);
     from.fill(-1);
@@ -108,7 +110,7 @@ export class GroundSheet {
       from[at] = -2 - from[at];
       queue[end++] = at;
     };
-    for (let i = mid - 3; i <= mid + 3; i++) for (let k = mid - 3; k <= mid + 3; k++) if (from[i * N + k] >= 0 && Math.abs(raw[i * N + k] - feet) < STEP) visit(i * N + k);
+    for (let i = mid - 3; i <= mid + 3; i++) for (let k = mid - 3; k <= mid + 3; k++) if (from[i * N + k] >= 0 && Math.abs(raw[i * N + k] - feet) < this.step) visit(i * N + k);
     if (!end && from[mid * N + mid] >= 0) visit(mid * N + mid);
     for (let n = 0; n < end; n++) {
       const at = queue[n];
@@ -122,7 +124,7 @@ export class GroundSheet {
   }
 
   private stepOver(at: number, next: number, visit: (at: number) => void): void {
-    if (this.from[next] >= 0 && Math.abs(this.raw[next] - this.raw[at]) < STEP) visit(next);
+    if (this.from[next] >= 0 && Math.abs(this.raw[next] - this.raw[at]) < this.step) visit(next);
   }
 
   /** Cells that a patch covers, or comes within `reach` of. */
@@ -168,16 +170,16 @@ export class GroundSheet {
 
   /** Lets the sheet hang down from the edges of a patch. */
   private drape(id: number): void {
-    const { raw, cells, range } = this;
+    const { raw, cells, range, step } = this;
     const top = this.tops[id];
-    this.span(top, REACH);
+    this.span(top, this.step / SLOPE);
     for (let i = range[0]; i <= range[1]; i++) {
       for (let at = i * N + range[2], k = range[2]; k <= range[3]; k++, at++) {
         if (raw[at] === -Infinity) continue;
         const away = this.away(top, i, k);
         const over = this.y - raw[at];
         if (away <= 0 || over <= SLOPE * away) continue;
-        const h = raw[at] + (over - SLOPE * away) * (1 - smoothstep(STEP, STEP * 1.2, over));
+        const h = raw[at] + (over - SLOPE * away) * (1 - smoothstep(step, step * 1.2, over));
         if (h > cells[at]) cells[at] = h;
       }
     }
