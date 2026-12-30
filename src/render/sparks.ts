@@ -33,6 +33,8 @@ export class Sparks {
   private readonly drag: Float32Array;
   private next = 0;
   private alive = 0;
+  /** Drawn once while still empty, so that its shader is there before it is needed. */
+  private drawn = false;
 
   constructor(
     private readonly max: number,
@@ -139,7 +141,8 @@ export class Sparks {
       this.look[i * 2] = this.size[i] * (1 - 0.45 * t);
       this.look[i * 2 + 1] = 1 - t * t;
     }
-    this.object.visible = alive > 0;
+    this.object.visible = alive > 0 || !this.drawn;
+    this.drawn = true;
     if (alive || this.alive) for (const n of ['position', 'tint', 'look']) this.object.geometry.attributes[n].needsUpdate = true;
     this.alive = alive;
   }

@@ -192,8 +192,8 @@ export const SPRING = new Move([
 export const GATHERED = 0.07;
 /**
  * The second jump, in seconds. She gathers while the wings go up, knees at her chest and arms behind her. The beat
- * tears her straight, arms up and toes down, in a twentieth of a second. Then her chest opens, and she folds over the
- * top and looks for the ground.
+ * tears her straight, arms up and toes down, in a twentieth of a second. Then her chest opens, she folds over the top,
+ * and drops with her arms torn up by the air and her eyes on the ground.
  */
 export const SOAR = new Move([
   {
@@ -222,9 +222,14 @@ export const SOAR = new Move([
     armL: [66, 74, 0, 24, 0], armR: [52, 78, 0, 28, 0], legL: [8, 4, 0, 26, 40], legR: [48, 4, 0, 74, 36],
   },
   {
-    t: 0.46,
-    pelvis: [0, 0.94, 0], turn: [12, 0, 0], spine: [14, 0, 0], head: [8, 0, 0],
-    armL: [34, 70, 0, 34, 0], armR: [28, 72, 0, 36, 0], legL: [20, 5, 0, 34, 24], legR: [44, 4, 0, 58, 20],
+    t: 0.47,
+    pelvis: [0, 0.94, 0], turn: [10, 0, 0], spine: [8, 0, 0], head: [16, 0, 0],
+    armL: [40, 98, 0, 30, 0], armR: [22, 104, 0, 36, 0], legL: [10, 5, 0, 22, 24], legR: [54, 4, 0, 76, 16],
+  },
+  {
+    t: 0.64,
+    pelvis: [0, 0.94, 0], turn: [8, 0, 0], spine: [8, 0, 0], head: [16, 0, 0],
+    armL: [36, 112, 0, 34, 0], armR: [16, 118, 0, 40, 0], legL: [14, 5, 0, 24, 14], legR: [50, 4, 0, 66, 10],
   },
 ]);
 

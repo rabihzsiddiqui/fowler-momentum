@@ -696,7 +696,7 @@ export class Animator {
     if (this.soaring === null) return;
     const t = (this.soaring += dt);
     // Close to the ground she gets ready to land instead.
-    const near = view.vel.y < 0 && c.gather <= 0 ? smoothstep(0.06, 0.24, timeToFall(view.vel.y, this.dropBelow(world, view.pos), c.lift)) : 1;
+    const near = view.vel.y < 0 && c.gather <= 0 ? smoothstep(0.05, 0.2, timeToFall(view.vel.y, this.dropBelow(world, view.pos), c.lift)) : 1;
     const w = C.wings.leap * (1 - smoothstep(SOAR.end - 0.14, SOAR.end + 0.08, t - C.wings.open + GATHERED)) * near;
     if (w <= 0) return;
     // The keys are drawn for one length of the gather. The beat comes at the same key with any other.

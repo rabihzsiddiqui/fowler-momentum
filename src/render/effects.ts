@@ -215,7 +215,7 @@ export class Effects {
     const { pos, vel } = view;
     _a.copy(pos).setY(pos.y + 0.12);
     this.shocks.add(_a, BLUE, 2.3 * much, 0.32);
-    this.lights.flash(_b.copy(pos).setY(pos.y + 0.5), BLUE, { strength: 26 * much, reach: 8, seconds: 0.26 });
+    this.lights.flash(_b.copy(pos).setY(pos.y + 0.5), BLUE, { strength: 13 * much, reach: 8, seconds: 0.26 });
     for (let i = 0; i < 22 * much; i++) {
       const a = Math.random() * Math.PI * 2;
       _d.set(Math.sin(a), 0, Math.cos(a));
