@@ -1,4 +1,4 @@
-import { BackSide, Color, Mesh, ShaderChunk, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
+import { BackSide, Color, Mesh, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
 
 /** Direction of the moonlight, and where the moon stands in the sky. It hangs lower than it shines, so she can see it. */
 export const MOONLIGHT = new Vector3(-0.38, 0.66, 0.65).normalize();
@@ -23,26 +23,6 @@ vec3 airColor(vec3 d) {
   float m = max(0.0, dot(normalize(d + vec3(0.0, 0.0001, 0.0)), ${vec(MOON)}));
   return mix(${vec(COLORS.haze)}, ${vec(COLORS.glow)}, 0.55 * pow(m, 4.0) + 0.35 * pow(m, 24.0));
 }`;
-
-/** Fog that glows towards the moon and thickens in the depth below the island. Goes for every material, so call it before any is used. */
-export function brewFog(): void {
-  ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vAir;\n#endif';
-  // Back from view to world space, relative to the eye.
-  ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vAir = mvPosition.xyz * mat3(viewMatrix);\n#endif';
-  ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
-    uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; varying vec3 vAir;
-    ${AIR}
-    float fogAmount() {
-      float d = length(vAir);
-      float y = cameraPosition.y + vAir.y;
-      float deep = clamp(-(y + 1.5) / 16.0, 0.0, 3.0);
-      return 1.0 - exp(-max(0.0, d - fogNear) / fogFar * (1.0 + 2.5 * deep) - deep * 0.55);
-    }
-  #endif`;
-  ShaderChunk.fog_fragment = `#ifdef USE_FOG
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, airColor(vAir) * fogColor, fogAmount());
-  #endif`;
-}
 
 /** Night sky with moon, stars and slow clouds. Drawn behind everything. */
 export class Sky {

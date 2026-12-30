@@ -56,9 +56,11 @@ export class Baker {
       out[at + 1] += c.g * light;
       out[at + 2] += c.b * light;
       all += light;
-      way[wayAt] += _d.x * light;
-      way[wayAt + 1] += _d.y * light;
-      way[wayAt + 2] += _d.z * light;
+      // The light of runes comes from all along them, so it has no clear direction.
+      const sure = light * (l.kind === 'glow' ? 0.3 : 1);
+      way[wayAt] += _d.x * sure;
+      way[wayAt + 1] += _d.y * sure;
+      way[wayAt + 2] += _d.z * sure;
     }
     if (all > 0) for (let k = 0; k < 3; k++) way[wayAt + k] /= all;
   }

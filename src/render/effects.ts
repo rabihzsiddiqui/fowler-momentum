@@ -63,6 +63,11 @@ export class Effects {
     return out.setFromMatrixPosition(rig.bones[sk.b[name]].matrixWorld);
   }
 
+  /** The points of the blades she holds. */
+  blades(): Vector3[] {
+    return this.weapons().flatMap((w) => (w ? [w.tip] : []));
+  }
+
   /** Call after everybody has been posed, so that light starts where hands and blades are. */
   handle(e: SimEvent, view: View): void {
     const { sparks, dust, flashes, shocks } = this;

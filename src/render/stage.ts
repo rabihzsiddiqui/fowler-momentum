@@ -6,8 +6,13 @@ import { C } from '../config';
 import { damp } from '../core/math';
 import type { Lamp } from '../level/builder';
 import { FarShadow, STONE } from '../level/surface';
-import { MOONLIGHT, Sky, brewFog } from './night';
+import { MIST, MIST_TONE, brewFog } from './mist';
+import { MOONLIGHT, Sky } from './night';
 import { Post } from './post';
+
+/** What the moonlit ground throws back up, and the mist in the moonlight. */
+const BOUNCE = 0x5c6288;
+const MOONLIT = new Color(0.1, 0.125, 0.3);
 
 /** Lamps that really shine at the same time. The stone has all of them baked in, these are for her and her opponents. */
 const REAL = 3;
@@ -153,6 +158,11 @@ export class Stage {
     this.ambient.intensity = look.sky;
     this.scene.environmentIntensity = look.shine;
     STONE.lamps.value = look.lamps;
+    STONE.depth.value = C.stone.depth;
+    STONE.damp.value = C.stone.damp;
+    STONE.bounce.value.set(BOUNCE).multiplyScalar(C.stone.bounce);
+    MIST.set(C.mist.amount, C.mist.height, C.mist.cover, MIST.w + dt);
+    MIST_TONE.set(MOONLIT.r * C.mist.light, MOONLIT.g * C.mist.light, MOONLIT.b * C.mist.light, C.mist.lamps * look.lamps);
     const fog = this.scene.fog as Fog;
     fog.near = look.fogFrom;
     fog.far = look.fogDepth;

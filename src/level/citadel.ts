@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/world';
+import { layMist } from '../render/mist';
 import { Baker } from './bake';
 import { type BoxPart, type LevelBuilder, type Prop, brackets } from './builder';
 import { labelMesh } from './greybox';
@@ -445,6 +446,7 @@ export class Citadel {
     const ground = new Chunk();
     ground.sheet(slab.center.clone().setY(y), new Vector3(w / 2, 0, 0), new Vector3(0, 0, d / 2), UP, [new Vector3(1, 0, 0), new Vector3(0, 0, 1)], 40);
     const floorLight = baker.floor(slab.center.x, slab.center.z, w, d, y);
+    layMist(slab.center.x, slab.center.z, w, d, floorLight.map);
     const floor = new Mesh(ground.geometry(), surface({ ...shared, skin: skins.court, color: 0xc4c2ce, damp: 1, floor: { ...floorLight, x: slab.center.x, z: slab.center.z, w, d } }, far));
     floor.receiveShadow = true;
     floor.name = 'floor';

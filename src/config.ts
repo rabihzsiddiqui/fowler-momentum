@@ -589,6 +589,20 @@ const schema = {
     strike: [0.03, 0.005, 0.3, 0.005, 'Into a strike, half-life (s)'],
     strikeOut: [0.09, 0.005, 0.4, 0.005, 'Out of a fight move, half-life (s)'],
   },
+  stone: {
+    depth: [0.085, 0, 0.2, 0.005, 'Depth of joints and cracks (m)'],
+    damp: [1, 0, 1, 0.05, 'Damp and puddles'],
+    bounce: [1, 0, 5, 0.05, 'Light thrown back by the ground'],
+  },
+  mist: {
+    amount: [0.2, 0, 1, 0.01, 'How thick (0 turns it off)'],
+    height: [0.55, 0.1, 3, 0.05, 'Thins to a third over (m)'],
+    cover: [0.6, 0, 1, 0.01, 'Hides at most this share of a thing'],
+    light: [1, 0, 4, 0.05, 'Brightness in the moonlight'],
+    lamps: [0.1, 0, 1, 0.01, 'Light it catches from lamps'],
+    stir: [true, 'Parts around whoever moves'],
+    strength: [1, 0, 2, 0.05, 'How strongly it is stirred'],
+  },
 } as const satisfies Record<string, Group>;
 
 type Widen<T> = T extends readonly [infer V, ...unknown[]] ? (V extends number ? number : boolean) : never;

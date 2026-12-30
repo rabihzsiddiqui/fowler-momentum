@@ -24,6 +24,7 @@ import { LapClock } from './render/lapClock';
 import { Opponents } from './render/opponents';
 import { CLEAR, seeThrough } from './render/seeThrough';
 import { Stage } from './render/stage';
+import { Stirring } from './render/stirring';
 import type { Character } from './sim/character';
 import { Battle } from './sim/combat/battle';
 import { Course, type Lap } from './sim/course';
@@ -51,6 +52,7 @@ export class Game {
   readonly effects: Effects;
   readonly sound: Sound;
   private readonly gates: Gates;
+  private readonly stirring: Stirring;
   private readonly lapClock: LapClock;
   readonly options = { readout: true, 'show body and velocity': false, 'show foot locks': false, 'show greybox': false, 'time scale': 1 };
   private readonly draw = new DebugDraw();
@@ -90,6 +92,7 @@ export class Game {
     seeThrough(this.animator.rig.object);
     this.effects = new Effects(this.battle, this.animator, () => (this.player.fight.arms === 'sword' ? [null, this.sword] : this.player.fight.arms === 'daggers' ? this.daggers : [null, null]), this.opponents);
     this.gates = new Gates(this.course);
+    this.stirring = new Stirring(this.world);
     this.stage.scene.add(this.effects.object, this.gates.object);
     this.sound = new Sound(this.follow.camera);
     this.input.onPad = () => this.sound.wake();
@@ -197,6 +200,7 @@ export class Game {
     this.sword.update(fighter.sword, fighter.glow);
     for (const e of player.events) {
       this.effects.handle(e, view);
+      this.stirring.handle(e, view);
       this.sound.handle(e);
     }
     player.events.length = 0;
@@ -219,6 +223,7 @@ export class Game {
     this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, bounce: player.lastWall?.how === 'jumped' ? player.lastWall.normal : null, target: player.fight.target?.pos ?? null, heavy }, this.input, this.world, real);
     this.follow.camera.updateMatrixWorld();
     this.effects.update(view, this.follow.camera, this.stage.renderer.domElement.height, alpha, dt, real);
+    this.stirring.update(this.battle, view, this.opponents.actors, player.state === 'strike' || player.state === 'charge' ? this.effects.blades() : [], dt);
     this.gates.update(this.follow.camera.position, real);
     this.ache *= Math.exp(-real * 2.6);
     this.pain.style.opacity = this.ache < 0.01 ? '0' : this.ache.toFixed(3);
