@@ -70,6 +70,7 @@ describe('what plays when', () => {
     const land = (impact: number) => cues({ type: 'land', impact, fall: 1, kind: 'soft' }, calm);
     expect(land(1)).toEqual([]);
     expect(land(11)[0].volume!).toBeGreaterThan(land(5)[0].volume!);
+    expect(land(17)[0].volume!).toBeGreaterThan(land(13)[0].volume!);
   });
 
   it('hears the wings beat when they do, whatever the sliders say', () => {
@@ -78,7 +79,7 @@ describe('what plays when', () => {
     const beat = () => cues(jump(true), calm).find((c) => c.name === 'bird')!;
     const before = beat().delay!;
     // The first beat of the recording is loudest 0.035 s in, at the speed it is played at.
-    expect(before + 0.035 / beat().pitch!).toBeCloseTo(C.wings.open + 0.45 * C.wings.beat, 5);
+    expect(before + 0.035 / beat().pitch!).toBeCloseTo(C.wings.open + 0.2 * C.wings.beat, 5);
     C.wings.open += 0.1;
     expect(beat().delay! - before).toBeCloseTo(0.1, 5);
   });
@@ -164,5 +165,9 @@ describe('a real jump', () => {
     s.c.spread();
     const e = s.c.events.find((x) => x.type === 'jump')!;
     expect(names(e)).toEqual(['jump', 'bird']);
+    // The blow of air comes with what throws her up, and not with the press.
+    s.c.events.length = 0;
+    s.c.beat();
+    expect(s.c.events.flatMap((x) => names(x))).toEqual(['flap']);
   });
 });

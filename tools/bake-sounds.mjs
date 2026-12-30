@@ -209,6 +209,15 @@ const SOUNDS = [
       [air(0.4, 'low', slide(620 * root, 260), 0.7, rough(swell(0.015, 0.36))), 1.8],
       [air(0.4, 'band', slide(4300, 2600), 0.6, rough(swell(0.05, 0.36))), 0.25]), 0.2, 0.4);
   }],
+  // Two great wings press the air down under her: a short, dull blow and the gust that runs off over the ground.
+  ['flap', 3, -43, () => {
+    const root = between(0.93, 1.07);
+    return echo(mix(0.45,
+      [thud(0.24, 118 * root, 44, 0.03), 1.5],
+      [air(0.2, 'low', slide(760 * root, 150), 0.7, swell(0.006, 0.18)), 3],
+      [air(0.3, 'band', slide(1300 * root, 380), 0.55, swell(0.022, 0.27)), 0.6],
+      [air(0.16, 'band', slide(3000, 1500), 0.5, swell(0.012, 0.13)), 0.16]), 0.18, 0.4);
+  }],
   // Going on along the ground: cloth and leather over stone. Repeats.
   ['slide', 1, -40, () => {
     const hold = 2, blend = 0.3, total = hold + blend, grain = flicker(total, 48), drag = flicker(total, 7);

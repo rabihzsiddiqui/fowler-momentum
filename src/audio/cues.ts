@@ -1,6 +1,6 @@
 import type { Vector3 } from 'three';
 import { C } from '../config';
-import { clamp, saturate } from '../core/math';
+import { clamp } from '../core/math';
 import type { FoeKind } from '../sim/combat/foe';
 import type { SimEvent } from '../sim/events';
 import type { SoundName } from './samples';
@@ -44,7 +44,7 @@ const BEAT = { peak: 0.035, end: 0.13 };
 /** Her wings are far bigger than the bird's. */
 const SPAN = 0.55;
 /** The beat of her wings moves fastest this far through. */
-const FASTEST = 0.45;
+const FASTEST = 0.2;
 
 /** How each opponent sounds when it is hit: boulders around a fire are deeper than wood and cloth. */
 const BODY: Record<FoeKind, number> = { dummy: 1.12, brute: 0.8, caster: 1 };
@@ -126,9 +126,12 @@ export function cues(e: SimEvent, scene: Scene): Cue[] {
       // Her foot pushes off the wall.
       return [{ name: 'jump', mix: 'moves', volume: 1.3 }, { name: 'land', mix: 'moves', pitch: 1.1 }];
     }
+    case 'beat':
+      // The air under her wings takes the blow that throws her up.
+      return [{ name: 'flap', mix: 'moves' }];
     case 'land': {
       if (e.impact < STEP) return [];
-      const k = saturate((e.impact - STEP) / 10);
+      const k = clamp((e.impact - STEP) / 10, 0, 1.5);
       if (e.kind === 'crash') return [{ name: 'thud', mix: 'moves' }];
       if (e.kind === 'hard') return [{ name: 'land', mix: 'moves', pitch: 0.82, volume: 1.5 }, { name: 'thud', mix: 'moves', volume: 0.3 }];
       // Cloth sweeps over the stone as she rolls on.

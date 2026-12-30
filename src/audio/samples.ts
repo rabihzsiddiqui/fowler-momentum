@@ -16,7 +16,7 @@ export const SOUNDS = [
   // Blades through the air
   'swing', 'swing-sword',
   // Movement
-  'jump', 'land', 'ram', 'bird', 'step', 'skid', 'slide', 'wind',
+  'jump', 'land', 'ram', 'bird', 'flap', 'step', 'skid', 'slide', 'wind',
   // Choices and the sealed gate
   'switch', 'start',
   // Her voice
