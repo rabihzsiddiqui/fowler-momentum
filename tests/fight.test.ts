@@ -222,6 +222,17 @@ describe('the sword', () => {
     expect(s.all('style').map((e) => e.arms)).toEqual(['sword', 'daggers']);
   });
 
+  it('can be picked by name, also from bare hands', () => {
+    const { s } = armed();
+    for (const arms of ['hands', 'daggers', 'daggers', 'hands', 'sword'] as const) {
+      s.c.intent.arms = arms;
+      s.step(TICK);
+      expect(s.c.fight.arms).toBe(arms);
+    }
+    // Picking what she holds already is no change.
+    expect(s.all('style').map((e) => `${e.from} ${e.arms}`)).toEqual(['daggers sword', 'sword hands', 'hands daggers', 'daggers hands', 'hands sword']);
+  });
+
   it('waits with the change until a strike is over', () => {
     const { s } = duel();
     s.attack().step(0.05);

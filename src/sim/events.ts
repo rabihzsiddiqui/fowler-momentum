@@ -16,7 +16,7 @@ export type SimEvent =
   | { type: 'respawn'; at: Vector3 }
   // Fight
   /** Another weapon, or none. */
-  | { type: 'style'; arms: Arms }
+  | { type: 'style'; arms: Arms; from: Arms }
   | { type: 'lock'; on: boolean }
   /** The wind-up begins. */
   | { type: 'strike'; strike: Strike }

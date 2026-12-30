@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import type { Arms } from './combat/strikes';
 
 /** What the player wants this tick, already turned into world directions. */
 export class Intent {
@@ -24,6 +25,8 @@ export class Intent {
   style = false;
   /** Changes between daggers and sword. */
   weapon = false;
+  /** Takes exactly this in her hands, for a menu or a wheel. */
+  arms: Arms | null = null;
   /** Camera yaw, for picking targets in view. */
   lookYaw = 0;
 
@@ -31,5 +34,6 @@ export class Intent {
   clearPresses(): void {
     this.jump = this.crouch = this.attack = this.cast = this.lock = this.style = this.weapon = false;
     this.spell = this.flick = 0;
+    this.arms = null;
   }
 }

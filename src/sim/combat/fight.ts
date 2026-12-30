@@ -35,8 +35,8 @@ export class Fight {
   style: Style = 'lock';
   /** What she draws in the `lock` style. */
   weapon: WeaponKind = 'daggers';
-  /** Asked for the other weapon in the middle of something. */
-  private swap = false;
+  /** Asked for in the middle of something. */
+  private wanted: Arms | null = null;
   target: Foe | null = null;
 
   /** The strike being made while the state is `strike`. */
@@ -101,7 +101,8 @@ export class Fight {
     this.attackBuffer = this.held = this.charge = this.castBuffer = this.mercy = this.truce = 0;
     this.sinceFight = this.sinceHurt = this.sinceBlock = 99;
     this.landed = -1;
-    this.airCast = this.beaten = this.staggered = this.swap = this.flown = false;
+    this.airCast = this.beaten = this.staggered = this.flown = false;
+    this.wanted = null;
     this.streak.left = 0;
     this.health = C.kestrel.health;
     this.guard = C.guard.strength;
@@ -127,29 +128,29 @@ export class Fight {
     this.guard = Math.min(C.guard.strength, this.guard);
     if (this.sinceBlock > C.guard.delay && c.state !== 'guard') this.guard = Math.min(C.guard.strength, this.guard + C.guard.recover * dt);
 
-    if (intent.weapon) this.swap = true;
-    if (this.swap && !COMMITTED.has(c.state)) this.change(c);
-    if (intent.style) {
-      this.style = this.style === 'lock' ? 'light' : 'lock';
-      this.unlock(c);
-      this.asked = null;
-      if (this.style === 'light' && (c.state === 'guard' || c.state === 'charge')) {
-        this.charge = 0;
-        c.go('ground');
-      }
-      c.events.push({ type: 'style', arms: this.arms });
-    }
+    // Daggers for the sword and back. With bare hands she draws the weapon she had last.
+    if (intent.weapon) this.wanted = this.style === 'light' ? this.weapon : this.weapon === 'daggers' ? 'sword' : 'daggers';
+    if (intent.arms) this.wanted = intent.arms;
+    if (this.wanted && !COMMITTED.has(c.state)) this.take(c, this.wanted);
+    if (intent.style) this.take(c, this.style === 'lock' ? 'hands' : this.weapon);
     this.watch(c);
     this.casting(c, dt);
   }
 
-  /** Daggers for the sword and back. With bare hands she draws the weapon she had last. */
-  private change(c: Character): void {
-    this.swap = false;
-    if (this.style === 'light') this.style = 'lock';
-    else this.weapon = this.weapon === 'daggers' ? 'sword' : 'daggers';
-    this.dropCombo();
-    c.events.push({ type: 'style', arms: this.arms });
+  private take(c: Character, arms: Arms): void {
+    const from = this.arms;
+    this.wanted = null;
+    if (arms === from) return;
+    if (arms !== 'hands') this.weapon = arms;
+    this.style = arms === 'hands' ? 'light' : 'lock';
+    this.asked = null;
+    if (!COMMITTED.has(c.state)) this.strike = null;
+    if (arms === 'hands') this.unlock(c);
+    if (arms === 'hands' && (c.state === 'guard' || c.state === 'charge')) {
+      this.charge = 0;
+      c.go('ground');
+    }
+    c.events.push({ type: 'style', arms, from });
   }
 
   // Lock-on
