@@ -48,6 +48,24 @@ describe('attacks out of a movement', () => {
     expect(damage(sprint.d) / C.ram.damage).toBeGreaterThan((damage(run.d) / C.knee.damage) * 1.25);
   });
 
+  it('lands from every distance, also right in front of somebody', () => {
+    for (const kind of ['knee', 'ram', 'spring'] as const) {
+      for (let m = 1; m < 5; m += 0.4) {
+        const { s, d } = runner(20);
+        s.move(0, kind === 'ram');
+        if (kind === 'spring') {
+          s.until(near(d, m + 2));
+          s.c.go('roll');
+        }
+        s.until(near(d, m));
+        s.attack().step(0.6);
+        const what = `${kind} from ${m.toFixed(1)} m`;
+        expect(kinds(s), what).toEqual([kind]);
+        expect(s.all('hit'), what).toHaveLength(1);
+      }
+    }
+  });
+
   it('flies feet first out of a sprinting jump, springs off and can kick the next one', () => {
     const { s, c, d } = runner(20);
     const e = s.foe('dummy', 0.5, 25);

@@ -47,11 +47,20 @@ function bend(c: Character, dt: number, rate: number): number {
   return heading + clamp(angleTo(heading, goal), -most, most);
 }
 
-function drive(c: Character, heading: number, dt: number): void {
-  const speed = approach(c.speed, c.fight.rush.speed, 70 * dt);
+function drive(c: Character, heading: number, dt: number, pace = c.fight.rush.speed): void {
+  const speed = approach(c.speed, pace, (pace < c.speed ? 140 : 70) * dt);
   c.vel.x = Math.sin(heading) * speed;
   c.vel.z = Math.cos(heading) * speed;
   c.face(heading, dt, 0.03);
+}
+
+/** Right in front of somebody she holds back until the blow is ready, or she would run into them while she still winds up. */
+function closeIn(c: Character, s: Strike): number {
+  const { foe, speed } = c.fight.rush;
+  const left = s.startup - c.time;
+  if (!foe || left <= 0) return speed;
+  const gap = Math.hypot(foe.pos.x - c.pos.x, foe.pos.z - c.pos.z) - foe.radius - C.body.radius - s.reach * 0.35;
+  return clamp(gap / left, 1.5, speed);
 }
 
 /** Knee, ram, wheel kick and handspring: over the ground, then on into the run. */
@@ -67,13 +76,14 @@ function running(c: Character, s: Strike, dt: number): void {
     if (groundMove(c, dt) && over >= s.recovery) c.go('ground');
     return;
   }
-  drive(c, bend(c, dt, C.momentum.turn * (s.rush === 'wheel' ? 3 : 1)), dt);
+  const pace = closeIn(c, s);
+  drive(c, bend(c, dt, C.momentum.turn * (s.rush === 'wheel' ? 3 : 1)), dt, pace);
   const grade = c.grade();
   c.move(dt, 1 / Math.sqrt(1 + grade * grade));
   if (!stick(c, grade)) return;
   if (c.time >= s.startup) f.reachOut(c);
   // Ran into something that does not give way.
-  if (c.speed < r.speed * 0.3) c.go('ground');
+  if (c.speed < pace * 0.3 && (!r.foe || c.time > s.startup + 0.1)) c.go('ground');
 }
 
 function sliding(c: Character, s: Strike, dt: number): void {
