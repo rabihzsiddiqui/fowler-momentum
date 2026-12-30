@@ -1,4 +1,4 @@
-import { Box3, Euler, Quaternion, type SkinnedMesh, Vector3 } from 'three';
+import { Box3, Euler, Quaternion, Vector3 } from 'three';
 import { C } from '../config';
 import { DEG, TAU, UP, Spring, angleTo, clamp, damp, lerp, saturate, smooth, smoothstep, yawOf } from '../core/math';
 import { RayHit } from '../physics/colliders';
@@ -134,7 +134,7 @@ export class Animator {
   constructor(data: KestrelData) {
     this.data = data;
     this.sk = data.skeleton;
-    this.cape = new Cape(this.sk, data.scene.getObjectByName('Bodice') as SkinnedMesh);
+    this.cape = new Cape(this.sk, data.scene);
     this.wings = new Wings(this.sk);
     this.rig = new Rig(data, this.cape, this.wings);
     this.gait = new Locomotion(data);

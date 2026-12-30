@@ -1,8 +1,8 @@
-import { Quaternion, type SkinnedMesh, Vector3 } from 'three';
+import { type Object3D, Quaternion, type SkinnedMesh, Vector3 } from 'three';
 import { C } from '../config';
 import { TAU, UP, clamp, damp, lerp, quatExp, quatLog, saturate, smoothstep } from '../core/math';
 import type { Collider } from '../physics/colliders';
-import { CapeBody, SkirtShape } from './capeBody';
+import { CapeBody, SkirtShape, TOP } from './capeBody';
 import { COLS, type Cut, HALF, PARTS, type Patch, ROWS, SEWN, full, patchAt, readCut, sew } from './capeCut';
 import { GroundSheet } from './groundSheet';
 import type { ModelSpace, Pose, Skeleton } from './skeleton';
@@ -25,6 +25,9 @@ const NEAR = 0.25;
 const FASTEST = 13;
 /** Furthest that something pushes the cloth in one step (m), on top of its own movement. More would tear it. */
 const PUSH = 0.015;
+/** The skirt can jump out further than that in one picture. Up to `LOST` the cape is lifted along with it (m). */
+const SKIRT_PUSH = 0.05;
+const LOST = 0.4;
 /** Longest that a thread may get between obstacles, as a share of its length. */
 const SLACK = 1.2;
 /** Walls let go of it when a thread is this many times too long. */
@@ -132,6 +135,8 @@ export class Cape {
   readonly threads: Threads;
   readonly body: CapeBody;
   readonly skirt: SkirtShape;
+  /** 1 for cloth that slipped under the skirt. */
+  private readonly under = new Uint8Array(N);
   readonly sheet = new GroundSheet();
   private fresh = true;
   /** How far the picture is turned against the cloth in a twirl: in all, and for each row (rad). */
@@ -205,10 +210,11 @@ export class Cape {
   private known = false;
   private settling = false;
 
-  constructor(sk: Skeleton, suit: SkinnedMesh) {
+  constructor(sk: Skeleton, scene: Object3D) {
+    const suit = scene.getObjectByName('Bodice') as SkinnedMesh;
     this.sk = sk;
     this.body = new CapeBody(sk);
-    this.skirt = new SkirtShape(sk);
+    this.skirt = new SkirtShape(sk, scene);
     const sewn: Vector3[] = [];
     for (const s of [1, -1]) for (let i = 0; i < SEWN * COLS; i++) sewn.push(this.cut.rest[i].clone().setX(this.cut.rest[i].x * s));
     this.patches = sew(sewn, suit, sk);
@@ -858,15 +864,17 @@ export class Cape {
       const sy = py - waist.y;
       const sz = pz - waist.z;
       const h = sx * down.x + sy * down.y + sz * down.z;
-      if (h > 0) {
+      if (h > -TOP) {
         const lx = sx * left.x + sy * left.y + sz * left.z;
         const lz = sx * back.x + sy * back.y + sz * back.z;
         const reach = Math.sqrt(lx * lx + lz * lz) + 1e-6;
         // It takes over from her hips over a few centimetres. The hem moves most, so the cape stays further off there.
-        const deep = (skirt.at(h, Math.atan2(lx, lz)) + GAP + 0.015 + 0.08 * h - reach) * smoothstep(0, 0.09, h);
-        // Cloth that is well inside went under the skirt on its own.
-        if (deep > 0 && deep < 0.2) {
-          const out = Math.min(PUSH * 2, deep) * (deep < 0.12 ? 1 : (0.2 - deep) / 0.08);
+        const deep = (skirt.at(h, Math.atan2(lx, lz)) + GAP + 0.015 + 0.08 * Math.max(0, h) - reach) * smoothstep(-TOP, -TOP + 0.06, h);
+        // Cloth that is far inside went under the skirt on its own, and stays there until it comes out.
+        if (from) this.under[i] = deep > LOST || (this.under[i] && deep > 0) ? 1 : 0;
+        const most = this.under[i] ? 0.2 : LOST;
+        if (deep > 0 && deep < most) {
+          const out = Math.min(this.under[i] ? PUSH * 2 : from ? SKIRT_PUSH : SKIRT_PUSH * 2, deep) * Math.min(1, (most - deep) / 0.08);
           const nx = (left.x * lx + back.x * lz) / reach;
           const ny = (left.y * lx + back.y * lz) / reach;
           const nz = (left.z * lx + back.z * lz) / reach;

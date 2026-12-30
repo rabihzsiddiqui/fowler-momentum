@@ -1,6 +1,7 @@
-import { Quaternion, Vector3 } from 'three';
+import { type Object3D, Quaternion, Vector3 } from 'three';
 import { TAU, smoothstep } from '../core/math';
 import type { ModelSpace, Pose, Skeleton } from './skeleton';
+import { type ClothPoints, readClothPoints } from './skirtMesh';
 
 type V = readonly [x: number, y: number, z: number];
 const O: V = [0, 0, 0];
@@ -89,9 +90,14 @@ export class CapeBody {
   }
 }
 
-/** Levels from her waist to the hem of the skirt, and directions around her. */
-const LEVELS = 9;
+/** Levels from above her waist to the hem of the skirt, and directions around her. */
+const LEVELS = 13;
 const AROUND = 32;
+/** It starts this far above her waist (m), because a knee or a jump lifts the cloth that high. */
+export const TOP = 0.14;
+/** Points of the drawn skirt, and how far each one counts (m). */
+const POINTS = 360;
+const NEAR = 0.05;
 
 /** The skirt as a table: how far it reaches from the middle, by height and direction. The cape lies on top of it. */
 export class SkirtShape {
@@ -106,8 +112,13 @@ export class SkirtShape {
   private readonly angle: Float64Array;
   private readonly reach: Float64Array;
   private readonly points: Vector3[];
+  private readonly drawn: ClothPoints;
 
-  constructor(private readonly sk: Skeleton) {
+  constructor(
+    private readonly sk: Skeleton,
+    scene: Object3D,
+  ) {
+    this.drawn = readClothPoints(scene, sk, POINTS, -1);
     const byColumn = new Map<number, { index: number; along: number }[]>();
     for (const g of sk.garment) if (g.kind === 'skirt') byColumn.set(g.column, [...(byColumn.get(g.column) ?? []), g]);
     // Columns run around her from the back over her left.
@@ -138,9 +149,13 @@ export class SkirtShape {
 
     let deep = 0;
     for (const c of columns) for (const i of c) deep = Math.max(deep, _v.subVectors(points[i], o).dot(down));
-    this.step = Math.max(0.02, deep / (LEVELS - 1));
+    this.step = Math.max(0.02, (deep + TOP) / (LEVELS - 1));
     for (let l = 0; l < LEVELS; l++) {
-      const h = l * this.step;
+      const h = l * this.step - TOP;
+      if (h < 0) {
+        this.table.fill(0, l * AROUND, (l + 1) * AROUND);
+        continue;
+      }
       for (let c = 0; c < n; c++) {
         const col = columns[c];
         let k = 0;
@@ -172,11 +187,47 @@ export class SkirtShape {
         this.table[l * AROUND + j] = this.reach[c < 0 ? n - 1 : c] * (1 - t) + this.reach[c < 0 ? 0 : d] * t;
       }
     }
+    this.cover(pose, model, rotation);
+  }
+
+  /** Bones only tell roughly where the cloth is. Where the drawn skirt reaches out further than they do, it counts. */
+  private cover(pose: Pose, model: ModelSpace, rotation: Quaternion): void {
+    const { bone, weight, local } = this.drawn;
+    const { o, down, left, back, table, step } = this;
+    const { bodyCount, b } = this.sk;
+    const base = _x.copy(model.pos[b.pelvis]).applyQuaternion(rotation);
+    for (let i = 0; i < POINTS; i++) {
+      _v.set(0, 0, 0);
+      for (let j = i * 4; j < i * 4 + 4; j++) {
+        if (weight[j] < 1e-3) continue;
+        const k = bone[j];
+        _y.fromArray(local, j * 3);
+        // Bones of the skirt are given in the space of her hips.
+        if (k >= bodyCount) _y.applyQuaternion(pose.rot[k]).add(pose.pos[k]).applyQuaternion(_q).add(base);
+        else _y.applyQuaternion(model.rot[k]).add(model.pos[k]).applyQuaternion(rotation);
+        _v.addScaledVector(_y, weight[j]);
+      }
+      _v.sub(o);
+      const h = _v.dot(down) + TOP;
+      const x = _v.dot(left);
+      const z = _v.dot(back);
+      const r = Math.sqrt(x * x + z * z);
+      const angle = Math.atan2(x, z);
+      const wide = Math.min(Math.PI / 4, NEAR / Math.max(0.05, r));
+      const from = Math.ceil(((angle - wide) / TAU) * AROUND);
+      const to = Math.floor(((angle + wide) / TAU) * AROUND);
+      for (let l = Math.max(0, Math.ceil((h - NEAR) / step)); l < LEVELS && l * step <= h + NEAR; l++) {
+        for (let j = from; j <= to; j++) {
+          const c = l * AROUND + ((j + AROUND) % AROUND);
+          if (table[c] < r) table[c] = r;
+        }
+      }
+    }
   }
 
   /** How far the skirt reaches out, `h` below the waist and in the direction `angle` from her back over her left. */
   at(h: number, angle: number): number {
-    const u = h / this.step;
+    const u = (h + TOP) / this.step;
     const l = Math.floor(u);
     if (l < 0 || l >= LEVELS - 1) return 0;
     let v = (angle / TAU) * AROUND;

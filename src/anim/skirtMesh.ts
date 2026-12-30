@@ -56,13 +56,13 @@ function eachVertex(scene: Object3D, names: string[], sk: Skeleton, visit: (at: 
   }
 }
 
-/** Picks points of the skirt so that each new one is the furthest from all others. */
-export function readClothPoints(scene: Object3D, sk: Skeleton, count: number): ClothPoints {
+/** Picks points of the skirt so that each new one is the furthest from all others. `least` is the share of cloth in them. */
+export function readClothPoints(scene: Object3D, sk: Skeleton, count: number, least = 0.6): ClothPoints {
   const all: { at: Vector3; bones: number[]; weights: number[]; local: Vector3[]; far: number }[] = [];
   eachVertex(scene, CLOTH, sk, (at, bones, weights, place) => {
     const cloth = bones.reduce((sum, b, k) => sum + (b >= sk.bodyCount ? weights[k] : 0), 0);
     // What hangs from the belt moves with the body and cannot be pushed.
-    if (cloth > 0.6) all.push({ at: at.clone(), bones: [...bones], weights: [...weights], local: bones.map((_, k) => place(k)), far: Infinity });
+    if (cloth > least) all.push({ at: at.clone(), bones: [...bones], weights: [...weights], local: bones.map((_, k) => place(k)), far: Infinity });
   });
   const out: ClothPoints = {
     count,
