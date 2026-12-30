@@ -40,6 +40,8 @@ export function pulse(e: SimEvent, away = 0): Pulse | null {
       return [0.1, 0.28, 0.07];
     case 'jump':
       return e.wall ? [0.22, 0.4, 0.09] : null;
+    case 'beat':
+      return [0.5, 0.35, 0.1];
     case 'trick':
       return [0.12, 0.22, 0.07];
     default:

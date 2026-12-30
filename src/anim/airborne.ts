@@ -1,6 +1,6 @@
 import { C } from '../config';
 import { clamp, lerp, saturate, smooth } from '../core/math';
-import { timeToFall } from '../sim/jump';
+import { type Lift, timeToFall } from '../sim/jump';
 import { JUMP_TIMES } from './clips';
 import type { KestrelData } from './kestrel';
 import { Pose } from './skeleton';
@@ -36,14 +36,14 @@ export class Airborne {
   }
 
   /** `height` is the drop to the ground below her. */
-  evaluate(out: Pose, vy: number, height: number, jumped: boolean, dt: number): void {
+  evaluate(out: Pose, vy: number, height: number, lift: Lift, dt: number): void {
     const double = this.kind === 'double';
     const from = double ? JUMP_TIMES.doubleSecond : JUMP_TIMES.leave;
     const land = double ? JUMP_TIMES.doubleLand : JUMP_TIMES.land;
     const apex = double ? 0.88 : 0.46;
     // Seconds the clip spends falling, matched to a normal jump back to level ground.
     const drop = land - apex;
-    const usual = timeToFall(0, C.jump.height, true);
+    const usual = timeToFall(0, C.jump.height, 'jump');
 
     let t: number;
     if (vy > 0) {
@@ -51,7 +51,7 @@ export class Airborne {
       this.falling = 0;
     } else {
       this.falling += dt;
-      const left = timeToFall(vy, Math.max(0, height), jumped);
+      const left = timeToFall(vy, Math.max(0, height), lift);
       t = land - (left / usual) * drop;
       // During a long fall the pose drifts instead of freezing.
       t = Math.max(t, apex + 0.06 * (1 - Math.exp(-this.falling * 3)));

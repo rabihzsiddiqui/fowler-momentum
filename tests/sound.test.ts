@@ -161,7 +161,7 @@ describe('voices', () => {
 describe('a real jump', () => {
   it('sends what the sounds listen for', () => {
     const s = Sim.flat().place(0, 0, 0);
-    s.c.launch(1.5, true, 0, true);
+    s.c.spread();
     const e = s.c.events.find((x) => x.type === 'jump')!;
     expect(names(e)).toEqual(['jump', 'bird']);
   });

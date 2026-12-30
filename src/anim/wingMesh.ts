@@ -123,12 +123,15 @@ export class WingMesh {
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-          float rim = vLook.z * smoothstep(0.55, 0.62, vMapUv.y) * max(smoothstep(0.8, 0.86, abs(vMapUv.x * 2.0 - 1.0)), smoothstep(0.925, 0.945, vMapUv.y));
+          float rim = vLook.z * smoothstep(0.74, 0.83, vMapUv.y) * max(smoothstep(0.8, 0.86, abs(vMapUv.x * 2.0 - 1.0)), smoothstep(0.925, 0.945, vMapUv.y));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.572, 0.323, 0.091) * 1.5, rim);`,
         )
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, rim);')
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.75, rim);')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += glow * vLook.y * (0.35 + 0.65 * vMapUv.y * vMapUv.y);');
+        // The violet glow that her gold reflects comes from one side only and would light one wing and not the other, with a
+        // hard edge down her back. The feathers get little of it and shine a bit in their own colour instead.
+        .replace('#include <lights_fragment_maps>', 'vec3 plain = irradiance;\n#include <lights_fragment_maps>\nfloat share = mix(0.3, 1.0, rim);\nirradiance = mix(plain, irradiance, share);\nradiance *= share;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (1.0 - rim) * 0.3 + glow * vLook.y * (0.35 + 0.65 * vMapUv.y * vMapUv.y);');
     };
     material.customProgramCacheKey = () => 'feathers';
     const shape = blade();
@@ -150,7 +153,7 @@ export class WingMesh {
       if (!q || q.row === 0) color.copy(VIOLET).lerp(BRIGHT, 0.25 + (q ? q.order : 0.6) * 0.4);
       else if (q.row === 3) color.copy(BLUE).lerp(SKY, 0.7);
       else color.copy(VIOLET).lerp(BLUE, q.row === 1 ? 0.6 : 1);
-      this.feathers.setColorAt(i, color.multiplyScalar(i % 4 < 2 ? 1 : 1.18));
+      this.feathers.setColorAt(i, color.multiplyScalar((q ? q.nth : i) % 2 ? 1.18 : 1));
     }
     // Nothing to draw yet, but the shaders are made with the first picture rather than in the first jump.
     this.feathers.count = 0;

@@ -6,8 +6,10 @@ import type { TrickKind } from './trick';
 
 /** One-off things that happened during a tick. Camera, animation, effects and sound react to these. */
 export type SimEvent =
-  /** `wall` is the side of the wall she kicked off from: 1 left, -1 right, 0 none. `wings` for the second jump, not for a spring off somebody. */
+  /** `wall` is the side of the wall she kicked off from: 1 left, -1 right, 0 none. `wings` for the second jump: they open now, and `beat` follows. */
   | { type: 'jump'; air: boolean; speed: number; wall: number; wings: boolean }
+  /** The beat of her wings that throws her up, `C.wings.open` after the press. */
+  | { type: 'beat'; speed: number }
   | { type: 'wall'; run: boolean; side: 1 | -1; speed: number }
   | { type: 'land'; impact: number; fall: number; kind: LandingKind }
   | { type: 'pivot' }

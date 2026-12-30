@@ -210,7 +210,7 @@ export const wall: State = {
         // The wall carries her: a climb fades out slowly and a fall is caught.
         if (vy > 0) vy = Math.max(0, vy - C.gravity.rise * cfg.gravity * dt);
         else vy *= 1 - damp(0.07, dt);
-      } else vy -= gravityAt(vy, false) * cfg.after * dt;
+      } else vy -= gravityAt(vy, 'none') * cfg.after * dt;
       c.vel.copy(w.along).multiplyScalar(speed).setY(vy);
       c.face(yawOf(w.along.x, w.along.z), dt, 0.05);
       w.idle = move.dot(w.along) < 0.15 || move.dot(w.normal) > 0.75 ? w.idle + dt : 0;

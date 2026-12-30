@@ -203,6 +203,7 @@ export class Game {
     const { follow, player } = this;
     const kick = C.impact.shake;
     if (e.type === 'land') follow.kick(e.impact);
+    else if (e.type === 'beat') follow.surge();
     else if (e.type === 'respawn') follow.snap(e.at);
     else if (e.type === 'lock' && e.on) follow.acquire();
     else if (e.type === 'hit') follow.jolt(e.dir, kick * (e.weight === 'heavy' ? 2 : e.weight === 'finisher' ? 1.6 : e.weight === 'light' ? 0.8 : 0.35) * (1 + e.drive * 0.6));

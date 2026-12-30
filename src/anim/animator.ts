@@ -22,7 +22,7 @@ import { Inertializer } from './inertialize';
 import { type KestrelData, Rig } from './kestrel';
 import { ANKLE, Locomotion } from './locomotion';
 import { LIE_BACK, LIE_FRONT, RISE_BACK, RISE_FRONT } from './fightMoves';
-import { CLING, HANG, HOP, KONG, LEAP, MANTLE, ROLL, SLIDE, SLIDE_LOW, SOAR, SPRING, VAULT } from './moves';
+import { CLING, GATHERED, HANG, HOP, KONG, LEAP, MANTLE, ROLL, SLIDE, SLIDE_LOW, SOAR, SPRING, VAULT } from './moves';
 import { Plants, isBelow, plantWeight } from './plants';
 import { type Move, Poser, mirrorChannels, mixChannels, newChannels } from './poser';
 import { Ragdoll } from './ragdoll';
@@ -123,8 +123,6 @@ export class Animator {
   private leapRight = false;
   /** Seconds since a jump on her wings. */
   private soaring: number | null = null;
-  /** How far she has turned in it (rad). */
-  private readonly twist = new Spring();
   private readonly away = new Vector3();
   /** The foot that catches a wall last. */
   private second: 0 | 1 = 0;
@@ -208,9 +206,13 @@ export class Animator {
         this.soaring = e.wings ? 0 : null;
         if (e.wings) this.wings.flap();
         this.air.start(e.air ? 'double' : e.speed > 3 ? 'running' : 'standing', c.vel.y, mirrored);
-        this.use('air', C.blend.jump);
+        this.use('air', e.wings ? C.blend.wings : C.blend.jump);
         break;
       }
+      case 'beat':
+        // The baked jump rises with the speed the wings gave her.
+        this.air.start('double', e.speed, false);
+        break;
       case 'land':
         this.body.land(e.kind === 'roll' ? e.impact * 0.35 : e.impact);
         if (e.kind === 'roll' || c.state === 'slide') break;
@@ -299,7 +301,6 @@ export class Animator {
     this.cape.reset();
     this.wings.reset();
     this.soaring = null;
-    this.twist.set(0);
     this.plants.clear();
     this.fighter.reset();
     this.ragdoll.stop();
@@ -355,7 +356,7 @@ export class Animator {
     } else this.gait.advance(dt, grounded ? forward : 0, grounded ? left : 0);
     if (this.source === 'air') {
       const was = this.air.time;
-      this.air.evaluate(this.pose, view.vel.y, this.dropBelow(world, view.pos), c.jumped, dt);
+      this.air.evaluate(this.pose, view.vel.y, this.dropBelow(world, view.pos), c.lift, dt);
       // A step that comes up below her makes the fall shorter at once, and the clip skips ahead.
       if (this.air.time - was > dt + 0.04) this.blend.transition(0.06);
       this.leap(view);
@@ -389,7 +390,6 @@ export class Animator {
     this.fighter.grip(this.pose);
     this.fighter.shiver(this.pose);
     if (this.source !== 'down') this.blendIn(dt);
-    this.spin(dt);
 
     // Where the clips want her feet, before any layer moves the hips
     this.model.solve(this.pose);
@@ -483,7 +483,6 @@ export class Animator {
         rotation: this.rotation,
         velocity: view.vel,
         velocityStep: step,
-        twist: this.twist.x,
         feet: view.pos,
         tumbling: this.source === 'roll' || this.source === 'down' || this.source === 'rise',
         solids,
@@ -696,43 +695,22 @@ export class Animator {
   }
 
   /**
-   * The second jump, up on one beat of her wings: arms thrown up with her legs together, stretched to the tips of her
-   * toes while the wings come down, then once around. The baked jump takes over on the way down.
+   * The second jump: she gathers while her wings open, and their beat throws her up, stretched from her fingers to her
+   * toes. She folds over the top, and the baked jump takes over on the way down.
    */
   private soar(c: Character, view: View, world: CollisionWorld, dt: number): void {
     if (this.soaring === null) return;
     const t = (this.soaring += dt);
     // Close to the ground she gets ready to land instead.
-    const near = view.vel.y < 0 ? smoothstep(0.06, 0.24, timeToFall(view.vel.y, this.dropBelow(world, view.pos), c.jumped)) : 1;
-    const w = C.wings.leap * (1 - smoothstep(SOAR.end - 0.16, SOAR.end + 0.1, t)) * near;
+    const near = view.vel.y < 0 && c.gather <= 0 ? smoothstep(0.05, 0.2, timeToFall(view.vel.y, this.dropBelow(world, view.pos), c.lift)) : 1;
+    const w = C.wings.leap * (1 - smoothstep(SOAR.end - 0.14, SOAR.end + 0.08, t - C.wings.open + GATHERED)) * near;
     if (w <= 0) return;
-    SOAR.sample(t, this.keys);
+    // The keys are drawn for one length of the gather. The beat comes at the same key with any other.
+    const { open } = C.wings;
+    SOAR.sample(t < open ? (t / open) * GATHERED : t - open + GATHERED, this.keys);
     const out = this.scratch.copy(this.pose);
     this.poser.write(this.keys, out);
     this.pose.blend(out, w);
-  }
-
-  /**
-   * Once around on the way up. It turns the finished pose, so whatever comes next starts from the pose without it,
-   * and she comes round the rest of the way while that has already begun.
-   */
-  private spin(dt: number): void {
-    const { twirl, twirlFrom, twirlTime } = C.wings;
-    const { twist } = this;
-    const whole = TAU * twirl;
-    if (this.soaring !== null && whole > 0 && this.soaring < twirlFrom + twirlTime) {
-      const u = saturate((this.soaring - twirlFrom) / twirlTime);
-      twist.set(whole * smooth(u), (whole * 6 * u * (1 - u)) / twirlTime);
-    } else if (twist.x !== 0) {
-      const goal = Math.round(twist.x / TAU + 0.15) * TAU;
-      twist.update(goal, 0.04, dt);
-      if (Math.abs(twist.x - goal) < 1e-3 && Math.abs(twist.v) < 0.05) twist.set(0);
-    }
-    if (twist.x === 0) return;
-    const { root } = this.sk.b;
-    _q.setFromAxisAngle(UP, twist.x);
-    this.pose.rot[root].premultiply(_q);
-    this.pose.pos[root].applyQuaternion(_q);
   }
 
   /** Off a wall: her body leans out of it and opens, the leg that pushed last keeps pointing at it. Then the baked jump takes over. */

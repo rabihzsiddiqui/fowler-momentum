@@ -155,10 +155,10 @@ export class CapeMesh {
           }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           if (melt > 0.0) {
-            float gone = clamp(melt * 1.6 - vCloth.y * 0.6, 0.0, 1.0) * smoothstep(0.08, 0.2, vCloth.y) * 1.15;
+            float gone = clamp(melt * 1.6 - vCloth.y * 0.6, 0.0, 1.0) * smoothstep(0.05, 0.11, vCloth.y) * 1.15;
             float shreds = 0.65 * shred(vCloth * vec2(16.0, 22.0)) + 0.35 * shred(vCloth * vec2(41.0, 57.0));
             if (shreds < gone) discard;
-            totalEmissiveRadiance += meltGlow * smoothstep(0.14, 0.0, shreds - gone) * smoothstep(0.0, 0.1, gone);
+            totalEmissiveRadiance += meltGlow * smoothstep(0.14, 0.0, shreds - gone) * smoothstep(0.0, 0.1, gone) * (1.0 - smoothstep(0.7, 1.0, melt));
           }`);
     };
     m.customProgramCacheKey = () => 'melt';
