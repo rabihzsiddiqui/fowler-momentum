@@ -3,7 +3,7 @@ import { approach, hermiteVelocity, yawOf } from '../../core/math';
 import type { Character, State } from '../character';
 import { stick, strafe } from './ground';
 
-/** One dagger, fist or kick strike: wind-up, a short active window, then recovery. */
+/** One strike with a blade, fist or foot: wind-up, a short active window, then recovery. */
 export const strike: State = {
   tick(c, dt) {
     const f = c.fight;
@@ -42,7 +42,7 @@ export const strike: State = {
   },
 };
 
-/** Holding attack: she keeps the target in front of her and gathers light in the daggers. */
+/** Holding attack: she keeps the target in front of her and gathers light in the blades. */
 export const charge: State = {
   enter(c) {
     c.fight.charge = 0;
@@ -61,7 +61,7 @@ export const charge: State = {
   },
 };
 
-/** Daggers crossed behind a ward. Slow, and only good against what comes from the front. */
+/** Weapon up behind a ward. Slow, and only good against what comes from the front. */
 export const guard: State = {
   enter(c) {
     c.events.push({ type: 'guard', what: 'up', at: c.pos.clone() });
@@ -145,7 +145,7 @@ function touch(c: Character): void {
   c.vel.z *= 0.35;
 }
 
-/** Both daggers first, out of a jump. Commits her until the landing is over. */
+/** Blades first, out of a jump. Commits her until the landing is over. */
 export const dive: State = {
   enter(c) {
     const f = c.fight;
@@ -175,7 +175,7 @@ export const dive: State = {
     let forward = Math.min(cfg.forward, Math.max(c.speed, 3));
     if (foe) {
       // Falls short of the target or right in front of it, never past it.
-      const gap = Math.max(0, Math.hypot(foe.pos.x - c.pos.x, foe.pos.z - c.pos.z) - foe.radius - C.combo.spacing * 0.8);
+      const gap = Math.max(0, Math.hypot(foe.pos.x - c.pos.x, foe.pos.z - c.pos.z) - foe.radius - f.spacing * 0.8);
       const left = Math.max(dt, (c.pos.y - foe.pos.y) / cfg.speed + Math.max(0, cfg.delay - c.time));
       forward = Math.min(cfg.forward, gap / left);
     }

@@ -73,13 +73,13 @@ export function otherHand(keys: readonly Key[]): Key[] {
 
 /**
  * How far each part of her runs ahead of the blade, in seconds. A blow starts in the hips
- * and reaches the point of the dagger last.
+ * and reaches the point of the blade last. The blade itself keeps to the times of the keys.
  */
 export interface Chain {
   hips: number;
   torso: number;
+  arm: number;
   forearm: number;
-  blade: number;
 }
 
 /** Key poses turned into smooth curves. */
@@ -148,16 +148,15 @@ export class Move {
 const _part = new Float32Array(CHANNELS);
 /** Samples a move with every link of the kinetic chain at its own time. `at` turns seconds into key time. */
 export function sampleChain(m: Move, at: (offset: number) => number, chain: Chain, out: Float32Array, from: Float32Array | null = null): Float32Array {
-  m.sample(at(0), out, from);
+  m.sample(at(chain.arm), out, from);
   const take = (offset: number, ...ranges: [number, number][]) => {
-    if (offset === 0) return;
     m.sample(at(offset), _part, from);
     for (const [a, b] of ranges) out.set(_part.subarray(a, b), a);
   };
   take(chain.hips, [0, 6], [22, BLADE]);
   take(chain.torso, [6, 12]);
-  take(-chain.forearm, [15, 17], [20, 22]);
-  take(-chain.blade, [BLADE, CHANNELS]);
+  take(chain.forearm, [15, 17], [20, 22]);
+  take(0, [BLADE, CHANNELS]);
   return out;
 }
 
@@ -192,8 +191,11 @@ const _f = new Quaternion();
 const _palm = new Vector3();
 const _knee = new Vector3();
 const _goal = new Vector3();
-/** Furthest a wrist bends. */
+const _side = new Vector3();
+/** Furthest a wrist bends, a forearm turns, and a blade rolls to bring its edge to the front. */
 const WRIST = 80 * DEG;
+const TWIST = 100 * DEG;
+const ROLL = 125 * DEG;
 /** Ankle to the ball of her foot, and the height of the ball. */
 const BALL = 0.125;
 const BALL_UP = 0.02;
@@ -226,7 +228,13 @@ export function readPalm(sk: Skeleton, side: Side): Palm {
   return { center, face, fingers };
 }
 
-/** How a dagger lies in a closed hand, in the space of the hand bone. */
+/** The plane a blade cuts in, and how much that matters right now. */
+export interface Cut {
+  normal: Vector3;
+  weight: number;
+}
+
+/** How a weapon lies in a closed hand, in the space of the hand bone. */
 export interface Grip {
   /** From the pommel towards the point. */
   axis: Vector3;
@@ -339,21 +347,42 @@ export class Poser {
     }
   }
 
-  /** Turns the wrists until the blades point where the keys want them. Needs `model` solved. */
-  aimBlades(ch: Float32Array, out: Pose, model: ModelSpace, grips: readonly [Grip, Grip], weight = 1): void {
-    const { b } = this.sk;
+  /**
+   * Turns forearms and wrists until the blades point where the keys want them. In a cut the edge
+   * goes first: `cuts` holds the plane each blade swings in. Needs `model` solved.
+   */
+  aimBlades(ch: Float32Array, out: Pose, model: ModelSpace, grips: readonly [Grip, Grip], cuts: readonly [Cut, Cut] | null = null): void {
+    const { b, restPos } = this.sk;
     for (const k of [0, 1] as const) {
       const o = BLADE + k * 3;
-      _goal.set(ch[o], ch[o + 1], ch[o + 2]);
-      const strength = clamp(_goal.length() * 1.5, 0, 1) * weight;
+      const axis = _goal.set(ch[o], ch[o + 1], ch[o + 2]);
+      const strength = clamp(axis.length() * 1.5, 0, 1);
       if (strength < 0.01) continue;
-      const hand = k === 0 ? b.hand_l : b.hand_r;
-      _palm.copy(grips[k].axis).applyQuaternion(model.rot[hand]);
-      _q.setFromUnitVectors(_palm, _goal.normalize());
-      const angle = 2 * Math.acos(clamp(Math.abs(_q.w), 0, 1));
-      const share = angle > WRIST ? WRIST / angle : 1;
-      _f.identity().slerp(_q, strength * share).multiply(model.rot[hand]);
-      setModelRotation(this.sk, out, model, hand, _f);
+      axis.normalize();
+      const [fore, hand] = k === 0 ? [b.lowerarm_l, b.hand_l] : [b.lowerarm_r, b.hand_r];
+      const aim = _f.identity().slerp(_q.setFromUnitVectors(_palm.copy(grips[k].axis).applyQuaternion(model.rot[hand]), axis), strength).multiply(model.rot[hand]);
+      const cut = cuts?.[k];
+      if (cut && cut.weight > 0) {
+        const edge = _palm.copy(grips[k].edge).applyQuaternion(aim);
+        const want = _knee.crossVectors(cut.normal, axis);
+        if (want.lengthSq() > 0.02) {
+          const roll = Math.atan2(_side.crossVectors(edge, want).dot(axis), edge.dot(want));
+          aim.premultiply(_q.setFromAxisAngle(axis, clamp(roll, -ROLL, ROLL) * cut.weight * strength));
+        }
+      }
+      // The forearm takes over what turns around its own length, the wrist only bends as far as a wrist does.
+      const along = _palm.copy(restPos[hand]).normalize();
+      const bent = _u.copy(model.rot[fore]).invert().multiply(aim);
+      if (bent.w < 0) bent.set(-bent.x, -bent.y, -bent.z, -bent.w);
+      const turn = clamp(2 * Math.atan2(bent.x * along.x + bent.y * along.y + bent.z * along.z, bent.w), -TWIST, TWIST);
+      const full = 2 * Math.atan2(bent.x * along.x + bent.y * along.y + bent.z * along.z, bent.w);
+      bent.multiply(_q.setFromAxisAngle(along, -full));
+      const angle = 2 * Math.acos(clamp(Math.abs(bent.w), 0, 1));
+      if (angle > WRIST) bent.slerp(_q.identity(), 1 - WRIST / angle);
+      bent.multiply(_q.setFromAxisAngle(along, turn));
+      const goal = _f.copy(model.rot[fore]).multiply(bent);
+      setModelRotation(this.sk, out, model, fore, _u.copy(model.rot[fore]).multiply(_q.setFromAxisAngle(along, turn * 0.55)));
+      setModelRotation(this.sk, out, model, hand, goal);
     }
   }
 

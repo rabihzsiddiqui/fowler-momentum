@@ -5,17 +5,17 @@ import { DEG, clamp, damp, smoothstep } from '../core/math';
 import type { Battle } from '../sim/combat/battle';
 import type { Foe, FoeKind } from '../sim/combat/foe';
 import type { Shot } from '../sim/combat/shots';
+import { diveReach } from '../sim/combat/strikes';
 import type { SimEvent } from '../sim/events';
 import type { View } from '../sim/view';
-import type { Dagger } from './dagger';
+import type { Weapon } from './weapon';
 import type { Opponents } from './opponents';
-import { Ribbon } from './ribbon';
+import { BLUE, GOLD } from './colors';
+import { Trails } from './trails';
 import { Sparks } from './sparks';
 import { Flashes, HeldOrb, LIGHT, LockMark, Shocks, Spells, Ward } from './spells';
 
-const BLUE = 0x4f8dff;
 const PALE = 0xcfe2ff;
-const GOLD = 0xffc45a;
 const FIRE = 0xff5a1f;
 const DUST = 0x5d6379;
 
@@ -41,11 +41,7 @@ export class Effects {
   private readonly mark = new LockMark();
   private readonly flashes = new Flashes();
   private readonly shocks = new Shocks();
-  /** Left blade, right blade. */
-  private readonly blades = [new Ribbon(BLUE, 0xffffff, 0.19), new Ribbon(BLUE, 0xffffff, 0.19)];
-  /** Bare hands and feet leave a softer mark. */
-  private readonly limb = new Ribbon(0x3f7bff, GOLD, 0.16);
-  private readonly limbWas = new Vector3();
+  private readonly trails: Trails;
   private readonly orbs = new Map<Foe, HeldOrb>();
   private readonly top = new Vector3();
   private marked: Foe | null = null;
@@ -54,11 +50,12 @@ export class Effects {
   constructor(
     private readonly battle: Battle,
     private readonly animator: Animator,
-    private readonly daggers: readonly [Dagger, Dagger],
+    /** What she holds in her left and in her right hand. */
+    private readonly weapons: () => readonly [Weapon | null, Weapon | null],
     private readonly opponents: Opponents,
   ) {
-    const ribbons = [...this.blades, this.limb].map((r) => r.object);
-    this.object.add(this.dust.object, this.sparks.object, this.spells.object, this.ward.object, this.mark.object, this.flashes.object, this.shocks.object, ...ribbons);
+    this.trails = new Trails(animator);
+    this.object.add(this.dust.object, this.sparks.object, this.spells.object, this.ward.object, this.mark.object, this.flashes.object, this.shocks.object, this.trails.object);
   }
 
   private bone(name: 'hand_l' | 'hand_r' | 'foot_l' | 'foot_r', out: Vector3): Vector3 {
@@ -80,7 +77,8 @@ export class Effects {
         if (e.on) this.mark.acquire();
         return;
       case 'charged':
-        for (const d of this.daggers) {
+        for (const d of this.weapons()) {
+        if (!d) continue;
           flashes.add(d.tip, BLUE, 0.9, 0.3, 1);
           sparks.spray(d.tip, UP, { count: 14, speed: 0.6, spread: 2.4, color: BLUE, color2: GOLD, size: 0.05, life: 0.45 });
         }
@@ -109,7 +107,7 @@ export class Effects {
       case 'dive':
         if (!e.landed) return;
         _a.copy(view.pos).addScaledVector(_d.set(Math.sin(view.yaw), 0, Math.cos(view.yaw)), 0.6);
-        shocks.add(_a, BLUE, C.dive.reach * 1.15, 0.42);
+        shocks.add(_a, BLUE, diveReach(this.battle.player.fight.arms) * 1.15, 0.42);
         flashes.add(_b.copy(_a).setY(_a.y + 0.2), BLUE, 1.6, 0.18, 1);
         sparks.spray(_a, UP, { count: 18, speed: 3, spread: 2.6, color: BLUE, color2: PALE, size: 0.06, life: 0.4, gravity: 9 });
         this.puff(_a, 16, 2.4);
@@ -144,7 +142,7 @@ export class Effects {
         this.sparks.clear();
         this.dust.clear();
         this.spells.clear();
-        for (const r of [...this.blades, this.limb]) r.clear();
+        this.trails.clear();
         return;
     }
   }
@@ -198,38 +196,18 @@ export class Effects {
 
   /** `dt` is game time, `real` keeps running while a hit freezes the game. */
   update(view: View, camera: PerspectiveCamera, height: number, alpha: number, dt: number, real: number): void {
-    const { battle, animator } = this;
+    const { battle } = this;
     const { player } = battle;
     const { fight } = player;
-    const { fighter } = animator;
     const eye = camera.position;
     this.clock += dt;
 
-    // Trails
-    const s = fighter.swing;
-    const diving = player.state === 'dive' && fight.landed < 0.06;
-    const hot = s ? smoothstep(0.75, 1.05, s.stage) * (1 - smoothstep(1.9, 2.25, s.stage)) : 0;
-    this.blades.forEach((ribbon, side) => {
-      const d = this.daggers[side];
-      const mine = s && s.hand !== 'foot' && (s.hand === 'both' || (s.hand === 'l') !== s.mirrored === (side === 0));
-      const light = fighter.daggers[side] > 0.5 ? (mine ? hot : diving ? 0.7 : 0) : 0;
-      // The light reaches a little further than the steel.
-      if (light > 0.02 && dt > 0) ribbon.add(d.base, _a.subVectors(d.tip, d.base).multiplyScalar(1.3).add(d.base), light);
-      ribbon.object.material.uniforms.power.value = 1.5 + fighter.glow * 1.5;
-      ribbon.update(dt);
-    });
-    if (s && hot > 0.02 && dt > 0 && fighter.daggers[0] + fighter.daggers[1] < 0.5) {
-      const left = (s.hand === 'l') !== s.mirrored;
-      this.bone(s.hand === 'foot' ? (s.mirrored ? 'foot_l' : 'foot_r') : left ? 'hand_l' : 'hand_r', _a);
-      _d.subVectors(_a, this.limbWas);
-      if (_d.lengthSq() > 1e-6 && _d.lengthSq() < 1) this.limb.tail(_a, _d.normalize(), eye, s.hand === 'foot' ? 0.13 : 0.085, hot * 0.75);
-      this.limbWas.copy(_a);
-    }
-    this.limb.update(dt);
+    this.trails.update(player, view, this.weapons(), eye, dt);
 
     // Light streams into the daggers while she charges.
     if (player.state === 'charge' && dt > 0) {
-      for (const d of this.daggers) {
+      for (const d of this.weapons()) {
+        if (!d) continue;
         if (Math.random() > dt * (24 + 50 * fight.charge)) continue;
         _d.set(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5).normalize();
         const life = 0.34;

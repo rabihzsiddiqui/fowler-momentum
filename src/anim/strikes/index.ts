@@ -1,19 +1,40 @@
 import type { Series, Strike } from '../../sim/combat/strikes';
 import { HANDS } from './hands';
 import { HEAVY } from './heavy';
-import { SWEEPS } from './sideways';
+import { CUTS, SWEEPS } from './sideways';
 import type { StrikePose, StrikeSet } from './stance';
-import { THRUSTS } from './thrusts';
-import { CHOPS } from './verticals';
+import { SWORD_HEAVY } from './sword/heavy';
+import { SWORD_LEFTS, SWORD_LEFTS_2 } from './sword/left';
+import { SWORD_RIGHTS, SWORD_RIGHTS_2 } from './sword/right';
+import { SWORD_STABS, SWORD_THRUSTS } from './sword/thrusts';
+import { SWORD_CHOPS, SWORD_RISES } from './sword/verticals';
+import { STABS, THRUSTS } from './thrusts';
+import { CHOPS, RISES } from './verticals';
 
-/** Two sets of three per series. `left` uses the poses of `right`, mirrored. */
-const SETS: Record<Series, readonly [StrikeSet, StrikeSet]> = {
-  thrust: [THRUSTS, THRUSTS],
-  chop: [CHOPS, CHOPS],
-  right: [SWEEPS, SWEEPS],
-  left: [SWEEPS, SWEEPS],
+/** Two sets of three per series. */
+type Sets = Record<Series, readonly [StrikeSet, StrikeSet]>;
+
+/** `left` uses the poses of `right`, mirrored. */
+const DAGGERS: Sets = {
+  thrust: [THRUSTS, STABS],
+  chop: [CHOPS, RISES],
+  right: [SWEEPS, CUTS],
+  left: [SWEEPS, CUTS],
   light: [HANDS, HANDS],
 };
 
-export const strikePose = (s: Strike): StrikePose => (s.series === 'heavy' ? HEAVY : SETS[s.series][s.set][s.step]);
+/** The sword never changes hands, so both sides have cuts of their own. */
+const SWORD: Sets = {
+  thrust: [SWORD_THRUSTS, SWORD_STABS],
+  chop: [SWORD_CHOPS, SWORD_RISES],
+  right: [SWORD_RIGHTS, SWORD_RIGHTS_2],
+  left: [SWORD_LEFTS, SWORD_LEFTS_2],
+  light: [HANDS, HANDS],
+};
+
+export function strikePose(s: Strike): StrikePose {
+  const sword = s.arms === 'sword';
+  if (s.series === 'heavy') return sword ? SWORD_HEAVY : HEAVY;
+  return (sword ? SWORD : DAGGERS)[s.series][s.set][s.step];
+}
 export type { StrikePose };

@@ -22,12 +22,14 @@ export class Intent {
   flick = 0;
   /** Changes between the two fighting styles. */
   style = false;
+  /** Changes between daggers and sword. */
+  weapon = false;
   /** Camera yaw, for picking targets in view. */
   lookYaw = 0;
 
   /** Presses last one tick, holds stay. */
   clearPresses(): void {
-    this.jump = this.crouch = this.attack = this.cast = this.lock = this.style = false;
+    this.jump = this.crouch = this.attack = this.cast = this.lock = this.style = this.weapon = false;
     this.spell = this.flick = 0;
   }
 }

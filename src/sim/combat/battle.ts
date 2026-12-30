@@ -7,7 +7,7 @@ import { Character } from '../character';
 import type { HitWeight, SimEvent } from '../events';
 import { Foe, type FoeKind } from './foe';
 import { Shot, type SpellKind, lob, spellStats } from './shots';
-import type { Strike } from './strikes';
+import { type Strike, diveReach } from './strikes';
 
 const _to = new Vector3();
 const _at = new Vector3();
@@ -151,9 +151,10 @@ export class Battle {
   /** The landing of a dive. */
   crash(): void {
     const c = this.player;
+    const reach = diveReach(c.fight.arms);
     for (const f of this.foes) {
       if (!f.up || Math.abs(f.pos.y - c.pos.y) > 1.2) continue;
-      if (Math.hypot(f.pos.x - c.pos.x, f.pos.z - c.pos.z) - f.radius <= C.dive.reach) this.hurt(f, C.dive.damage, C.dive.knock, 'heavy');
+      if (Math.hypot(f.pos.x - c.pos.x, f.pos.z - c.pos.z) - f.radius <= reach) this.hurt(f, C.dive.damage, C.dive.knock, 'heavy');
     }
   }
 

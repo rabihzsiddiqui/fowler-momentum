@@ -1,8 +1,7 @@
 import type { Vector3 } from 'three';
-import type { Style } from './combat/fight';
 import type { Foe } from './combat/foe';
 import type { Shot, SpellKind } from './combat/shots';
-import type { Strike } from './combat/strikes';
+import type { Arms, Strike } from './combat/strikes';
 import type { TrickKind } from './trick';
 
 /** One-off things that happened during a tick. Camera, animation, effects and sound react to these. */
@@ -16,7 +15,8 @@ export type SimEvent =
   | { type: 'grab'; speed: number }
   | { type: 'respawn'; at: Vector3 }
   // Fight
-  | { type: 'style'; style: Style }
+  /** Another weapon, or none. */
+  | { type: 'style'; arms: Arms }
   | { type: 'lock'; on: boolean }
   /** The wind-up begins. */
   | { type: 'strike'; strike: Strike }

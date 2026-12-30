@@ -265,7 +265,7 @@ export class Animator {
     } else if (this.source === 'run' || this.source === 'wall') {
       this.gait.evaluate(this.pose, this.source === 'run' ? this.fighter.stance(c) : null);
     } else if (this.source === 'strike') {
-      this.fighter.strike(c.fight.strike ?? this.lastStrike!, view.time, c.fight.style === 'lock', this.pose);
+      this.fighter.strike(c.fight.strike ?? this.lastStrike!, view.time, this.pose);
       this.lastStrike = c.fight.strike ?? this.lastStrike;
     } else if (this.source === 'dodge') {
       this.fighter.dodge(c, view, this.pose);
@@ -273,7 +273,7 @@ export class Animator {
       this.fighter.dive(c, view, this.pose);
     } else if (this.source === 'hurt') {
       const { staggered } = c.fight;
-      this.fighter.hurt(view.time / (staggered ? C.guard.stagger : C.kestrel.hurt), staggered, c.fight.style === 'lock', this.pose);
+      this.fighter.hurt(view.time / (staggered ? C.guard.stagger : C.kestrel.hurt), staggered, c.fight.arms !== 'hands', this.pose);
     } else {
       this.keyed(c, view, dt);
     }
@@ -377,7 +377,7 @@ export class Animator {
   private follow(c: Character): void {
     const { state } = c;
     // Guard, charge and both styles stand differently, and none of them may pop in.
-    const kind = state === 'guard' || state === 'charge' ? state : c.fight.style;
+    const kind = state === 'guard' || state === 'charge' ? `${state} ${c.fight.arms}` : c.fight.arms;
     if (kind !== this.stanceKind) {
       this.stanceKind = kind;
       if (this.source === 'run') this.blend.transition(0.06);
@@ -493,7 +493,7 @@ export class Animator {
   }
 
   private lastStrike: Strike | null = null;
-  private stanceKind = 'lock';
+  private stanceKind = 'daggers';
   private sinceTrick = 9;
   private lift = 0;
   private lying = 0;

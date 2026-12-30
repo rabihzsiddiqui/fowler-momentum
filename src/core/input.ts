@@ -163,6 +163,7 @@ export class Input {
     if (this.hit('KeyE') || padHit(3)) intent.cast = true;
     if (this.hit('Mouse1', 'KeyQ') || padHit(6)) intent.lock = true;
     if (this.hit('Tab') || padHit(8)) intent.style = true;
+    if (this.hit('KeyX') || padHit(4)) intent.weapon = true;
     // Left, up and right on the cross.
     [14, 12, 15].forEach((button, i) => {
       if (this.hit(`Digit${i + 1}`) || padHit(button)) intent.spell = i + 1;

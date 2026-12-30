@@ -6,10 +6,12 @@ import type { Character } from '../character';
 import type { Battle } from './battle';
 import type { Foe } from './foe';
 import { SPELLS, type SpellKind } from './shots';
-import { type Series, type Strike, following, makeHeavy, makeStrike } from './strikes';
+import { type Arms, type Series, type Strike, following, makeHeavy, makeStrike } from './strikes';
 
-/** `lock`: twin daggers, lock-on, guard and heavies. `light`: quick bare-handed strikes that find their own target. */
+/** `lock`: daggers or sword, lock-on, guard and heavies. `light`: quick bare-handed strikes that find their own target. */
 export type Style = 'light' | 'lock';
+
+export type WeaponKind = Exclude<Arms, 'hands'>;
 
 export interface Blow {
   damage: number;
@@ -25,10 +27,16 @@ const _to = new Vector3();
 const _eye = new Vector3();
 const _hit = new RayHit();
 const SAFE_STATES = new Set(['down', 'rise']);
+/** She changes weapons as soon as these are over. */
+const COMMITTED = new Set(['strike', 'charge', 'dive']);
 
 /** Everything about fighting that outlives a single state. */
 export class Fight {
   style: Style = 'lock';
+  /** What she draws in the `lock` style. */
+  weapon: WeaponKind = 'daggers';
+  /** Asked for the other weapon in the middle of something. */
+  private swap = false;
   target: Foe | null = null;
 
   /** The strike being made while the state is `strike`. */
@@ -68,6 +76,11 @@ export class Fight {
 
   constructor(private readonly battle: Battle | null) {}
 
+  /** What is in her hands. */
+  get arms(): Arms {
+    return this.style === 'lock' ? this.weapon : 'hands';
+  }
+
   get foes(): readonly Foe[] {
     return this.battle?.foes ?? [];
   }
@@ -77,7 +90,7 @@ export class Fight {
     this.attackBuffer = this.held = this.charge = this.castBuffer = this.mercy = this.truce = 0;
     this.sinceFight = this.sinceHurt = this.sinceBlock = 99;
     this.landed = -1;
-    this.airCast = this.beaten = this.staggered = false;
+    this.airCast = this.beaten = this.staggered = this.swap = false;
     this.health = C.kestrel.health;
     this.guard = C.guard.strength;
   }
@@ -101,6 +114,8 @@ export class Fight {
     this.guard = Math.min(C.guard.strength, this.guard);
     if (this.sinceBlock > C.guard.delay && c.state !== 'guard') this.guard = Math.min(C.guard.strength, this.guard + C.guard.recover * dt);
 
+    if (intent.weapon) this.swap = true;
+    if (this.swap && !COMMITTED.has(c.state)) this.change(c);
     if (intent.style) {
       this.style = this.style === 'lock' ? 'light' : 'lock';
       this.unlock(c);
@@ -109,10 +124,19 @@ export class Fight {
         this.charge = 0;
         c.go('ground');
       }
-      c.events.push({ type: 'style', style: this.style });
+      c.events.push({ type: 'style', arms: this.arms });
     }
     this.watch(c);
     this.casting(c, dt);
+  }
+
+  /** Daggers for the sword and back. With bare hands she draws the weapon she had last. */
+  private change(c: Character): void {
+    this.swap = false;
+    if (this.style === 'light') this.style = 'lock';
+    else this.weapon = this.weapon === 'daggers' ? 'sword' : 'daggers';
+    this.dropCombo();
+    c.events.push({ type: 'style', arms: this.arms });
   }
 
   // Lock-on
@@ -228,15 +252,20 @@ export class Fight {
     // The same direction goes on with the series, any other one starts its own.
     const on = last && this.asked === asked && last.series === asked;
     this.asked = asked;
-    this.begin(c, on ? following({ ...last, series: asked }) : makeStrike(asked, 0), foe);
+    this.begin(c, on ? following({ ...last, series: asked }) : makeStrike(asked, 0, 0, this.arms), foe);
   }
 
   startHeavy(c: Character): void {
     const foe = this.aim(c, C.lock.assist);
-    const s = makeHeavy(this.charge);
+    const s = makeHeavy(this.charge, this.arms);
     this.charge = 0;
     this.asked = null;
     this.begin(c, s, foe);
+  }
+
+  /** How far from the target her blows end. */
+  get spacing(): number {
+    return this.arms === 'sword' ? C.combo.swordSpacing : C.combo.spacing;
   }
 
   /** What `strike` moves along. */
@@ -254,7 +283,7 @@ export class Fight {
       // Closes in, then moves around the target, so sideways cuts circle it.
       _to.subVectors(c.pos, foe.pos).setY(0);
       const d = Math.max(1e-3, _to.length());
-      const want = foe.radius + C.combo.spacing;
+      const want = foe.radius + this.spacing;
       const most = s.series === 'light' ? C.light.magnet : C.combo.lunge;
       const forward = Math.min(most, Math.max(-0.2, d - want));
       const around = s.travel / Math.max(d - forward, 0.6);

@@ -3,6 +3,8 @@ import { C, applyChanges, changed, entries, resetConfig } from '../config';
 
 const STORE = 'kestrel.tuning';
 const TITLES: Record<string, string> = {};
+/** swordThrust becomes Sword thrust. */
+const titled = (group: string) => group[0].toUpperCase() + group.slice(1).replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
 
 export interface PanelHooks {
   view: Record<string, boolean | number>;
@@ -42,7 +44,7 @@ export class DebugPanel {
     for (const e of entries()) {
       let folder = folders.get(e.group);
       if (!folder) {
-        folder = this.gui.addFolder(TITLES[e.group] ?? e.group[0].toUpperCase() + e.group.slice(1)).close();
+        folder = this.gui.addFolder(TITLES[e.group] ?? titled(e.group)).close();
         folders.set(e.group, folder);
       }
       const ctl = typeof e.initial === 'boolean' ? folder.add(live[e.group], e.key) : folder.add(live[e.group], e.key, e.min, e.max, e.step);

@@ -8,9 +8,10 @@ import type { View } from '../sim/view';
 import { add } from './body';
 import type { ClipName } from './clips';
 import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
+import { SWORD_CHARGE, SWORD_DIVE_AIR, SWORD_DIVE_LAND, SWORD_GUARD, SWORD_STANCE } from './swordMoves';
 import type { KestrelData } from './kestrel';
 import { ANKLE } from './locomotion';
-import { type Chain, type Grip, type Move, Poser, mirrorChannels, newChannels, readGrip, readPalm, sampleChain } from './poser';
+import { type Chain, type Cut, type Grip, type Move, Poser, mirrorChannels, newChannels, readGrip, readPalm, sampleChain } from './poser';
 import { ModelSpace, Pose, type Skeleton, nlerp } from './skeleton';
 import { type StrikePose, strikePose } from './strikes';
 
@@ -26,6 +27,14 @@ const RELEASE = 0.1;
 const REST_TURN = -24;
 
 type Pair<T> = [T, T];
+const noCuts = (): Pair<Cut> => [{ normal: new Vector3(), weight: 0 }, { normal: new Vector3(), weight: 0 }];
+
+/** Seconds into a strike as key time: 0 to 1 wind-up, 1 to 2 the blow, 2 to 3 recovery. */
+export function stageOf(s: Strike, time: number): number {
+  if (time < s.startup) return Math.max(0, time) / s.startup;
+  if (time < s.startup + s.active) return 1 + (time - s.startup) / s.active;
+  return 2 + Math.min(1, (time - s.startup - s.active) / Math.max(s.recovery, 1e-3));
+}
 
 /** Base poses and overlays for everything she does in a fight. */
 export class Fighter {
@@ -35,7 +44,9 @@ export class Fighter {
   readonly ankleY: Pair<number> = [ANKLE, ANKLE];
   /** 0 to 1: how much each dagger is there. They dissolve when a hand is needed for something else. */
   readonly daggers: Pair<number> = [0, 0];
-  /** 0 to 1: light gathered in the daggers. */
+  /** The same for the sword in her right hand. */
+  sword = 0;
+  /** 0 to 1: light gathered in the blades. */
   glow = 0;
   /** How far she is in her fighting stance. */
   readonly ready = new Spring();
@@ -50,10 +61,15 @@ export class Fighter {
   private readonly written: Pose;
   private readonly idle: Pose;
   private readonly keys = newChannels();
+  /** Scratch space for looking up where a blade is between two pictures. */
+  private readonly between: { keys: Float32Array; written: Pose; base: Pose; model: ModelSpace; cuts: Pair<Cut> };
   /** Where the strike before this one left her, as the first key of this one. */
   private readonly from = newChannels();
   private chained = false;
-  private current: Strike | null = null;
+  /** The plane each blade cuts in at the moment of the hit, and how much of a cut it is. */
+  private readonly planes: Pair<Cut> = noCuts();
+  private readonly cuts: Pair<Cut> = noCuts();
+  current: Strike | null = null;
   private readonly fist: { bone: number; rot: Quaternion }[][];
   private readonly upper: { bone: number; spine: boolean }[] = [];
   private readonly free: Pair<number> = [1, 1];
@@ -70,6 +86,7 @@ export class Fighter {
     this.base = new Pose(this.sk);
     this.written = new Pose(this.sk);
     this.idle = new Pose(this.sk);
+    this.between = { keys: newChannels(), written: new Pose(this.sk), base: new Pose(this.sk), model: new ModelSpace(this.sk), cuts: noCuts() };
     this.grips = [readGrip(this.sk, 'l'), readGrip(this.sk, 'r')];
     this.fist = (['l', 'r'] as const).map((side) => {
       const { face, fingers } = readPalm(this.sk, side);
@@ -117,7 +134,6 @@ export class Fighter {
   update(c: Character, view: View, dt: number, handsBusy: readonly [boolean, boolean]): boolean {
     const f = c.fight;
     this.breath += dt;
-    const armed = f.style === 'lock';
     const alert = f.target || f.sinceFight < 2.2 || c.state === 'guard' || c.state === 'charge';
     this.ready.update(alert && c.ground.on ? 1 : 0, alert ? 0.05 : 0.16, dt);
 
@@ -137,8 +153,10 @@ export class Fighter {
     this.aim.update(off, 0.05, dt);
 
     for (const k of [0, 1] as const) {
-      const here = armed && !handsBusy[k] && !(k === 1 && this.spell && this.spell.time < 0.45);
-      this.daggers[k] = clamp(this.daggers[k] + (here ? dt / 0.14 : -dt / 0.07), 0, 1);
+      const free = !handsBusy[k] && !(k === 1 && this.spell && this.spell.time < 0.45);
+      const fade = (now: number, here: boolean) => clamp(now + (here && free ? dt / 0.14 : -dt / 0.07), 0, 1);
+      this.daggers[k] = fade(this.daggers[k], f.arms === 'daggers');
+      if (k === 1) this.sword = fade(this.sword, f.arms === 'sword');
     }
     const heavy = c.state === 'strike' && f.strike?.series === 'heavy' ? f.strike.charge * (1 - smoothstep(0.2, 0.5, view.time)) : 0;
     this.glow = dampTo(this.glow, c.state === 'charge' ? f.charge : heavy, c.state === 'charge' ? 0.02 : 0.06, dt);
@@ -155,14 +173,16 @@ export class Fighter {
     this.breathe();
     this.poser.write(this.keys, written);
     this.poser.stand(this.keys, written, this.model, [1, 1]);
-    if (c.fight.style === 'lock') this.poser.aimBlades(this.keys, written, this.model, this.grips);
+    if (c.fight.arms !== 'hands') this.poser.aimBlades(this.keys, written, this.model, this.grips);
     return this.idle.blend(written, saturate(this.ready.x));
   }
 
   private sampleStance(c: Character): void {
-    if (c.state === 'guard') GUARD.sample(0, this.keys);
-    else if (c.state === 'charge') CHARGE.sample(c.fight.charge, this.keys);
-    else (c.fight.style === 'lock' ? STANCE : STANCE_HANDS).sample(0, this.keys);
+    const { arms, charge } = c.fight;
+    const sword = arms === 'sword';
+    if (c.state === 'guard') (sword ? SWORD_GUARD : GUARD).sample(0, this.keys);
+    else if (c.state === 'charge') (sword ? SWORD_CHARGE : CHARGE).sample(charge, this.keys);
+    else (sword ? SWORD_STANCE : arms === 'daggers' ? STANCE : STANCE_HANDS).sample(0, this.keys);
   }
 
   private breathe(): void {
@@ -192,7 +212,7 @@ export class Fighter {
       this.poser.write(this.keys, this.written);
       const firm = state === 'guard' || state === 'charge';
       this.model.solve(this.written);
-      if (c.fight.style === 'lock') this.poser.aimBlades(this.keys, this.written, this.model, this.grips);
+      if (c.fight.arms !== 'hands') this.poser.aimBlades(this.keys, this.written, this.model, this.grips);
       for (const u of this.upper) nlerp(out.rot[u.bone], this.written.rot[u.bone], w * (firm ? (u.spine ? 0.6 : 0.95) : u.spine ? 0.25 : 0.72));
     }
     if (state === 'charge') {
@@ -213,10 +233,10 @@ export class Fighter {
     }
   }
 
-  /** Closes her hands around the daggers. */
+  /** Closes her hands around what she holds. */
   grip(out: Pose): void {
     for (const k of [0, 1] as const) {
-      const w = smoothstep(0.1, 0.8, this.daggers[k]);
+      const w = smoothstep(0.1, 0.8, k === 1 ? Math.max(this.daggers[1], this.sword) : this.daggers[0]);
       if (w > 0) for (const f of this.fist[k]) nlerp(out.rot[f.bone], f.rot, w);
     }
   }
@@ -224,27 +244,76 @@ export class Fighter {
   // Full body poses
 
   /** `t` seconds into a strike. */
-  strike(s: Strike, t: number, armed: boolean, out: Pose): void {
+  strike(s: Strike, t: number, out: Pose): void {
     const pose = strikePose(s);
     const mirrored = s.side === -1;
     if (s !== this.current) {
       // The next strike grows out of the follow-through of the last one, without a stop in her stance.
-      this.chained = this.swing !== null && s.series !== 'heavy';
+      this.chained = this.swing !== null && s.series !== 'heavy' && this.current?.arms === s.arms;
       if (this.chained) {
         this.from.set(this.keys);
         if (mirrored !== this.swing!.mirrored) mirrorChannels(this.from);
         this.from[4] -= 360 * Math.round((this.from[4] - REST_TURN) / 360);
       }
       this.current = s;
+      this.plan(s, strikePose(s));
     }
-    const stage = (time: number) =>
-      time < s.startup ? Math.max(0, time) / s.startup
-      : time < s.startup + s.active ? 1 + (time - s.startup) / s.active
-      : 2 + Math.min(1, (time - s.startup - s.active) / Math.max(s.recovery, 1e-3));
-    const now = stage(t);
+    const { written } = this;
+    const now = this.shape(s, t, this.keys, written, this.base);
     this.swing = { hand: pose.hand, stage: now, mirrored };
+    this.steps(pose, now);
+    this.poser.stand(this.keys, written, this.model, this.free);
+    if (s.arms !== 'hands') this.poser.aimBlades(this.keys, written, this.model, this.grips, this.cutting(now, this.cuts));
+    if (mirrored) {
+      out.mirrorFrom(written, this.sk);
+      this.contact.reverse();
+      this.ankleY.reverse();
+    } else {
+      out.copy(written);
+    }
+  }
 
-    const { written, base } = this;
+  /** Looks ahead to the hit, to know which way the edges have to face. */
+  private plan(s: Strike, pose: StrikePose): void {
+    const { keys, written, base, model } = this.between;
+    const h = 0.008;
+    const at = s.startup + 0.15 * s.active;
+    for (const k of [0, 1] as const) this.planes[k].weight = 0;
+    if (s.arms === 'hands') return;
+    const points = [-h, h].map((dt) => {
+      this.shape(s, at + dt, keys, written, base);
+      model.solve(written);
+      this.poser.aimBlades(keys, written, model, this.grips);
+      return [this.sk.b.hand_l, this.sk.b.hand_r].map((hand, k) => {
+        const axis = this.grips[k].axis.clone().applyQuaternion(model.rot[hand]);
+        return { axis, tip: axis.clone().multiplyScalar(0.4).add(model.pos[hand]) };
+      });
+    });
+    for (const k of [0, 1] as const) {
+      if (pose.hand !== 'both' && (pose.hand === 'l') !== (k === 0)) continue;
+      const { axis } = points[0][k];
+      const speed = points[1][k].tip.clone().sub(points[0][k].tip).divideScalar(2 * h);
+      this.planes[k].normal.crossVectors(axis, speed);
+      // Speed across the blade. A thrust has next to none.
+      this.planes[k].weight = smoothstep(3, 8, this.planes[k].normal.length());
+      this.planes[k].normal.normalize();
+    }
+  }
+
+  private cutting(stage: number, out: Pair<Cut>): Pair<Cut> {
+    const w = smoothstep(0.15, 0.7, stage) * (1 - smoothstep(2.4, 2.95, stage));
+    for (const k of [0, 1] as const) {
+      out[k].normal.copy(this.planes[k].normal);
+      out[k].weight = this.planes[k].weight * w;
+    }
+    return out;
+  }
+
+  /** The body of a strike at one moment, as if she was right-handed and without feet on the floor. Returns its stage. */
+  private shape(s: Strike, t: number, keys: Float32Array, written: Pose, base: Pose): number {
+    const pose = strikePose(s);
+    const stage = (time: number) => stageOf(s, time);
+    const now = stage(t);
     const clip = this.data.clips[pose.clip];
     const at = Math.max(0, pose.at + t - s.startup);
     if (pose.swap) written.mirrorFrom(clip.sample(at, base), this.sk);
@@ -252,27 +321,39 @@ export class Fighter {
     base.copy(written);
 
     const chain: Chain = C.chain;
-    // The hips start early, so that the blade, which comes last, still arrives when the strike hits.
-    sampleChain(pose.move, (offset) => stage(t + offset + chain.blade), chain, this.keys, this.chained ? this.from : null);
+    // Everything before the blade runs early, once she is under way.
+    const lead = smoothstep(0, 0.8 * s.startup, t);
+    sampleChain(pose.move, (offset) => stage(t + offset * lead), chain, keys, this.chained ? this.from : null);
     // The heavies swing wider the longer they were held.
     const twist = C.chain.twist * (1 + 0.15 * s.charge);
-    if (!pose.spins) this.keys[4] = REST_TURN + (this.keys[4] - REST_TURN) * twist;
-    this.keys[7] *= twist;
-    this.poser.write(this.keys, written);
+    if (!pose.spins) keys[4] = REST_TURN + (keys[4] - REST_TURN) * twist;
+    keys[7] *= twist;
+    this.poser.write(keys, written);
     const share = C.chain.clip * smoothstep(0.2, 1, now) * (1 - smoothstep(2, 2.8, now));
     if (share > 0) for (const u of this.upper) nlerp(written.rot[u.bone], base.rot[u.bone], share * (u.spine ? 1 : 0.22));
 
-    const hop = pose.hop ? pose.hop * Math.sin(Math.PI * saturate((now - 0.45) / 1.3)) : 0;
-    written.pos[this.sk.b.pelvis].y += hop;
-    this.steps(pose, now);
-    this.poser.stand(this.keys, written, this.model, this.free);
-    if (armed) this.poser.aimBlades(this.keys, written, this.model, this.grips);
-    if (mirrored) {
-      out.mirrorFrom(written, this.sk);
-      this.contact.reverse();
-      this.ankleY.reverse();
-    } else {
-      out.copy(written);
+    const [up, down] = pose.air ?? [0.45, 1.75];
+    if (pose.hop) written.pos[this.sk.b.pelvis].y += pose.hop * Math.sin(Math.PI * saturate((now - up) / (down - up)));
+    return now;
+  }
+
+  /**
+   * Where two points on a hand or foot are `t` seconds into the current strike, in her own space.
+   * The light behind the blades asks for the moments between two pictures.
+   */
+  trace(t: number, bone: number, a: Vector3, b: Vector3, outA: Vector3, outB: Vector3): void {
+    const s = this.current!;
+    const { keys, written, base, model } = this.between;
+    this.shape(s, t, keys, written, base);
+    model.solve(written);
+    if (s.arms !== 'hands') this.poser.aimBlades(keys, written, model, this.grips, this.cutting(stageOf(s, t), this.between.cuts));
+    const mirrored = s.side === -1;
+    const at = mirrored ? this.sk.mirror[bone] : bone;
+    for (const [from, out] of [[a, outA], [b, outB]] as const) {
+      out.copy(from);
+      if (mirrored) out.x = -out.x;
+      out.applyQuaternion(model.rot[at]).add(model.pos[at]);
+      if (mirrored) out.x = -out.x;
     }
   }
 
@@ -310,16 +391,17 @@ export class Fighter {
   }
 
   dodge(c: Character, view: View, out: Pose): void {
-    const armed = c.fight.style === 'lock';
+    const armed = c.fight.arms !== 'hands';
     const back = c.fight.dodge === 0;
     const u = view.time / Math.max(back ? C.dodge.backTime : C.dodge.sideTime, 1e-3);
     this.keyed(back ? BACKFLIP : HOP_SIDE, u, armed, false, c.fight.dodge === -1, out);
   }
 
   dive(c: Character, view: View, out: Pose): void {
-    const { landed } = c.fight;
-    if (landed < 0) this.keyed(DIVE_AIR, smoothstep(C.dive.delay * 0.4, C.dive.delay + 0.06, view.time), true, false, false, out);
-    else this.keyed(DIVE_LAND, landed / Math.max(C.dive.recovery, 1e-3), true, true, false, out);
+    const { landed, arms } = c.fight;
+    const [air, land] = arms === 'sword' ? [SWORD_DIVE_AIR, SWORD_DIVE_LAND] : [DIVE_AIR, DIVE_LAND];
+    if (landed < 0) this.keyed(air, smoothstep(C.dive.delay * 0.4, C.dive.delay + 0.06, view.time), true, false, false, out);
+    else this.keyed(land, landed / Math.max(C.dive.recovery, 1e-3), true, true, false, out);
   }
 
   /** `t` from 0 to 1. */

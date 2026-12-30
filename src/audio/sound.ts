@@ -163,13 +163,16 @@ export class Sound {
         } else this.tone(this.out, { type: 'triangle', from: 900, to: 620, time: 0.12, gain: 0.07 });
         return;
       case 'style':
-        this.ring(null, e.style === 'lock' ? 1500 : 760, 0.09, 0.22);
+        this.ring(null, e.arms === 'daggers' ? 1500 : e.arms === 'sword' ? 1040 : 760, 0.09, e.arms === 'sword' ? 0.4 : 0.22);
         return;
       case 'strike':
         return this.whoosh(null, 420, 0.1, 0.1);
       case 'swing': {
         const big = e.strike.finisher || e.strike.series === 'heavy';
-        this.whoosh(null, big ? 900 : 1500, big ? 0.42 : 0.28, big ? 0.24 : 0.14);
+        // The longer blade moves more air, and sings a little.
+        const sword = e.strike.arms === 'sword';
+        this.whoosh(null, (big ? 900 : 1500) * (sword ? 0.72 : 1), (big ? 0.42 : 0.28) * (sword ? 1.2 : 1), (big ? 0.24 : 0.14) * (sword ? 1.35 : 1));
+        if (sword) this.ring(null, big ? 1650 : 2100, 0.022, 0.3);
         return;
       }
       case 'hit': {

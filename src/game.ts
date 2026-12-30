@@ -17,7 +17,7 @@ import { Surroundings } from './level/surroundings';
 import { makeSkins } from './level/textures';
 import { CollisionWorld } from './physics/world';
 import { FollowCamera } from './render/camera';
-import { Dagger } from './render/dagger';
+import { Weapon } from './render/weapon';
 import { Effects } from './render/effects';
 import { Gates } from './render/gates';
 import { LapClock } from './render/lapClock';
@@ -41,7 +41,8 @@ export class Game {
   readonly battle: Battle;
   readonly course = new Course(LAP);
   readonly player: Character;
-  readonly daggers: [Dagger, Dagger];
+  readonly daggers: [Weapon, Weapon];
+  readonly sword: Weapon;
   readonly view = new View();
   readonly follow = new FollowCamera();
   readonly loop: FixedLoop;
@@ -83,11 +84,12 @@ export class Game {
     this.battle = new Battle(this.world);
     this.player = this.battle.player;
     const { grips } = this.animator.fighter;
-    this.daggers = [new Dagger(grips[0]), new Dagger(grips[1])];
+    this.daggers = [new Weapon('dagger', grips[0]), new Weapon('dagger', grips[1])];
+    this.sword = new Weapon('sword', grips[1]);
     this.animator.rig.bones[this.animator.sk.b.hand_l].add(this.daggers[0].object);
-    this.animator.rig.bones[this.animator.sk.b.hand_r].add(this.daggers[1].object);
+    this.animator.rig.bones[this.animator.sk.b.hand_r].add(this.daggers[1].object, this.sword.object);
     seeThrough(this.animator.rig.object);
-    this.effects = new Effects(this.battle, this.animator, this.daggers, this.opponents);
+    this.effects = new Effects(this.battle, this.animator, () => (this.player.fight.arms === 'sword' ? [null, this.sword] : this.player.fight.arms === 'daggers' ? this.daggers : [null, null]), this.opponents);
     this.gates = new Gates(this.course);
     this.stage.scene.add(this.effects.object, this.gates.object);
     this.sound = new Sound(this.follow.camera);
@@ -193,6 +195,7 @@ export class Game {
     this.opponents.update(this.battle, this.world, view.pos, alpha, dt, this.loop.hold > 0 ? saturate(this.loop.hold / this.stopped) : 0);
     const { fighter } = this.animator;
     this.daggers.forEach((d, k) => d.update(fighter.daggers[k], fighter.glow));
+    this.sword.update(fighter.sword, fighter.glow);
     for (const e of player.events) {
       this.effects.handle(e, view);
       this.sound.handle(e);

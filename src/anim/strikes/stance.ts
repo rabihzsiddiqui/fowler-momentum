@@ -27,8 +27,9 @@ export interface StrikePose {
   hand: 'l' | 'r' | 'both' | 'foot';
   /** Turns all the way around. The slider for the twist leaves it alone. */
   spins?: boolean;
-  /** Height of a small hop at the middle of stage 1. */
+  /** Height of a hop, and when she is off the ground for it. */
   hop?: number;
+  air?: Window;
 }
 
 /** Fight stance: left foot in front, weight low, daggers up. */
@@ -44,6 +45,15 @@ export const READY_HANDS: Omit<Key, 't'> = {
   ...READY,
   armL: [62, 8, -24, 82, 20], armR: [38, 16, -20, 108, 20],
   bladeL: [0, 0, 0], bladeR: [0, 0, 0],
+};
+
+/** Sword in the right hand, its point at the enemy. The left hand is free and helps her balance. */
+export const SWORD_READY: Omit<Key, 't'> = {
+  pelvis: [0, 0.88, 0], turn: [6, -30, 0], spine: [8, 4, 0], head: [-10, 26, 0],
+  armL: [46, 30, -20, 64, 20], armR: [28, 22, -8, 74, 0],
+  footL: [0.1, 0.24, 6, 0], footR: [-0.16, -0.24, -44, 8],
+  bladeL: [0, 0, 0], bladeR: [0.22, 0.5, 0.84],
+  legL: [30, 6, 4, 42, 0], legR: [4, 10, 24, 34, 8],
 };
 
 export const pose = (keys: readonly Key[], rest: Omit<StrikePose, 'move'>): StrikePose => ({ move: new Move(keys), ...rest });
