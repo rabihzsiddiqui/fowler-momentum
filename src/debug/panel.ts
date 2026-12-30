@@ -7,6 +7,7 @@ const TITLES: Record<string, string> = {
   pad: 'Controller',
   touch: 'Phone and tablet',
   momentum: 'Momentum attacks',
+  weight: 'Weight in attacks',
   knee: 'Momentum: running knee',
   ram: 'Momentum: ram',
   wheel: 'Momentum: wheel kick',

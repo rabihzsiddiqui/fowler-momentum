@@ -77,6 +77,11 @@ export class Inertializer {
     this.frames = 2;
   }
 
+  /** These bones were moved after `apply`. The next switch starts from where they really are. */
+  correct(pose: Pose, bones: readonly number[]): void {
+    for (const i of bones) this.shown.rot[i].copy(pose.rot[i]);
+  }
+
   apply(pose: Pose, dt: number): void {
     if (dt <= 0) dt = 1e-4;
     const n = pose.pos.length;

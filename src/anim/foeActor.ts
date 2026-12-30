@@ -285,8 +285,6 @@ export class FoeActor {
           position: _w.copy(this.position).multiplyScalar(1 / scale),
           rotation: this.rotation,
           above: 0,
-          up: UP,
-          steps: this.rotation,
           stance: this.rotation,
           ankles: this.ankles,
           soles: this.soles,

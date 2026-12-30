@@ -140,13 +140,51 @@ export const HANG = new Move([
 export const CLING = new Move([
   {
     t: 0,
-    pelvis: [0, 0.8, -0.1], turn: [6, 0, 0], spine: [6, 0, 0], head: [-22, 0, 0],
+    pelvis: [0, 0.84, -0.14], turn: [6, 0, 0], spine: [6, 0, 0], head: [-22, 0, 0],
     armL: [92, 16, 0, 40, 0], armR: [92, 16, 0, 40, 0], legL: [62, 10, 0, 84, 0], legR: [38, 8, 0, 62, 8],
   },
   {
     t: 1,
-    pelvis: [0, 0.62, -0.02], turn: [16, 0, 0], spine: [12, 0, 0], head: [-30, 0, 0],
+    pelvis: [0, 0.66, -0.1], turn: [16, 0, 0], spine: [12, 0, 0], head: [-30, 0, 0],
     armL: [96, 26, 0, 78, 0], armR: [96, 26, 0, 78, 0], legL: [92, 16, 0, 124, 0], legR: [70, 14, 0, 108, 8],
+  },
+]);
+
+/** Off a wall out of a run with the left leg, in seconds: it stretches while the other knee and the arms open. The lean comes on top. */
+export const LEAP = new Move([
+  {
+    t: 0,
+    pelvis: [0, 0.92, 0], turn: [18, 0, 0], spine: [12, -10, 2], head: [-14, 6, 0],
+    armL: [24, 40, 0, 60, 0], armR: [-36, 44, 0, 56, 0], legL: [-14, 4, 0, 20, 36], legR: [70, 6, 0, 96, 12],
+  },
+  {
+    t: 0.13,
+    pelvis: [0, 0.95, 0], turn: [6, -6, 0], spine: [4, 10, 4], head: [-8, -4, 0],
+    armL: [54, 66, 0, 32, 0], armR: [-44, 70, 0, 28, 0], legL: [-26, 2, 0, 10, 44], legR: [90, 10, 0, 98, 14],
+  },
+  {
+    t: 0.42,
+    pelvis: [0, 0.95, 0], turn: [2, 0, 0], spine: [2, 6, 0], head: [-4, -4, 0],
+    armL: [40, 60, 0, 40, 0], armR: [-22, 60, 0, 40, 0], legL: [-22, 2, 0, 34, 36], legR: [70, 8, 0, 72, 12],
+  },
+]);
+
+/** Off a wall she clung to, turning to her right: the left leg stays stretched towards the stone while she comes round. */
+export const SPRING = new Move([
+  {
+    t: 0,
+    pelvis: [0, 0.8, -0.1], turn: [10, 0, 0], spine: [8, 0, 0], head: [-14, -10, 0],
+    armL: [70, 26, 0, 60, 0], armR: [60, 30, 0, 66, 0], legL: [30, 4, 0, 60, 20], legR: [64, 10, 0, 96, 10],
+  },
+  {
+    t: 0.12,
+    pelvis: [0, 0.93, 0], turn: [4, -14, 0], spine: [0, -22, 0], head: [-6, -22, 0],
+    armL: [44, 52, 0, 44, 0], armR: [-20, 78, 0, 34, 0], legL: [-2, 2, 0, 10, 42], legR: [78, 10, 0, 100, 14],
+  },
+  {
+    t: 0.42,
+    pelvis: [0, 0.95, 0], turn: [6, 0, 0], spine: [4, 4, 0], head: [-6, -4, 0],
+    armL: [44, 56, 0, 40, 0], armR: [-26, 60, 0, 40, 0], legL: [-14, 2, 0, 30, 36], legR: [72, 8, 0, 74, 12],
   },
 ]);
 

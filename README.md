@@ -114,7 +114,8 @@ The simulation runs in fixed ticks of 1/120 s. Drawing interpolates between tick
 - Meeting a wall head on, she catches it with hands and feet and coils. Jump from there to climb a shaft from side to side.
 - Wall jumps plant and compress for 0.07 s first. They also work for a moment after a wall ends. A press just before a wall waits for the contact instead of spending the air jump.
 - The same wall cannot be used twice in a row.
-- Her steps are the baked run laid flat against the wall: feet lock onto the wall like they do on the ground, the body tilts away from it, the chest rolls back and the inner hand runs along the surface. Measured on the wall: soles flat at contact, palm within 2 cm.
+- Her run on the wall has its own step cycle on top of the baked run (`src/anim/wallRun.ts`), driven by the way she covers: strides of 2.3 m with a moment of flight between them. The leg that is in front takes the wall first. The ball of the foot lands flat, stays exactly where it is while she passes over it and leaves with the toes of a leg that has opened again. Hips hang out from the wall, sink into each step and rise in between, shoulders turn against the hips, the head stays level. Steps follow her real direction, also when she climbs or sinks.
+- For a wall jump one foot takes the wall under her hips, she coils on it, and that leg stretches towards the wall while her body opens into the jump. From a wall she met head on both feet push, each until its leg is straight, and the last one keeps pointing at the wall while she turns round. Off the end of a wall the leg in front lands first.
 
 ### Session 5: fight
 
@@ -219,8 +220,8 @@ What she does decides the attack, and her speed decides how hard it hits.
 | turning hard, or striking again right after | a wheel kick |
 | rolling | a handspring, both heels |
 | sliding | a sliding kick that takes the legs away |
-| in the air with speed | a flying kick. She springs off the target and can kick the next one |
-| in the air without speed | a heel drop. The longer the fall, the harder |
+| in the air at sprint speed | a flying kick. She springs off the target and can kick the next one |
+| in the air slower than that | the slam, a heel drop. The longer the fall, the harder |
 | running along a wall | a kick off the wall |
 | standing | the old three-hit chain |
 
@@ -229,6 +230,16 @@ What she does decides the attack, and her speed decides how hard it hits.
 - Holding back while springing off a target throws her backwards.
 - A dark wall next to the dummies in the arena is there for the kick off a wall.
 - `Momentum attacks` in the panel has the rules, each move its own group.
+
+**Weight in the attacks**
+
+The drawn poses say where her muscles want her to be. Everything between them is left to a small body model.
+
+- `src/anim/weight.ts`: springs with gravity on hips, trunk, head, arms, free legs and blades, 240 steps a second. Hips fall no faster than gravity pulls and sink when a foot takes them. A chest that was turning goes on turning. Arms swing through, hang and settle, and the speed of one strike flows into the next. Around the hit the springs pull tight, so the blow lands where it was drawn.
+- `src/anim/contact.ts`: around the hit the blade, fist, knee or foot reaches for the real target. The hips lean in first, then the limb.
+- Planted feet turn on the ball of the foot when the hips turn, and the heel comes up.
+- Flying kicks and slams follow real gravity. A flying kick is thrown at its target once, a slam hangs for a moment and then falls faster and faster.
+- `Weight in attacks` in the panel has it all. `swing` at 0 shows the bare poses.
 
 ### Graphics like Peak Fowler
 

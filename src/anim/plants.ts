@@ -223,7 +223,8 @@ export class Plants {
   }
 }
 
-function isBelow(sk: Skeleton, i: number, ancestor: number): boolean {
+/** Whether a bone is this other one or hangs from it. */
+export function isBelow(sk: Skeleton, i: number, ancestor: number): boolean {
   while (i > ancestor) i = sk.parents[i];
   return i === ancestor;
 }

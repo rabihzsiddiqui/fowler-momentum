@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { C } from '../config';
-import { damp, dampTo } from '../core/math';
+import { UP as up, damp, dampTo } from '../core/math';
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import type { BoneHull } from './hull';
@@ -32,10 +32,6 @@ export interface FeetInput {
   rotation: Quaternion;
   /** How far the drawn body is above the ground she stands on, while it catches up with steps. */
   above: number;
-  /** Out of the surface she stands on: straight up on the ground, sideways on a wall. */
-  up: Vector3;
-  /** Rotation of the steps. Same as the body on the ground, laid against the wall on a wall run. */
-  steps: Quaternion;
   /** Rotation of a planted sole on a level surface. */
   stance: Quaternion;
   /** Where the clips want the ankles, in model space, before anything moved the hips. */
@@ -107,7 +103,7 @@ export class Feet {
   }
 
   update(input: FeetInput, world: CollisionWorld, dt: number): void {
-    const { pose, model, position, rotation, grounded, up } = input;
+    const { pose, model, position, rotation, grounded } = input;
     const { b } = this.sk;
     const cfg = C.feet;
     let drop = 0;
@@ -115,10 +111,10 @@ export class Feet {
     for (const k of [0, 1] as const) {
       const foot = this.feet[k];
       const contact = grounded && input.contact[k];
-      const animated = _w.copy(input.ankles[k]).applyQuaternion(input.steps).add(position);
+      const animated = _w.copy(input.ankles[k]).applyQuaternion(rotation).add(position);
 
       const ball = _ball.set(0, 0, 0);
-      if (input.toes) ball.copy(BALL).applyQuaternion(input.soles[k]).applyQuaternion(input.steps);
+      if (input.toes) ball.copy(BALL).applyQuaternion(input.soles[k]).applyQuaternion(rotation);
       animated.add(ball);
 
       if (foot.step >= 0) {
@@ -233,7 +229,7 @@ export class Feet {
   }
 
   /** Looks for the surface under a point, from a little above the height she stands at. */
-  private under(world: CollisionWorld, p: Vector3, { position, up, above }: FeetInput, hit: RayHit): boolean {
+  private under(world: CollisionWorld, p: Vector3, { position, above }: FeetInput, hit: RayHit): boolean {
     _from.copy(p).addScaledVector(up, 0.75 - above - _down.subVectors(p, position).dot(up));
     return world.raycast(_from, _down.copy(up).negate(), 1.3, hit) && hit.normal.dot(up) > 0.6;
   }
