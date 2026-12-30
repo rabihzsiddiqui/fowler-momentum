@@ -5,7 +5,7 @@ import type { Character } from '../../sim/character';
 import type { SimEvent } from '../../sim/events';
 import { HealthBar } from './healthBar';
 import { marksOf } from './marks';
-import { SpellWheel } from './spellWheel';
+import { SpellSelect } from './spellSelect';
 import { WeaponRack } from './weaponRack';
 import { mixPaints } from './weapons';
 
@@ -16,7 +16,7 @@ import { mixPaints } from './weapons';
 export class Hud {
   private readonly el = document.createElement('div');
   private readonly health: HealthBar;
-  private readonly spells: SpellWheel;
+  private readonly spells: SpellSelect;
   private readonly weapons: WeaponRack;
   /** She cast in the air, which she can do once before she lands. */
   private spent = false;
@@ -28,7 +28,7 @@ export class Hud {
     mixPaints(parent);
     parent.append(this.el);
     this.health = new HealthBar(this.el);
-    this.spells = new SpellWheel(this.el);
+    this.spells = new SpellSelect(this.el);
     this.weapons = new WeaponRack(this.el);
   }
 
@@ -49,7 +49,7 @@ export class Hud {
     if (marked !== this.marked) {
       this.marked = marked;
       const marks = marksOf(device, brand);
-      this.spells.label(marks);
+      this.spells.arrange(device, marks);
       this.weapons.label(marks);
     }
     if (C.hud.size !== this.size) {

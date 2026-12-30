@@ -322,10 +322,10 @@ The rendering look of Peak Fowler, brought over to the citadel. Nothing she can 
 
 ### HUD
 
-The gilding, type and spell triangle of Peak Fowler, laid out for a game seen from behind.
+The gilding, type and spells of Peak Fowler, laid out for a game seen from behind.
 
-- **Health**, top left. A gilded wing that empties from the tip towards the gem. What a blow took stays pale for a moment. Below 30% the gem turns red and the bar pulses.
-- **Spells**, bottom left. Peak Fowler's turning triangle. The mouse wheel turns it without casting, E casts, and 1, 2, 3 still cast at once. The ring fills until the next cast is ready, and the triangle dims when the one cast of a jump is used up.
+- **Health**, top left. A straight gilded bar next to Peak Fowler's silhouette of Kestrel. What a blow took stays pale for a moment. Below 30% the gem turns red and the bar pulses.
+- **Spells**, bottom left, laid out like the inputs: on the keyboard 1, 2 and 3 in a row, on a controller around a D-pad. The mouse wheel moves along the row without casting, E casts, and 1, 2, 3 still cast at once. The ring fills until the next cast is ready, and the spells dim when the one cast of a jump is used up.
 - **Weapons**, bottom right. Unarmed, Janah, Janahayn, drawn after Rabih's pictures. Janah and Janahayn are linked twice, because the sword is the two knives fused. A light crosses between them when she switches.
 - Every key or button is printed next to what it does, for keyboard, Xbox, PlayStation and Nintendo controllers.
 - **Phone:** the three weapons are buttons at the top right, one tap each. The three spell buttons stay as they were.
