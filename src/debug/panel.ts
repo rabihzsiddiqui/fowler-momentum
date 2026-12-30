@@ -4,6 +4,7 @@ import { C, applyChanges, changed, entries, resetConfig } from '../config';
 const STORE = 'kestrel.tuning';
 const TITLES: Record<string, string> = {
   momentum: 'Momentum attacks',
+  weight: 'Weight in attacks',
   knee: 'Momentum: running knee',
   ram: 'Momentum: ram',
   wheel: 'Momentum: wheel kick',
