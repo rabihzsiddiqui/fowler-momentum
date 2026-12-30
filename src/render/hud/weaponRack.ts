@@ -1,3 +1,4 @@
+import { C } from '../../config';
 import type { Arms } from '../../sim/combat/strikes';
 import { svg } from '../svg';
 import { type Marks, Tab } from './marks';
@@ -48,6 +49,8 @@ export class WeaponRack {
   change(from: Arms, to: Arms): void {
     this.spark.classList.remove('fuse', 'split');
     if (from === 'hands' || to === 'hands') return;
+    // As long as it takes in her hands.
+    this.spark.style.animationDuration = `${C.weapons.fuse}s`;
     void this.spark.getBoundingClientRect();
     this.spark.classList.add(to === 'sword' ? 'fuse' : 'split');
   }
