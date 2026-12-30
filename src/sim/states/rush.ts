@@ -1,6 +1,7 @@
 import { C } from '../../config';
 import { DEG, angleTo, approach, clamp, yawOf } from '../../core/math';
 import type { Character, State } from '../character';
+import type { Foe } from '../combat/foe';
 import type { Strike } from '../combat/strikes';
 import { gravityAt } from '../jump';
 import { canStand } from '../probes';
@@ -21,6 +22,9 @@ export const rush: State = {
   enter(c) {
     c.pivoting = false;
     c.crouchBuffer = c.jumpBuffer = 0;
+    const { strike: s, rush: r } = c.fight;
+    // She throws herself at a target. Without one she kicks along the way she was falling.
+    if ((s!.rush === 'fly' || s!.rush === 'wall') && r.foe) c.vel.y = Math.min(lob(c, r.foe), Math.max(c.vel.y, 0) + 5);
   },
   tick(c, dt) {
     const f = c.fight;
@@ -109,10 +113,8 @@ function flying(c: Character, s: Strike, dt: number): void {
   const pull = () => (c.vel.y = Math.max(-C.gravity.terminal, c.vel.y - gravityAt(c.vel.y, false) * C.momentum.float * (dt / 2)));
   pull();
   if (r.foe) {
-    // Comes in at the height of the chest.
-    const far = Math.hypot(r.foe.pos.x - c.pos.x, r.foe.pos.z - c.pos.z) - r.foe.radius - 0.4;
-    const want = (r.foe.pos.y + 0.3 - c.pos.y) / Math.max(0.06, far / Math.max(1, c.speed));
-    c.vel.y = approach(c.vel.y, clamp(want, -13, 5), 110 * dt);
+    // Thrown at the chest of the target. Gravity does the rest, the correction only makes up for a bend in her path.
+    c.vel.y = approach(c.vel.y, lob(c, r.foe), 45 * dt);
   } else if (airLedge(c) || airWall(c)) return;
   c.move(dt);
   pull();
@@ -123,6 +125,14 @@ function flying(c: Character, s: Strike, dt: number): void {
   }
   if (c.vel.y <= 0 && c.probeGround(C.body.step + 0.02, 0.02)) return c.land();
   if (over >= s.recovery) c.go('air');
+}
+
+/** How fast she has to rise or fall now to come in at the height of the chest, falling like anything else on the way. */
+export function lob(c: Character, foe: Foe): number {
+  const far = Math.hypot(foe.pos.x - c.pos.x, foe.pos.z - c.pos.z) - foe.radius - 0.4;
+  const time = Math.max(0.05, far / Math.max(1, c.fight.rush.speed));
+  const g = 0.5 * (C.gravity.rise + C.gravity.fall) * C.momentum.float;
+  return clamp((foe.pos.y + 0.3 - c.pos.y) / time + (g * time) / 2, -14, C.momentum.lob);
 }
 
 /** Off the target and up: on over it, or back when she is held back. She can jump and kick again. */

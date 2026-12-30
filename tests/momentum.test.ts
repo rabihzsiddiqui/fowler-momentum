@@ -50,7 +50,7 @@ describe('attacks out of a movement', () => {
 
   it('flies feet first out of a sprinting jump, springs off and can kick the next one', () => {
     const { s, c, d } = runner(20);
-    const e = s.foe('dummy', 0.5, 27);
+    const e = s.foe('dummy', 0.5, 25);
     e.max = e.health = 1e6;
     s.move(0, true).until(near(d, 7.5));
     s.jump();
@@ -74,13 +74,35 @@ describe('attacks out of a movement', () => {
     const { s } = runner(90);
     s.move(0, true).step(1);
     // From high up there is time for more than one.
-    s.c.teleport(new Vector3(0, 14, 0), 0);
+    s.c.teleport(new Vector3(0, 26, 0), 0);
     s.c.vel.set(0, 0, 11);
     s.step(0.1);
     s.attack().step(0.1);
     s.step(1.5, (c) => (c.intent.attack = c.state === 'air'));
     expect(kinds(s).filter((k) => k === 'fly')).toHaveLength(1);
     expect(s.all('dive').length).toBeGreaterThan(0);
+  });
+
+  it('only slams out of a jump that is slower than a sprint', () => {
+    const { s, d } = runner(12);
+    s.move(0).until(near(d, 5));
+    s.jump();
+    s.until((c) => c.state === 'air' && c.time > 0.12);
+    s.attack().step(1.2);
+    expect(kinds(s)).not.toContain('fly');
+    expect(s.all('dive').length).toBeGreaterThan(0);
+    expect(s.all('hit')).toHaveLength(1);
+  });
+
+  it('falls like everything else in a flying kick', () => {
+    const { s, c } = runner(200);
+    s.move(0, true).step(1.5);
+    s.jump();
+    s.until((c) => c.state === 'air' && c.time > 0.15);
+    const { y } = c.vel;
+    s.attack().step(0.1);
+    expect(c.state).toBe('rush');
+    expect(y - c.vel.y).toBeGreaterThan(0.1 * C.gravity.rise * 0.8);
   });
 
   it('hits harder with the heel from higher up', () => {
@@ -166,7 +188,7 @@ describe('attacks out of a movement', () => {
     const s = Sim.flat({ at: [3, 0, 10], size: [0.8, 9, 40] });
     s.c.fight.style = 'light';
     s.place(1.6, 0, 0);
-    const d = s.foe('dummy', -3.5, 14);
+    const d = s.foe('dummy', -2.4, 12);
     d.max = d.health = 1e6;
     s.move(12, true).step(0.5);
     s.jump();

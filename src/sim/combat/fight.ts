@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { C } from '../../config';
-import { DEG, angleTo, clamp, yawOf } from '../../core/math';
+import { DEG, angleTo, yawOf } from '../../core/math';
 import { RayHit } from '../../physics/colliders';
 import type { Character } from '../character';
 import type { Battle } from './battle';
@@ -44,6 +44,8 @@ export class Fight {
   readonly struckIds = new Set<number>();
   /** Series the stick asked for when the last strike began. */
   private asked: Series | null = null;
+  /** Who the current attack is meant for. */
+  mark: Foe | null = null;
   attackBuffer = 0;
   /** Seconds attack has been held. */
   held = 0;
@@ -95,7 +97,7 @@ export class Fight {
   }
 
   reset(): void {
-    this.target = this.strike = this.cast = this.asked = null;
+    this.target = this.strike = this.cast = this.asked = this.mark = null;
     this.attackBuffer = this.held = this.charge = this.castBuffer = this.mercy = this.truce = 0;
     this.sinceFight = this.sinceHurt = this.sinceBlock = 99;
     this.landed = -1;
@@ -270,11 +272,10 @@ export class Fight {
     return c.sprinting || c.speed > C.run.speed + 1 ? 'ram' : 'knee';
   }
 
-  /** The attack button in the air: with speed ahead a flying kick, falling a heel drop. Weapons always dive. */
+  /** The attack button in the air: at sprint speed a flying kick, slower than that the slam. Weapons always dive. */
   airAttack(c: Character): void {
     if (this.style === 'light' && !this.flown && c.speed >= C.momentum.fly && c.speed > -c.vel.y * 0.8) {
       this.flown = true;
-      c.vel.y = clamp(c.vel.y, -4, 3.4);
       this.startRush(c, 'fly');
     } else c.go('dive');
   }
@@ -292,6 +293,7 @@ export class Fight {
     const range = long ? m.airAim : Math.min(m.aim, fast * (s.startup + m.wait + s.active) + s.reach);
     r.foe = this.nearest(c, range, r.yaw, m.cone, 2.2);
     r.speed = r.foe ? fast : c.speed;
+    this.mark = r.foe;
     if (r.foe && !long) {
       // The blow waits until she is there.
       const gap = Math.hypot(r.foe.pos.x - c.pos.x, r.foe.pos.z - c.pos.z) - r.foe.radius - s.reach * 0.7;
@@ -361,6 +363,7 @@ export class Fight {
     this.attackBuffer = 0;
     this.sinceFight = 0;
     this.strike = s;
+    this.mark = foe;
     this.struckIds.clear();
     const p = this.path;
     p.from.copy(c.pos);

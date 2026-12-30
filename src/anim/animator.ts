@@ -184,7 +184,10 @@ export class Animator {
         break;
       case 'dive':
         this.use('dive', e.landed ? 0.025 : C.blend.strike);
-        if (e.landed) this.body.land((c.fight.arms === 'hands' ? C.heelDrop.speed : C.dive.speed) * 0.4);
+        if (e.landed) this.body.land(Math.max(5, -this.lastVel.y) * 0.3);
+        break;
+      case 'hit':
+        this.fighter.meets(e.weight === 'heavy' ? 1.5 : e.weight === 'finisher' ? 1.2 : e.weight === 'light' ? 1 : 0);
         break;
       case 'hurt':
         this.ragdoll.start(this.model, this, c.vel);
@@ -343,6 +346,7 @@ export class Animator {
         grounded: standing,
         standing: this.source === 'hurt' || this.source === 'settle' || (this.source === 'run' && this.gait.run < 0.3),
         velocity: view.vel,
+        toes: planted,
       },
       world,
       dt,
