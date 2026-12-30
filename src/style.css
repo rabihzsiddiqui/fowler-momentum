@@ -125,6 +125,18 @@ body {
   color: #9cc4ff;
   font-weight: 600;
 }
+/* Under the bar of the tuning panel, quiet enough to forget. */
+.version {
+  position: fixed;
+  right: calc(16px + var(--right));
+  top: calc(32px + var(--top));
+  color: #eef3fa;
+  opacity: 0.7;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 4px rgb(4 8 20 / 85%);
+  pointer-events: none;
+}
 .lil-gui {
   --font-size: 11px;
 }
@@ -165,6 +177,14 @@ body {
 [data-device='touch'] {
   & .help {
     display: none;
+  }
+  /* The buttons have the corner. */
+  & .version {
+    right: 50%;
+    top: auto;
+    bottom: calc(6px + var(--bottom));
+    translate: 50%;
+    font-size: 11px;
   }
   & body {
     -webkit-user-select: none;

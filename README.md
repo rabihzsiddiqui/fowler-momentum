@@ -62,6 +62,7 @@ Sound starts with the first click, touch, key or controller button, because brow
 | `src/render` | Stage, night sky, glow, camera, gates, lap clock, opponents' bodies, daggers, effects, help and the buttons on a phone |
 | `src/audio` | Placeholder sound cues, made in the browser. No files, no music |
 | `src/debug` | Tuning panel and readout |
+| `src/version.ts` | The number in the corner of the game. The rule for raising it and what came with each version is in `CHANGELOG.md` |
 | `tests/hands.ts` | A controller and two thumbs for tests |
 | `tests/bot.ts` | Runs a whole lap with the inputs a player has |
 | `assets` | Kestrel and the README that describes her |

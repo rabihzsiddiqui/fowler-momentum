@@ -4,8 +4,13 @@ import { startHandheld } from './config';
 import { handheld, mayTurn } from './core/screen';
 import { Game } from './game';
 import { loadSkins } from './level/textures';
+import { VERSION } from './version';
 
 const status = document.querySelector<HTMLElement>('#status')!;
+const version = document.createElement('div');
+version.className = 'version';
+version.textContent = `Version ${VERSION}`;
+document.body.append(version);
 
 // Before anything reads the config, and before the tuning that was saved on this device is loaded.
 if (handheld()) startHandheld();

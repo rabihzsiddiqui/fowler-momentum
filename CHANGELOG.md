@@ -1,0 +1,61 @@
+# Versions
+
+The number is in the top right corner of the game, on phones at the bottom (`src/version.ts`). Every update of the playable link gets a new one:
+
+- **Large change:** next whole number (1.04 to 2.00)
+- **Refinement you would notice:** next tenth (1.04 to 1.10). When the tenths have run out, next hundredth (10.91 to 10.92)
+- **Small fix:** next hundredth (1.04 to 1.05)
+
+An update with several changes goes up once, by its biggest one. Times are Pacific.
+
+## 5.01 (December 30, 2026, 2:45 PM)
+
+- Version number in the corner of the game
+
+## 5.00 (December 30, 2026, 1:55 PM)
+
+- Every dagger, sword and fist attack redrawn: they wind up, drop into the hit and run into each other
+- The skirt hangs down when Kestrel stands on stairs, and rolls on stairs no longer sink into the steps
+
+## 4.20 (December 30, 2026, 12:53 PM)
+
+- Clothes stay out of stairs, slopes and legs
+- Kestrel no longer sinks into a flight of stairs
+
+## 4.10 (December 30, 2026, 12:45 PM)
+
+- Bigger cape of real cloth, sewn on at the neck
+- All eight momentum attacks redrawn. They land from every distance
+- A jump attack is the flying kick only at sprint speed, otherwise the slam
+
+## 4.00 (December 30, 2026, 12:10 PM)
+
+- Controller support and touch controls for phones and tablets
+
+## 3.10 (December 30, 2026, 11:54 AM)
+
+- Wall runs and the push off a wall redrawn
+- Gravity and weight under every attack
+
+## 3.00 (December 30, 2026, 11:14 AM)
+
+- Bare hands on momentum: eight attacks that grow out of how Kestrel moves, and speed decides how hard they hit
+- Graphics like Peak Fowler: real stone, ground fog, lights from spells and hits
+
+## 2.00 (December 30, 2026, 10:08 AM)
+
+- A sword with its own 24 attacks, and 24 attacks for the daggers
+- Bigger daggers, larger and smoother weapon trails
+- Wall jumps that work whatever the direction keys say, with bright bars that mark the way
+
+## 1.11 (December 30, 2026, 8:33 AM)
+
+- The camera no longer jumps while the mouse turns it
+
+## 1.10 (December 30, 2026, 5:17 AM)
+
+- 50 fixes from a review of the whole game
+
+## 1.00 (December 30, 2026, 4:22 AM)
+
+- First playable version: running, tricks, wall runs, fights in two styles, and the full lap with a timer
