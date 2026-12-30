@@ -788,6 +788,18 @@ const schema = {
   },
   sound: {
     volume: [0.5, 0, 1, 0.01, 'Volume'],
+    voice: [1, 0, 2, 0.05, "Kestrel's voice"],
+    spells: [1, 0, 2, 0.05, 'Spells and charging'],
+    hits: [1, 0, 2, 0.05, 'Hits she lands'],
+    hurt: [1, 0, 2, 0.05, 'Hits she takes'],
+    foes: [1, 0, 2, 0.05, 'Opponents'],
+    moves: [1, 0, 2, 0.05, 'Jumps, landings and wings'],
+    made: [1, 0, 2, 0.05, 'Blades, ward, lock-on and gates'],
+    jumpCalls: [0.3, 0, 1, 0.05, 'Share of jumps with a breath'],
+    leapCalls: [0.8, 0, 1, 0.05, 'Share of double jumps with a shout'],
+    strikeCalls: [0.4, 0, 1, 0.05, 'Share of finishers and dives with a shout'],
+    strain: [0.4, 0, 1, 0.05, 'Share of charges she strains at'],
+    reach: [7, 1, 40, 0.5, 'Gets quieter from (m)'],
   },
   blend: {
     trick: [0.06, 0.005, 0.4, 0.005, 'Into a trick, half-life (s)'],
