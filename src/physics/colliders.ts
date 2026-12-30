@@ -84,6 +84,12 @@ export class BoxCollider extends Collider {
       point.copy(this.center).addScaledVector(ax, cx).addScaledVector(ay, cy).addScaledVector(az, cz);
       normal.subVectors(p, point);
       const d = normal.length();
+      if (d < 1e-9) {
+        // Rounding can leave a point right on the surface with nothing to measure.
+        const [axis, sign] = cy !== y ? [ay, y] : cx !== x ? [ax, x] : [az, z];
+        normal.copy(axis).multiplyScalar(sign < 0 ? -1 : 1);
+        return 0;
+      }
       normal.multiplyScalar(1 / d);
       return d;
     }
@@ -186,6 +192,11 @@ export class ArcCollider extends Collider {
         point.set(this.center.x + sx * cr, cy, this.center.z + sz * cr);
         normal.subVectors(p, point);
         const d = normal.length();
+        if (d < 1e-9) {
+          if (cr !== r) normal.set(sx, 0, sz).multiplyScalar(r > cr ? 1 : -1);
+          else normal.set(0, p.y > cy ? 1 : -1, 0);
+          return 0;
+        }
         normal.multiplyScalar(1 / d);
         return d;
       }

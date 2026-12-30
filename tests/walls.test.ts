@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { C } from '../src/config';
-import { LEDGES } from '../src/level/playground';
+import { BEND, LEDGES, SHAFT } from '../src/level/playground';
 import type { Character } from '../src/sim/character';
 import { Sim } from './sim';
 
@@ -91,12 +91,13 @@ describe('wall jump', () => {
     s.move(180).step(0.2).jump();
     s.until((c) => c.state === 'air', 0.2);
     s.move(160).until((c) => c.state === 'wall' && c.wall!.normal.dot(first) < -0.9, 1.5);
-    s.move(180).until((c) => c.ground.on, 3);
-    expect(s.c.pos.y).toBeCloseTo(LEDGES[2], 1);
+    // Holding on, she either lands on the platform or goes straight into the bent wall behind it.
+    s.move(180).until((c) => c.ground.on || (c.state === 'wall' && c.pos.z < BEND.z), 3);
+    expect(s.c.pos.y).toBeGreaterThan(LEDGES[2] - 0.1);
   });
 
   it('climbs the shaft with wall jumps only', () => {
-    const base = LEDGES[2] - 0.6;
+    const base = SHAFT;
     const s = Sim.playground().place(44.6, base, -64, 0).move(0).step(0.12);
     s.jump();
     let jumps = 0;
@@ -125,7 +126,7 @@ describe('bent wall', () => {
     const follow = (c: Character) => {
       if (c.state !== 'wall') return;
       c.intent.move.copy(c.wall!.along);
-      if (c.time > 0.3) worst = Math.max(worst, Math.abs(11 - Math.hypot(c.pos.x - 58, c.pos.z + 54) - C.wallRun.gap));
+      if (c.time > 0.3) worst = Math.max(worst, Math.abs(BEND.inner - Math.hypot(c.pos.x - BEND.x, c.pos.z - BEND.z) - C.wallRun.gap));
     };
     s.until((c) => {
       follow(c);
@@ -134,6 +135,6 @@ describe('bent wall', () => {
     expect(worst).toBeLessThan(0.03);
     expect(Math.abs(s.c.yaw - start)).toBeGreaterThan(1);
     s.move(270).until((c) => c.ground.on, 2);
-    expect(s.c.pos.y).toBeCloseTo(LEDGES[2] - 0.6, 1);
+    expect(s.c.pos.y).toBeCloseTo(SHAFT, 1);
   });
 });

@@ -9,18 +9,24 @@ import { FixedLoop } from './core/loop';
 import { DebugDraw } from './debug/draw';
 import { DebugPanel } from './debug/panel';
 import { Readout } from './debug/readout';
+import type { Station } from './level/builder';
 import { buildGreybox } from './level/greybox';
-import { ARENA, buildPlayground } from './level/playground';
+import { ARENA, LAP, buildPlayground } from './level/playground';
 import { CollisionWorld } from './physics/world';
 import { FollowCamera } from './render/camera';
 import { Dagger } from './render/dagger';
 import { Effects } from './render/effects';
+import { Gates } from './render/gates';
+import { LapClock } from './render/lapClock';
 import { Opponents } from './render/opponents';
 import { Stage } from './render/stage';
 import type { Character } from './sim/character';
 import { Battle } from './sim/combat/battle';
+import { Course, type Lap } from './sim/course';
 import type { SimEvent } from './sim/events';
 import { View } from './sim/view';
+
+const BEST = 'kestrel.best';
 
 /** Wires simulation, input, camera and drawing together. */
 export class Game {
@@ -29,6 +35,7 @@ export class Game {
   readonly level = buildPlayground();
   readonly input: Input;
   readonly battle: Battle;
+  readonly course = new Course(LAP);
   readonly player: Character;
   readonly daggers: [Dagger, Dagger];
   readonly view = new View();
@@ -38,6 +45,8 @@ export class Game {
   readonly opponents: Opponents;
   readonly effects: Effects;
   readonly sound: Sound;
+  private readonly gates: Gates;
+  private readonly lapClock: LapClock;
   readonly options = { readout: true, 'show body and velocity': false, 'show foot locks': false, 'time scale': 1 };
   private readonly draw = new DebugDraw();
   private readonly readout: Readout;
@@ -65,27 +74,42 @@ export class Game {
     this.animator.rig.bones[this.animator.sk.b.hand_l].add(this.daggers[0].object);
     this.animator.rig.bones[this.animator.sk.b.hand_r].add(this.daggers[1].object);
     this.effects = new Effects(this.battle, this.animator, this.daggers, this.opponents);
-    this.stage.scene.add(this.effects.object);
+    this.gates = new Gates(this.course);
+    this.stage.scene.add(this.effects.object, this.gates.object);
     this.sound = new Sound(this.follow.camera);
     this.pain.className = 'pain';
     this.readout = new Readout(document.body);
+    this.lapClock = new LapClock(document.body, this.course);
+    this.course.best = loadBest();
     document.body.append(this.pain);
     this.loop = new FixedLoop((dt) => this.tick(dt), (dt, alpha, real) => this.frame(dt, alpha, real));
 
     const panel = new DebugPanel({
       view: this.options,
-      teleports: this.level.stations.map((s) => ({ name: s.name, go: () => this.goTo(s.at, s.yaw) })),
-      actions: {},
+      teleports: this.level.stations.map((s) => ({ name: s.name, go: () => this.visit(s) })),
+      actions: {
+        'Forget the best lap': () => {
+          this.course.best = null;
+          saveBest(null);
+        },
+      },
     });
     this.input.onKey = (code) => {
       if (code === 'Backquote') panel.toggle();
       if (code === 'KeyR') this.goTo(this.player.spawn, this.player.spawnYaw);
+      if (code === 'KeyT') this.visit(this.level.stations[0]);
     };
 
-    const start = this.level.stations[0];
-    this.goTo(start.at, start.yaw);
+    this.visit(this.level.stations[0]);
     addEventListener('resize', () => this.resize());
     this.resize();
+  }
+
+  /** Goes to a station and gives up the lap. */
+  visit(s: Station): void {
+    this.course.reset();
+    this.lapClock.clear();
+    this.goTo(s.at, s.yaw);
   }
 
   goTo(at: Vector3, yaw: number): void {
@@ -109,6 +133,13 @@ export class Game {
   private tick(dt: number): void {
     this.driver?.(dt);
     this.battle.tick(dt);
+    this.course.tick(this.player, dt);
+    // R goes back to the last gate, the clock keeps running.
+    const back = this.course.checkpoint;
+    if (back) {
+      this.player.spawn.copy(back.at);
+      this.player.spawnYaw = back.yaw;
+    }
     if (this.battle.stop > 0) {
       this.stopped = this.loop.hold = Math.max(this.loop.hold, this.battle.stop);
       this.battle.stop = 0;
@@ -138,7 +169,10 @@ export class Game {
     this.loop.timeScale = this.options['time scale'];
     this.loop.crawl = C.impact.crawl;
     view.update(player, alpha);
-    for (const e of player.events) this.feel(e);
+    for (const e of player.events) {
+      this.feel(e);
+      if (e.type === 'hit') this.course.strike();
+    }
     this.animator.update(player, view, player.events, this.world, dt);
     this.opponents.update(this.battle, this.world, view.pos, alpha, dt, this.loop.hold > 0 ? saturate(this.loop.hold / this.stopped) : 0);
     const { fighter } = this.animator;
@@ -148,6 +182,17 @@ export class Game {
       this.sound.handle(e);
     }
     player.events.length = 0;
+    for (const e of this.course.events) {
+      this.lapClock.handle(e);
+      this.sound.lap(e);
+      if (e.type === 'gate') this.gates.pass(e.index);
+      if (e.type === 'finish') {
+        this.gates.pass(0);
+        if (e.best) saveBest(e.lap);
+      }
+    }
+    this.course.events.length = 0;
+    this.lapClock.update(real);
     this.sound.update(player.state === 'charge');
     const roll = player.state === 'wall' && player.wall!.run ? player.wall!.side * C.wall.camera * DEG : 0;
     const heavy = player.state === 'charge' ? player.fight.charge : player.fight.strike?.series === 'heavy' ? 1 : 0;
@@ -155,6 +200,7 @@ export class Game {
     this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, roll, target: player.fight.target?.pos ?? null, heavy }, this.input, this.world, real);
     this.follow.camera.updateMatrixWorld();
     this.effects.update(view, this.follow.camera, this.stage.renderer.domElement.height, alpha, dt, real);
+    this.gates.update(this.follow.camera.position, real);
     this.ache *= Math.exp(-real * 2.6);
     this.pain.style.opacity = this.ache < 0.01 ? '0' : this.ache.toFixed(3);
     this.stage.followShadow(view.pos);
@@ -186,6 +232,28 @@ export class Game {
 
   start(): void {
     this.loop.start();
+  }
+}
+
+/** Changes with the gates, so a best lap never survives a change of the course. */
+const layout = LAP.map((g) => `${g.at.x},${g.at.y},${g.at.z}`).join(' ');
+
+function loadBest(): Lap | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(BEST) ?? 'null');
+    const ok = saved?.layout === layout && Number.isFinite(saved.time) && saved.splits?.length === LAP.length && saved.splits.every(Number.isFinite);
+    return ok ? { time: saved.time, splits: saved.splits } : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveBest(lap: Lap | null): void {
+  try {
+    if (lap) localStorage.setItem(BEST, JSON.stringify({ layout, ...lap }));
+    else localStorage.removeItem(BEST);
+  } catch {
+    /* storage can be blocked, the best lap then lasts until the page closes */
   }
 }
 

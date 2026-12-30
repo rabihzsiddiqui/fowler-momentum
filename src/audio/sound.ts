@@ -2,6 +2,7 @@ import type { PerspectiveCamera, Vector3 } from 'three';
 import { C } from '../config';
 import { clamp } from '../core/math';
 import type { Foe } from '../sim/combat/foe';
+import type { CourseEvent } from '../sim/course';
 import type { SimEvent } from '../sim/events';
 
 interface Tone {
@@ -268,6 +269,20 @@ export class Sound {
         this.tone(this.place(e.at), { from: 96, to: 27, time: 0.6, gain: 0.95 });
         return this.hiss(this.place(e.at), { filter: 'lowpass', from: 1700, to: 130, time: 0.5, gain: 0.85 });
     }
+  }
+
+  /** Chimes for the loop: brighter when she is ahead of her best lap. */
+  lap(e: CourseEvent): void {
+    if (!this.ctx || this.ctx.state !== 'running' || C.sound.volume <= 0) return;
+    this.out.gain.value = C.sound.volume;
+    const chime = (pitches: number[], gain: number, every = 0.07) =>
+      pitches.forEach((p, i) => {
+        this.tone(this.out, { type: 'sine', from: p, time: 0.55, gain, delay: i * every });
+        this.tone(this.out, { type: 'triangle', from: p * 2, time: 0.25, gain: gain * 0.35, delay: i * every });
+      });
+    if (e.type === 'gate') chime(e.delta !== null && e.delta > 0 ? [660, 587] : [660, 880], 0.13);
+    else if (e.type === 'open') chime([523, 784], 0.13);
+    else if (e.type === 'finish') chime(e.best ? [523, 659, 784, 1047] : [523, 659, 784], 0.16, 0.09);
   }
 
   /** Call every frame: `charging` keeps the hum alive. */

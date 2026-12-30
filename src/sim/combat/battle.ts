@@ -39,7 +39,7 @@ export class Battle {
     this.events = this.player.events;
   }
 
-  /** Puts the opponents into a ring: dummies in a row, the brute and the caster across from them. */
+  /** Puts the opponents into a ring: dummies in a row to one side, the brute and the caster at the far end. */
   fill(ring: Ring): void {
     this.ring = ring;
     this.foes.length = 0;
@@ -47,7 +47,7 @@ export class Battle {
     this.player.fight.target = null;
     const add = (kind: FoeKind, x: number, z: number, yaw: number) => this.foes.push(new Foe(kind, new Vector3(ring.x + x, ring.y, ring.z + z), yaw * DEG));
     const n = Math.round(C.dummy.count);
-    for (let i = 0; i < n; i++) add('dummy', (i - (n - 1) / 2) * 2.6, -ring.radius * 0.3, 180);
+    for (let i = 0; i < n; i++) add('dummy', ring.radius * 0.52, (i - (n - 1) / 2) * 2.8 - 2, 270);
     if (C.brute.active) add('brute', -ring.radius * 0.42, ring.radius * 0.62, 180);
     if (C.caster.active) add('caster', ring.radius * 0.45, ring.radius * 0.66, 180);
   }

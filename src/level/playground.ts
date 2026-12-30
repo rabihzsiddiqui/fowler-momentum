@@ -1,3 +1,5 @@
+import { Vector3 } from 'three';
+import type { Gate } from '../sim/course';
 import { LevelBuilder } from './builder';
 
 /**
@@ -7,9 +9,11 @@ import { LevelBuilder } from './builder';
  *           ^                      |
  *        stairs                 vaults
  *           ^                      |
- *        sprint      arena       ledges
- *           ^          ^           |
- *         start      slide  <- drop <- wall runs
+ *        sprint                 ledges
+ *           ^                      |
+ *         start <- arena           |
+ *                    ^             |
+ *                  slide <- drop <- wall runs
  *
  * x grows to the right, z grows upwards. Yaw 0 faces +z, 90 faces +x.
  */
@@ -18,6 +22,7 @@ export function buildPlayground(): LevelBuilder {
 
   b.slab(8, 0, 0, 150, 156, 2, 'floor');
 
+  startGate(b);
   sprint(b);
   stairsAndRoofs(b);
   gaps(b);
@@ -28,6 +33,34 @@ export function buildPlayground(): LevelBuilder {
   slides(b);
   arena(b);
   return b;
+}
+
+const DEG = Math.PI / 180;
+const gate = (name: string, x: number, y: number, z: number, yaw: number, width: number, height = 5): Gate => ({ name, at: new Vector3(x, y, z), yaw: yaw * DEG, width, height });
+
+/** One lap, in order. The first gate is the start and the finish. The way out of the arena opens with a hit. */
+export const LAP: readonly Gate[] = [
+  gate('Start', -44, 0, -34, 0, 10, 6),
+  gate('Rooftops', -37.5, 2.5, 60, 90, 9),
+  gate('Gaps', -1.5, 5, 60, 90, 6),
+  gate('Vault line', 68, 5, 55, 180, 8),
+  gate('Ledges', 68, 0, -12.5, 180, 8),
+  gate('Wall runs', 68, 8.8, -32, 180, 8),
+  gate('Shaft', 51.5, 7.6, -64, 270, 6),
+  gate('Drop tower', 37.5, 15, -64, 270, 7),
+  gate('Slides', 11, 0, -64, 270, 8, 9),
+  gate('Arena', -18.5, 0, -64, 270, 9),
+  { ...gate('Home straight', -36.4, 0, -38, 270, 5), sealed: true },
+];
+
+/** Where a lap begins. */
+function startGate(b: LevelBuilder): void {
+  b.station('Full loop', -44, 0, -42, 0);
+  for (const s of [-1, 1]) {
+    b.box(-44 + s * 5.7, 0, -34, 1.1, 6.4, 1.1, 'trim', { climb: false });
+    b.box(-44 + s * 5.7, 0, -34, 1.5, 0.5, 1.5, 'trim', { climb: false });
+  }
+  b.box(-44, 6.4, -34, 13.4, 0.8, 1.3, 'trim', { climb: false });
 }
 
 /** 100 m flat straight with a line every 10 m. */
@@ -123,20 +156,24 @@ function ledges(b: LevelBuilder): void {
   for (const [i, h] of [1.5, 1.9, 2.6, 3.2, 3.6].entries()) b.box(56, 0, -16 - i * 3, 4, h, 3, 'stone');
 }
 
+/** Middle and inner radius of the bent wall. Its start continues the right wall of the pair. */
+export const BEND = { x: 58, z: -54, inner: 12 } as const;
+/** Height of the platforms behind the bend, where the shaft starts. */
+export const SHAFT = LEDGES[2] - 1.2;
 /** A straight pair of walls over a drop, a bent wall around the corner, then a shaft to climb. */
 function wallRuns(b: LevelBuilder): void {
   const y = LEDGES[2];
   b.station('Wall runs', 68, y, -31, 180);
   // Pair of walls, 12 m of air between the platforms
   for (const x of [65.5, 70.5]) b.box(x, 3, -43, 0.8, y + 2.5, 13.5, 'dark', { wallRun: true, climb: false });
-  b.slab(68, y, -51.5, 6, 5, 1, 'stone');
+  b.slab(67.6, y, -52.7, 5.6, 7.4, 1, 'stone');
   b.box(68, 0, -51.5, 2.6, y - 1, 2.6, 'dark', { climb: false });
   // Bent wall: enter heading down the map, leave heading left
-  b.arc(58, 3, -54, 11, 11.8, y + 2.5, 90, 90, 'dark', { wallRun: true });
-  b.slab(52, y - 0.6, -64, 7, 6, 1, 'stone');
-  b.box(52, 0, -64, 2.6, y - 1.6, 2.6, 'dark', { climb: false });
+  b.arc(BEND.x, 3, BEND.z, BEND.inner, BEND.inner + 0.8, y + 2.5, 90, 90, 'dark', { wallRun: true });
+  b.slab(53.75, SHAFT, -64, 10.5, 6, 1, 'stone');
+  b.box(53.5, 0, -64, 2.6, SHAFT - 1, 2.6, 'dark', { climb: false });
   // Shaft: two walls to bounce between, up to the tower
-  const base = y - 0.6;
+  const base = SHAFT;
   b.slab(44.5, base, -64, 8, 6, 1, 'stone');
   b.box(44.5, 0, -64, 2.6, base - 1, 2.6, 'dark', { climb: false });
   b.box(43.5, base, -61.4, 6, 9.4, 0.8, 'dark', { wallRun: true, climb: false });
@@ -151,6 +188,8 @@ export const TOWER = [15, 12.4, 7.6, 0] as const;
 function dropTower(b: LevelBuilder): void {
   b.station('Drop tower', 38, TOWER[0], -64, 270);
   b.box(37.5, 0, -64, 6, TOWER[0], 7, 'stone');
+  // Balcony into the shaft, within reach from the last wall jump
+  b.slab(41.75, TOWER[0], -64, 2.5, 4.4, 0.6, 'stone');
   b.box(31, 0, -64, 7, TOWER[1], 7, 'stone');
   b.box(22.5, 0, -64, 10, TOWER[2], 7, 'stone');
   b.label('3 m', 35.2, TOWER[0] + 0.02, -64, 270, 1);
@@ -175,7 +214,7 @@ function slides(b: LevelBuilder): void {
 }
 
 /** Open ring for the fight. */
-export const ARENA = { x: 4, z: -14, radius: 15 } as const;
+export const ARENA = { x: -21, z: -38, radius: 15 } as const;
 function arena(b: LevelBuilder): void {
   b.station('Arena', ARENA.x, 0, ARENA.z - 12, 0);
   for (let i = 0; i < 20; i++) {

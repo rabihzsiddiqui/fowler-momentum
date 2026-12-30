@@ -56,9 +56,9 @@ export class Input {
     });
   }
   private dragging = false;
-  /** The page may not capture the mouse. Buttons then act at once and dragging turns the camera. */
   /** Direction from her to the locked opponent, or null. */
   bearing: number | null = null;
+  /** The page may not capture the mouse. Buttons then act at once and dragging turns the camera. */
   private free = false;
   /** Recent sideways camera movement, for flicking between targets. */
   private swipe = 0;
@@ -145,6 +145,9 @@ export class Input {
     [14, 12, 15].forEach((button, i) => {
       if (this.hit(`Digit${i + 1}`) || padHit(button)) intent.spell = i + 1;
     });
+    // Start: a new lap. Down on the cross: back to the last gate.
+    if (padHit(9)) this.onKey?.('KeyT');
+    if (padHit(13)) this.onKey?.('KeyR');
     this.flickWait = Math.max(0, this.flickWait - dt);
     if (Math.abs(this.swipe) > C.lock.flick && this.flickWait === 0) {
       intent.flick = Math.sign(this.swipe);
