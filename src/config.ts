@@ -707,6 +707,7 @@ const schema = {
     strength: [1, 0, 2, 0.05, 'How strongly it is stirred'],
   },
   shading: {
+    full: [true, 'Full detail. Off is a lighter look for phones'],
     spells: [1, 0, 4, 0.05, 'Light of spells and hits on their surroundings'],
     rim: [1, 0, 4, 0.05, 'Edge of light around her and her opponents'],
     fill: [0.4, 0, 4, 0.05, 'Warm light from the side away from the moon'],

@@ -6,7 +6,7 @@ import { damp } from '../core/math';
 import type { Lamp } from '../level/builder';
 import { FarShadow, STONE } from '../level/surface';
 import { lightFigures } from './dress';
-import { MIST, MIST_TONE, brewFog } from './mist';
+import { MIST, MIST_TONE, brewFog, lookThrough } from './mist';
 import { MOONLIGHT, Sky } from './night';
 import { Post } from './post';
 import { Shimmer } from './shimmer';
@@ -174,7 +174,8 @@ export class Stage {
     this.ambient.intensity = look.sky;
     this.scene.environmentIntensity = look.shine;
     STONE.lamps.value = look.lamps;
-    STONE.depth.value = C.stone.depth;
+    STONE.depth.value = C.shading.full ? C.stone.depth : 0;
+    lookThrough(C.shading.full);
     STONE.damp.value = C.stone.damp;
     STONE.bounce.value.set(BOUNCE).multiplyScalar(C.stone.bounce);
     MIST.set(C.mist.amount, C.mist.height, C.mist.cover, MIST.w + dt);

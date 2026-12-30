@@ -10,8 +10,9 @@ import type { ShotKind } from '../sim/combat/shots';
  * goes through instead, leaving out what is too far away. With an empty list they cost next to nothing. After Peak Fowler.
  */
 
-/** The most lights at once. Beyond that, those that matter least to the view are left out. */
+/** The most lights at once, and without full detail. Beyond that, those that matter least to the view are left out. */
 const MOST = 8;
+const FEW = 2;
 /** Metres from the view where lights have faded out, as nobody could make out what they do. */
 const FARTHEST = 60;
 
@@ -140,7 +141,7 @@ export class SpellLights {
       if (far < FARTHEST && FRUSTUM.intersectsSphere(SPHERE)) chosen.push({ light, far, worth: light.strength / (4 + far * far) });
     }
     chosen.sort((a, b) => b.worth - a.worth);
-    chosen.length = Math.min(chosen.length, MOST);
+    chosen.length = Math.min(chosen.length, C.shading.full ? MOST : FEW);
     this.shown = chosen.map((c) => c.light);
     const view = camera.matrixWorldInverse;
     chosen.forEach(({ light, far }, i) => {
