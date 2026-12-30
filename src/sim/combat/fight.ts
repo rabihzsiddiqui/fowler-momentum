@@ -265,7 +265,8 @@ export class Fight {
 
   /** How far from the target her blows end. */
   get spacing(): number {
-    return this.arms === 'sword' ? C.combo.swordSpacing : C.combo.spacing;
+    const { arms } = this;
+    return arms === 'sword' ? C.combo.swordSpacing : arms === 'hands' ? C.combo.handSpacing : C.combo.spacing;
   }
 
   /** What `strike` moves along. */

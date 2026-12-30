@@ -240,6 +240,13 @@ export class Sound {
         } else this.hiss(at, { filter: 'highpass', from: 2200, to: 4200, time: 0.1, gain: 0.2 });
         return;
       }
+      case 'wall':
+        this.hiss(this.out, { filter: 'highpass', from: 1500, to: 900, time: 0.05, gain: 0.12 });
+        return this.thud(null, 190, e.run ? 0.16 : 0.26, 0.09);
+      case 'jump':
+        if (!e.wall) return;
+        this.thud(null, 150, 0.3, 0.1);
+        return this.whoosh(null, 700, 0.16, 0.2);
       case 'dodge':
         return this.whoosh(null, 620, 0.26, 0.22);
       case 'dive':

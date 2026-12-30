@@ -50,8 +50,9 @@ export class Inertializer {
 
   /** Call when the source of the pose changes. The next `apply` absorbs the jump. */
   transition(halflife: number): void {
+    // Two switches in one frame are one jump, and the quicker one is the one she needs.
+    this.halflife = this.pending ? Math.min(this.halflife, halflife) : halflife;
     this.pending = true;
-    this.halflife = halflife;
   }
 
   /** Forget everything, for teleports. */

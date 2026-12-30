@@ -125,6 +125,20 @@ export class Effects {
       case 'land':
         if (e.impact > 8 || e.kind === 'hard' || e.kind === 'crash') this.puff(view.pos, Math.round(clamp(e.impact * 1.1, 6, 22)), 0.8 + e.impact * 0.1);
         return;
+      case 'wall':
+      case 'jump': {
+        // Dust and a glint where hand or foot meets the stone, so that a wall that counts can be seen.
+        const { wall, lastWall } = this.battle.player;
+        const n = e.type === 'wall' ? wall?.normal : e.wall ? lastWall?.normal : null;
+        if (!n) return;
+        _a.copy(view.pos).addScaledVector(n, -C.wallRun.gap).setY(view.pos.y + (e.type === 'wall' ? 0.95 : 0.35));
+        flashes.add(_a, BLUE, e.type === 'wall' ? 0.45 : 0.8, 0.14, 0);
+        for (let i = 0; i < 9; i++) {
+          _d.set(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5).multiplyScalar(1.8).addScaledVector(n, 0.8 + Math.random());
+          dust.emit(_a, _d, DUST, 0.24 + Math.random() * 0.25, 0.3 + Math.random() * 0.3, 0, 3.5);
+        }
+        return;
+      }
       case 'foe': {
         const actor = this.opponents.actors.get(e.foe);
         if (e.what === 'return') {

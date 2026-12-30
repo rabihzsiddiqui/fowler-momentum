@@ -6,23 +6,31 @@ import type { SpellKind } from '../sim/combat/shots';
 import type { Strike } from '../sim/combat/strikes';
 import type { View } from '../sim/view';
 import { add } from './body';
-import type { ClipName } from './clips';
+import { type CastPose, CASTS } from './casts';
 import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
-import { SWORD_CHARGE, SWORD_DIVE_AIR, SWORD_DIVE_LAND, SWORD_GUARD, SWORD_STANCE } from './swordMoves';
+import { setModelRotation } from './ik';
 import type { KestrelData } from './kestrel';
 import { ANKLE } from './locomotion';
-import { type Chain, type Cut, type Grip, type Move, Poser, mirrorChannels, newChannels, readGrip, readPalm, sampleChain } from './poser';
+import { type Chain, type Cut, type Grip, type Move, Poser, bodyTurn, mirrorChannels, newChannels, readGrip, readPalm, sampleChain } from './poser';
+import { SWORD_CHARGE, SWORD_DIVE_AIR, SWORD_DIVE_LAND, SWORD_GUARD, SWORD_STANCE } from './swordMoves';
 import { ModelSpace, Pose, type Skeleton, nlerp } from './skeleton';
 import { type StrikePose, strikePose } from './strikes';
+import { READY } from './strikes/stance';
 
 const X = new Vector3(1, 0, 0);
+const _v = new Vector3();
+const _q = new Quaternion();
 const FINGERS = ['index', 'middle', 'ring', 'pinky'] as const;
 /** Bend of the three joints of a finger around a grip. */
 const CURL = [66, 92, 58] as const;
+/** The same for a fist with nothing in it. */
+const FIST = [74, 92, 46] as const;
 
-const CASTS: Record<SpellKind, ClipName> = { bolt: 'Cast_Bolt_Quick', ember: 'Cast_Ember', ray: 'Cast_Ray' };
-/** All quick casts let go of the spell at this moment of the clip. */
+/** The casts were timed for a spell that leaves her hand after this long. */
 const RELEASE = 0.1;
+/** Length of the recoil and of the way back into the stance, in seconds. */
+const RECOIL = 0.26;
+const RETURN = 0.32;
 /** Turn of the hips in her stance, the middle of every wind-up and follow-through. */
 const REST_TURN = -24;
 
@@ -34,6 +42,20 @@ export function stageOf(s: Strike, time: number): number {
   if (time < s.startup) return Math.max(0, time) / s.startup;
   if (time < s.startup + s.active) return 1 + (time - s.startup) / s.active;
   return 2 + Math.min(1, (time - s.startup - s.active) / Math.max(s.recovery, 1e-3));
+}
+
+const _w = new Vector3();
+const _chest = new Quaternion();
+const _part = new Quaternion();
+const _goals = [new Quaternion(), new Quaternion(), new Quaternion()] as const;
+const SPREAD = [0.3, 0.65, 1] as const;
+
+/** Reads a clip time off its table. */
+function clock(table: CastPose['clock'], t: number): number {
+  let i = 0;
+  while (i < table.length - 2 && t > table[i + 1][0]) i++;
+  const [a, b] = [table[i], table[i + 1]];
+  return a[1] + ((b[1] - a[1]) * (t - a[0])) / (b[0] - a[0]);
 }
 
 /** Base poses and overlays for everything she does in a fight. */
@@ -48,6 +70,8 @@ export class Fighter {
   readonly daggers: Pair<number> = [0, 0];
   /** The same for the sword in her right hand. */
   sword = 0;
+  /** 0 to 1: how far each empty hand is closed. */
+  readonly fists: Pair<number> = [0, 0];
   /** 0 to 1: light gathered in the blades. */
   glow = 0;
   /** How far she is in her fighting stance. */
@@ -73,18 +97,26 @@ export class Fighter {
   private readonly cuts: Pair<Cut> = noCuts();
   current: Strike | null = null;
   private readonly fist: { bone: number; rot: Quaternion }[][];
+  private readonly bare: { bone: number; rot: Quaternion }[][];
   private readonly upper: { bone: number; spine: boolean }[] = [];
   private readonly free: Pair<number> = [1, 1];
   private breath = 0;
-  /** The spell being cast, on the clock of its clip. */
-  private spell: { clip: ClipName; time: number } | null = null;
+  /** The spell being cast, in seconds since the button at the speed the clips were made for. */
+  private spell: { pose: CastPose; time: number } | null = null;
+  /** How much of her upper body belongs to the cast. */
+  private castWeight = 0;
+  private readonly clipModel: ModelSpace;
+  private readonly castKeys = newChannels();
   private readonly aim = new Spring();
+  /** Height of the target as an angle, for the pointing arm. */
+  private readonly tilt = new Spring();
 
   constructor(data: KestrelData, poser: Poser) {
     this.data = data;
     this.sk = data.skeleton;
     this.poser = poser;
     this.model = new ModelSpace(this.sk);
+    this.clipModel = new ModelSpace(this.sk);
     this.base = new Pose(this.sk);
     this.written = new Pose(this.sk);
     this.idle = new Pose(this.sk);
@@ -107,6 +139,33 @@ export class Fighter {
       });
       return out;
     });
+    this.bare = (['l', 'r'] as const).map((side) => {
+      const { face, fingers } = readPalm(this.sk, side);
+      const axis = new Vector3().crossVectors(fingers, face).normalize();
+      const out: { bone: number; rot: Quaternion }[] = [];
+      const at = (n: string) => this.sk.restPos[this.sk.index(`${n}_${side}`)];
+      const across = at('pinky_01').clone().sub(at('index_01')).normalize();
+      for (const name of FINGERS) {
+        // The fingers lie next to each other instead of fanning out.
+        const along = at(`${name}_02`).clone().normalize();
+        const close = new Quaternion().setFromUnitVectors(along, along.clone().addScaledVector(across, -0.85 * along.dot(across)).normalize());
+        FIST.forEach((deg, j) => {
+          const rot = new Quaternion().setFromAxisAngle(axis, deg * DEG);
+          out.push({ bone: this.sk.index(`${name}_0${j + 1}_${side}`), rot: j === 0 ? rot.multiply(close) : rot });
+        });
+      }
+      // The thumb folds over the fingers: along the palm first, then across the knuckles towards the little finger.
+      const point = (f: number, p: number, a: number) => new Vector3().addScaledVector(fingers, f).addScaledVector(face, p).addScaledVector(across, a).normalize();
+      const goals = [point(0.6, 0.72, -0.2), point(0.45, 0.7, 0.55), point(0, 0.15, 1)];
+      const before = new Quaternion();
+      goals.forEach((goal, j) => {
+        const rest = at(`thumb_0${Math.min(3, j + 2)}`).clone().normalize();
+        const now = new Quaternion().setFromUnitVectors(rest, goal);
+        out.push({ bone: this.sk.index(`thumb_0${j + 1}_${side}`), rot: before.clone().invert().multiply(now) });
+        before.copy(now);
+      });
+      return out;
+    });
     for (let i = 0; i < this.sk.bodyCount; i++) {
       const n = this.sk.names[i];
       if (/^(spine|neck|head)/.test(n)) this.upper.push({ bone: i, spine: true });
@@ -125,7 +184,7 @@ export class Fighter {
 
   /** Starts the baked cast over whatever she is doing. */
   cast(kind: SpellKind): void {
-    this.spell = { clip: CASTS[kind], time: 0 };
+    this.spell = { pose: CASTS[kind], time: 0 };
   }
 
   get casting(): boolean {
@@ -136,29 +195,40 @@ export class Fighter {
   update(c: Character, view: View, dt: number, handsBusy: readonly [boolean, boolean]): boolean {
     const f = c.fight;
     this.breath += dt;
-    const alert = f.target || f.sinceFight < 2.2 || c.state === 'guard' || c.state === 'charge';
+    const alert = f.target || f.sinceFight < 2.2 || this.spell || c.state === 'guard' || c.state === 'charge';
     this.ready.update(alert && c.ground.on ? 1 : 0, alert ? 0.05 : 0.16, dt);
 
     let changed = false;
     if (this.spell) {
       const wait = Math.max(C.cast.release, 1e-3);
       this.spell.time += this.spell.time < RELEASE ? (dt * RELEASE) / wait : dt;
-      const long = view.speed > 1 || c.state !== 'ground' ? 0.5 : 0.95;
-      const over = this.spell.time > long || !['ground', 'squat', 'air'].includes(c.state);
-      if (over) {
+      // The arms come home on their own, so nothing has to be cut off. On the move they are needed sooner.
+      const moving = view.speed > 1 || c.state !== 'ground';
+      const [from, to] = moving ? [0.3, 0.52] : [0.36, 0.68];
+      this.castWeight = 1 - smoothstep(from, to, this.spell.time);
+      const cut = !['ground', 'squat', 'air'].includes(c.state);
+      if (cut || this.castWeight <= 0) {
         this.spell = null;
-        changed = true;
+        changed = cut;
       }
     }
     const t = f.cast?.target;
     const off = this.spell && t ? clamp(angleTo(view.yaw, Math.atan2(t.pos.x - view.pos.x, t.pos.z - view.pos.z)), -1.3, 1.3) : this.spell ? this.aim.x : 0;
     this.aim.update(off, 0.05, dt);
+    const flat = t ? Math.hypot(t.pos.x - view.pos.x, t.pos.z - view.pos.z) : 1;
+    this.tilt.update(this.spell && t ? clamp(Math.atan2(t.pos.y + t.height * 0.6 - view.pos.y - 1.3, Math.max(flat, 0.5)), -0.7, 0.7) : 0, 0.05, dt);
 
     for (const k of [0, 1] as const) {
-      const free = !handsBusy[k] && !(k === 1 && this.spell && this.spell.time < 0.45);
+      const free = !handsBusy[k] && !(k === 1 && this.spell && this.spell.time < 0.44);
       const fade = (now: number, here: boolean) => clamp(now + (here && free ? dt / 0.14 : -dt / 0.07), 0, 1);
       this.daggers[k] = fade(this.daggers[k], f.arms === 'daggers');
       if (k === 1) this.sword = fade(this.sword, f.arms === 'sword');
+    }
+    const punch = c.state === 'strike' && f.strike?.series === 'light';
+    for (const k of [0, 1] as const) {
+      // The left hand has nothing to hold next to a sword either.
+      const open = f.arms === 'daggers' || (k === 1 && (f.arms === 'sword' || this.spell !== null));
+      this.fists[k] = dampTo(this.fists[k], open ? 0 : punch ? 1 : 0.42 * saturate(this.ready.x), punch ? 0.012 : 0.05, dt);
     }
     const heavy = c.state === 'strike' && f.strike?.series === 'heavy' ? f.strike.charge * (1 - smoothstep(0.2, 0.5, view.time)) : 0;
     this.glow = dampTo(this.glow, c.state === 'charge' ? f.charge : heavy, c.state === 'charge' ? 0.02 : 0.06, dt);
@@ -172,6 +242,13 @@ export class Fighter {
     const { written } = this;
     written.copy(this.idle);
     this.sampleStance(c);
+    if (this.spell) {
+      // The cast moves her hips and feet. Everything above comes from the overlay.
+      const stage = this.castStage();
+      this.spell.pose.body.sample(stage, this.castKeys);
+      const w = smoothstep(0, 0.35, stage) * (1 - smoothstep(2.6, 3, stage));
+      for (let i = 0; i < 40; i++) if (i < 6 || i >= 22) this.keys[i] = lerp(this.keys[i], this.castKeys[i], w);
+    }
     this.breathe();
     this.poser.write(this.keys, written);
     this.poser.stand(this.keys, written, this.model, [1, 1]);
@@ -225,19 +302,80 @@ export class Fighter {
       for (const u of this.upper) if (u.spine) nlerp(out.rot[u.bone], clip.rot[u.bone], share);
       for (let m = 0; m < out.face.length; m++) out.face[m] = lerp(out.face[m], clip.face[m], 0.8);
     }
-    if (this.spell) {
-      const clip = this.data.clips[this.spell.clip].sample(this.spell.time, this.base);
-      const whole = 1 - Math.max(running, saturate(this.ready.x), c.ground.on ? 0 : 1);
-      if (whole > 0.01) out.blend(clip, whole);
-      for (const u of this.upper) nlerp(out.rot[u.bone], clip.rot[u.bone], 1);
-      out.face.set(clip.face);
-      if (Math.abs(this.aim.x) > 0.01) for (const s of [this.sk.b.spine_01, this.sk.b.spine_02, this.sk.b.spine_03]) add(out, s, UP, this.aim.x / 3);
+    if (this.spell) this.throwSpell(this.spell, c.fight.arms === 'daggers', out);
+  }
+
+  /** 0 to 1 until the spell leaves, 1 to 2 the recoil, 2 to 3 the way back. */
+  private castStage(): number {
+    const t = this.spell!.time;
+    return t < RELEASE ? t / RELEASE : t < RELEASE + RECOIL ? 1 + (t - RELEASE) / RECOIL : 2 + Math.min(1, (t - RELEASE - RECOIL) / RETURN);
+  }
+
+  /**
+   * The baked cast from the hips up. Her chest stands the way it does in the clip, whatever the hips
+   * below are busy with, turned to the target on top of that. Without it a stance or a strafe
+   * twists the throw away from where the spell goes.
+   */
+  private throwSpell({ pose, time }: { pose: CastPose; time: number }, armed: boolean, out: Pose): void {
+    const { b } = this.sk;
+    const { model, clipModel, base, written, castKeys } = this;
+    const w = this.castWeight;
+    const stage = this.castStage();
+    const clip = this.data.clips[pose.clip].sample(clock(pose.clock, time), base);
+    clipModel.solve(clip);
+    written.copy(out);
+    for (const u of this.upper) written.rot[u.bone].copy(clip.rot[u.bone]);
+
+    // Arms drawn back by the keys, let go into the clip
+    pose.body.sample(stage, castKeys);
+    const early = smoothstep(0, 0.35, stage);
+    const away = smoothstep(0.55, 1, stage);
+    const draw = early * (1 - away);
+    const held = pose.hold * early * away * (1 - smoothstep(1.4, 2, stage));
+    if (draw + held > 0.01) {
+      this.poser.writeArms(castKeys, this.idle);
+      for (const u of this.upper) if (!u.spine) {
+        const right = this.sk.names[u.bone].endsWith('_r');
+        if (/^(clavicle|upperarm|lowerarm)/.test(this.sk.names[u.bone])) nlerp(written.rot[u.bone], this.idle.rot[u.bone], draw * pose.draw[right ? 0 : 1] + (right ? held : 0));
+      }
     }
+
+    // Chest: where the clip has it, plus the keys, plus the way to the target
+    model.solve(written);
+    bodyTurn(castKeys[6] - READY.spine![0], castKeys[7] - READY.spine![1], castKeys[8] - READY.spine![2], _q);
+    _chest.setFromAxisAngle(UP, this.aim.x).multiply(_q).multiply(clipModel.rot[b.spine_03]);
+    _q.copy(model.rot[b.spine_03]).invert().premultiply(_chest);
+    // Spread over the three joints of her spine
+    const goals = SPREAD.map((share, i) => _goals[i].identity().slerp(_q, share).multiply(model.rot[[b.spine_01, b.spine_02, b.spine_03][i]]));
+    [b.spine_01, b.spine_02, b.spine_03].forEach((bone, i) => setModelRotation(this.sk, written, model, bone, goals[i]));
+    model.solve(written);
+    this.watch(written, 0.8, this.aim.x);
+
+    // The arm points where the spell flies
+    const exact = pose.point * smoothstep(0.7, 1, stage) * (1 - smoothstep(1.3, 2, stage));
+    if (exact > 0.01) {
+      _v.subVectors(model.pos[b.hand_r], model.pos[b.upperarm_r]).normalize();
+      const rise = pose.arc ? Math.asin(clamp(_v.y, -1, 1)) : this.tilt.x;
+      _w.set(Math.sin(this.aim.x + 0.03) * Math.cos(rise), Math.sin(rise), Math.cos(this.aim.x + 0.03) * Math.cos(rise));
+      _q.setFromUnitVectors(_v, _w);
+      const angle = 2 * Math.acos(clamp(Math.abs(_q.w), 0, 1));
+      _part.identity().slerp(_q, exact * Math.min(1, 0.7 / Math.max(angle, 1e-3))).multiply(model.rot[b.upperarm_r]);
+      setModelRotation(this.sk, written, model, b.upperarm_r, _part);
+      model.solve(written);
+    }
+    if (armed) {
+      // The left dagger only, the right one is gone while the hand is needed.
+      castKeys.fill(0, 43, 46);
+      this.poser.aimBlades(castKeys, written, model, this.grips);
+    }
+    for (const u of this.upper) nlerp(out.rot[u.bone], written.rot[u.bone], w);
+    for (let m = 0; m < out.face.length; m++) out.face[m] = lerp(out.face[m], clip.face[m], w);
   }
 
   /** Closes her hands around what she holds. */
   grip(out: Pose): void {
     for (const k of [0, 1] as const) {
+      if (this.fists[k] > 0.01) for (const f of this.bare[k]) nlerp(out.rot[f.bone], f.rot, this.fists[k]);
       const w = smoothstep(0.1, 0.8, k === 1 ? Math.max(this.daggers[1], this.sword) : this.daggers[0]);
       if (w > 0) for (const f of this.fist[k]) nlerp(out.rot[f.bone], f.rot, w);
     }
@@ -267,6 +405,7 @@ export class Fighter {
     this.steps(pose, now);
     this.poser.stand(this.keys, written, this.model, this.free, this.lifts);
     if (s.arms !== 'hands') this.poser.aimBlades(this.keys, written, this.model, this.grips, this.cutting(now, this.cuts));
+    if (!pose.spins) this.watch(written, C.chain.eyes);
     if (mirrored) {
       out.mirrorFrom(written, this.sk);
       this.contact.reverse();
@@ -361,6 +500,18 @@ export class Fighter {
       if (mirrored) out.x = -out.x;
       out.applyQuaternion(model.rot[at]).add(model.pos[at]);
       if (mirrored) out.x = -out.x;
+    }
+  }
+
+  /** Turns neck and head back towards the target, however far the shoulders went around. Needs `model` solved. */
+  private watch(out: Pose, weight: number, at = 0): void {
+    const { b } = this.sk;
+    const { model } = this;
+    _v.set(0, 0, 1).applyQuaternion(model.rot[b.head]);
+    const back = clamp(angleTo(Math.atan2(_v.x, _v.z), at), -1.3, 1.3) * weight;
+    for (const [bone, share] of [[b.neck_01, 0.45], [b.head, 0.55]] as const) {
+      model.solveOne(out, bone);
+      setModelRotation(this.sk, out, model, bone, _q.setFromAxisAngle(UP, back * share).multiply(model.rot[bone]));
     }
   }
 

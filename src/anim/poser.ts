@@ -382,6 +382,12 @@ export class Poser {
     this.leg('r', ch, 27, out);
   }
 
+  /** Only the arms, for a pose whose body comes from somewhere else. */
+  writeArms(ch: Float32Array, out: Pose): void {
+    this.arm('l', ch, 12, out);
+    this.arm('r', ch, 17, out);
+  }
+
   private arm(side: Side, ch: Float32Array, o: number, out: Pose): void {
     const { b } = this.sk;
     const s = side === 'l' ? 1 : -1;

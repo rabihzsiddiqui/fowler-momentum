@@ -70,7 +70,8 @@ class Bolt {
   }
 
   begin(shot: Shot, hand: Vector3): void {
-    this.offset.subVectors(hand, shot.pos).clampLength(0, 1.2);
+    // The shot may have flown for a tick already. Measured from where it began, or it is drawn behind her hand at first.
+    this.offset.subVectors(hand, shot.prev).clampLength(0, 1.2);
     this.time = 0;
     this.object.visible = true;
     this.ribbon.clear();
