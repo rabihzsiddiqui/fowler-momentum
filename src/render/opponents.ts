@@ -9,6 +9,7 @@ import type { KestrelData } from '../anim/kestrel';
 import type { CollisionWorld } from '../physics/world';
 import type { Battle } from '../sim/combat/battle';
 import type { Foe } from '../sim/combat/foe';
+import { dress } from './dress';
 
 const FAR = 70;
 
@@ -85,6 +86,7 @@ export class Opponents {
         actor.assign(foe);
       } else {
         actor = new FoeActor(this.data, foe);
+        dress(actor.object, 0.7);
         this.object.add(actor.object);
         if (foe.kind === 'dummy') {
           const mesh = new Mesh(this.stand.shape, this.stand.material);

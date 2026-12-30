@@ -21,8 +21,10 @@ export function pulse(e: SimEvent, away = 0): Pulse | null {
       return [e.down ? 1 : 0.8, 0.8, e.down ? 0.32 : 0.2];
     case 'guard':
       return e.what === 'up' ? null : e.what === 'break' ? [1, 0.8, 0.3] : [0.45, 0.5, 0.12];
-    case 'slam':
-      return [saturate(7 / Math.max(5, away)) * 0.8, 0.2, 0.22];
+    case 'slam': {
+      const k = saturate(7 / Math.max(5, away));
+      return [k * 0.8, k * 0.2, 0.22];
+    }
     case 'dive':
       return e.landed ? [0.7, 0.4, 0.16] : null;
     case 'charged':

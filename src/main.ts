@@ -3,6 +3,7 @@ import { loadKestrel } from './anim/kestrel';
 import { startHandheld } from './config';
 import { handheld } from './core/screen';
 import { Game } from './game';
+import { loadSkins } from './level/textures';
 
 const status = document.querySelector<HTMLElement>('#status')!;
 
@@ -10,7 +11,8 @@ const status = document.querySelector<HTMLElement>('#status')!;
 if (handheld()) startHandheld();
 
 try {
-  const game = new Game(document.querySelector<HTMLCanvasElement>('#view')!, await loadKestrel());
+  const [kestrel, skins] = await Promise.all([loadKestrel(), loadSkins()]);
+  const game = new Game(document.querySelector<HTMLCanvasElement>('#view')!, kestrel, skins);
   (window as unknown as { game: Game }).game = game;
   status.remove();
   // `?manual` hands the clock to a test script.

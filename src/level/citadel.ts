@@ -4,11 +4,12 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/world';
+import { layMist } from '../render/mist';
 import { Baker } from './bake';
 import { type BoxPart, type LevelBuilder, type Prop, brackets } from './builder';
 import { labelMesh } from './greybox';
 import { Chunk, addArc, addBlock } from './masonry';
-import { type FarShadow, LAMPS, color, surface } from './surface';
+import { type FarShadow, STONE, color, surface } from './surface';
 import { type Skins, TILE } from './textures';
 
 const UP = new Vector3(0, 1, 0);
@@ -238,7 +239,7 @@ function runeMaterial(map: Texture, hex: number, power: number, wave: number): S
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
-    uniforms: { map: { value: map }, color: { value: color(hex, power) }, time: CLOCK, lamps: LAMPS },
+    uniforms: { map: { value: map }, color: { value: color(hex, power) }, time: CLOCK, lamps: STONE.lamps },
     vertexShader: 'varying vec2 p; varying float far; void main() { p = uv; vec4 v = modelViewMatrix * vec4(position, 1.0); far = -v.z; gl_Position = projectionMatrix * v; }',
     fragmentShader: `
       varying vec2 p; varying float far; uniform sampler2D map; uniform vec3 color; uniform float time; uniform float lamps;
@@ -273,7 +274,7 @@ function halos(points: { at: Vector3; size: number; color: Color; flame: number 
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
-    uniforms: { time: CLOCK, lamps: LAMPS },
+    uniforms: { time: CLOCK, lamps: STONE.lamps },
     vertexShader: `
       attribute vec4 at; attribute vec4 tone; varying vec2 p; varying vec4 c; varying float seed; varying float far;
       void main() {
@@ -366,7 +367,7 @@ class Monument {
   constructor(at: Vector3, size: number) {
     this.object.position.copy(at);
     const crystal = new ShaderMaterial({
-      uniforms: { time: CLOCK, lamps: LAMPS },
+      uniforms: { time: CLOCK, lamps: STONE.lamps },
       vertexShader: 'varying vec3 v; varying vec3 w; void main() { v = (modelViewMatrix * vec4(position, 1.0)).xyz; w = position; gl_Position = projectionMatrix * vec4(v, 1.0); }',
       fragmentShader: `
         varying vec3 v; varying vec3 w; uniform float time; uniform float lamps;
@@ -428,15 +429,14 @@ export class Citadel {
 
     const baker = new Baker(world, level.lamps);
     const c = { paving: new Chunk(), ashlar: new Chunk(), slate: new Chunk(), roof: new Chunk(), wood: new Chunk(), gold: new Chunk(), line: new Chunk(), core: new Chunk(), runes: new Chunk() };
-    const shared = { envMap: env, envMapIntensity: 1 };
-    const gold = surface({ ...shared, color: 0xd79c45, metalness: 1, roughness: 0.34, envMapIntensity: 2.6 }, far);
+    const shared = { envMap: env, envMapIntensity: 1.35 };
     const materials = {
-      paving: surface({ ...shared, skin: skins.paving, rough: [0.95, 0.62] }, far),
-      ashlar: surface({ ...shared, skin: skins.ashlar, rough: [1, 0.78] }, far),
-      slate: surface({ ...shared, skin: skins.slate, rough: [0.7, 0.3], envMapIntensity: 1.6 }, far),
-      roof: surface({ ...shared, skin: skins.roof, rough: [0.95, 0.5] }, far),
-      wood: surface({ ...shared, skin: skins.wood, rough: [1, 0.75] }, far),
-      gold,
+      paving: surface({ ...shared, skin: skins.paving, color: 0xd6d3dc, damp: 0.6 }, far),
+      ashlar: surface({ ...shared, skin: skins.ashlar, color: 0xc0bec9, damp: 0.7 }, far),
+      slate: surface({ ...shared, skin: skins.slate, color: 0xc8c8d4, damp: 0.5, envMapIntensity: 1.7 }, far),
+      roof: surface({ ...shared, skin: skins.roof }, far),
+      wood: surface({ ...shared, skin: skins.wood }, far),
+      gold: surface({ ...shared, color: 0xd79c45, metalness: 1, roughness: 0.34, envMapIntensity: 2.6 }, far),
     };
 
     // Floor
@@ -446,7 +446,8 @@ export class Citadel {
     const ground = new Chunk();
     ground.sheet(slab.center.clone().setY(y), new Vector3(w / 2, 0, 0), new Vector3(0, 0, d / 2), UP, [new Vector3(1, 0, 0), new Vector3(0, 0, 1)], 40);
     const floorLight = baker.floor(slab.center.x, slab.center.z, w, d, y);
-    const floor = new Mesh(ground.geometry(), surface({ ...shared, skin: skins.court, rough: [0.92, 0.5], floor: { map: floorLight, x: slab.center.x, z: slab.center.z, w, d } }, far));
+    layMist(slab.center.x, slab.center.z, w, d, floorLight.air);
+    const floor = new Mesh(ground.geometry(), surface({ ...shared, skin: skins.court, color: 0xc4c2ce, damp: 1, floor: { ...floorLight, x: slab.center.x, z: slab.center.z, w, d } }, far));
     floor.receiveShadow = true;
     floor.name = 'floor';
     this.object.add(floor);

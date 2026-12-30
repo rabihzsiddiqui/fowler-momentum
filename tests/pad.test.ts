@@ -1,0 +1,373 @@
+import { Vector3 } from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { C, applyChanges, changed, resetConfig, startHandheld } from '../src/config';
+import { Pad, brandOf } from '../src/core/pad';
+import { pulse } from '../src/core/rumble';
+import { type FakePad, fakePad, hands, plug } from './hands';
+import { Sim } from './sim';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetConfig();
+});
+
+const DT = 1 / 60;
+const read = (pad: Pad, seconds = DT, locked = false) => {
+  for (let t = 0; t < seconds - 1e-6; t += DT) pad.read(DT, locked);
+};
+function held(...pads: FakePad[]): Pad {
+  plug(...pads);
+  return new Pad();
+}
+
+describe('controller', () => {
+  it('gives every button its action, once per press', () => {
+    const hw = fakePad();
+    const pad = held(hw);
+    const table = [[0, 'jump'], [1, 'slide'], [2, 'strike'], [3, 'cast'], [4, 'slide'], [5, 'guard'], [6, 'lock'], [7, 'sprint'], [8, 'style'], [12, 'ember'], [13, 'weapon'], [14, 'bolt'], [15, 'ray']] as const;
+    for (const [i, action] of table) {
+      hw.press(i);
+      read(pad);
+      expect(pad.hit(action), action).toBe(true);
+      expect(pad.held(action), action).toBe(true);
+      read(pad);
+      expect(pad.hit(action), action).toBe(false);
+      expect(pad.held(action), action).toBe(true);
+      hw.let(i);
+      read(pad);
+      expect(pad.held(action), action).toBe(false);
+    }
+  });
+
+  it('ignores a stick near the middle and reaches full speed before the edge', () => {
+    const hw = fakePad();
+    const pad = held(hw);
+    hw.axes = [0.1, -0.08, 0.08, 0.06];
+    read(pad);
+    expect([pad.x, pad.y, pad.yaw, pad.pitch, pad.used]).toEqual([0, 0, 0, 0, false]);
+    // Worn sticks rarely get all the way out.
+    hw.axes = [0, -0.93, 0, 0];
+    read(pad);
+    expect(pad.y).toBeCloseTo(1);
+    // Round, so a corner is no faster.
+    hw.axes = [1, -1, 0, 0];
+    read(pad);
+    expect(Math.hypot(pad.x, pad.y)).toBeCloseTo(1);
+    // Nothing jumps where the dead zone ends.
+    hw.axes = [0, -(C.pad.dead + 0.01), 0, 0];
+    read(pad);
+    expect(pad.y).toBeLessThan(0.03);
+    expect(pad.y).toBeGreaterThan(0);
+  });
+
+  it('turns the camera finely near the middle, and faster once the stick stays at the edge', () => {
+    const hw = fakePad();
+    const pad = held(hw);
+    const speed = (x: number, wait = 0) => {
+      hw.axes[2] = x;
+      if (wait) read(pad, wait);
+      read(pad);
+      return (pad.yaw / DT) * (180 / Math.PI);
+    };
+    expect(speed(1)).toBeCloseTo(C.pad.turn, 0);
+    expect(speed(0.5)).toBeLessThan(C.pad.turn * 0.35);
+    expect(speed(1, 1)).toBeCloseTo(C.pad.turn * (1 + C.pad.boost), 0);
+    hw.axes[2] = 0;
+    hw.axes[3] = 1;
+    read(pad);
+    const down = pad.pitch;
+    C.pad.invert = true;
+    read(pad);
+    expect(pad.pitch).toBeCloseTo(-down);
+  });
+
+  it('keeps sprinting after a click on the stick until the stick is let go', () => {
+    const hw = fakePad();
+    const pad = held(hw);
+    hw.axes[1] = -1;
+    hw.press(10);
+    read(pad);
+    hw.let(10);
+    read(pad, 0.5);
+    expect(pad.held('sprint')).toBe(true);
+    hw.axes[1] = 0;
+    read(pad);
+    hw.axes[1] = -1;
+    read(pad);
+    expect(pad.held('sprint')).toBe(false);
+  });
+
+  it('counts a trigger from its threshold and does not let it flutter', () => {
+    const hw = fakePad();
+    const pad = held(hw);
+    hw.press(7, 0.2);
+    read(pad);
+    expect(pad.held('sprint')).toBe(false);
+    hw.press(7, 0.32);
+    read(pad);
+    hw.press(7, 0.25);
+    read(pad);
+    expect(pad.held('sprint')).toBe(true);
+    hw.press(7, 0.1);
+    read(pad);
+    expect(pad.held('sprint')).toBe(false);
+    // Some report the trigger as a plain button.
+    hw.buttons[6] = { pressed: true, touched: true, value: 0 };
+    read(pad);
+    expect(pad.held('lock')).toBe(true);
+  });
+
+  it('tells a tap on menu from holding it', () => {
+    const hw = fakePad();
+    const pad = held(hw);
+    hw.press(9);
+    read(pad, 0.2);
+    expect(pad.menu).toBe(null);
+    hw.let(9);
+    read(pad);
+    expect(pad.menu).toBe('tap');
+    read(pad);
+    expect(pad.menu).toBe(null);
+
+    hw.press(9);
+    const seen: unknown[] = [];
+    for (let t = 0; t < 2; t += DT) {
+      read(pad);
+      if (pad.menu) seen.push(pad.menu);
+    }
+    hw.let(9);
+    read(pad);
+    expect([...seen, pad.menu]).toEqual(['hold', null]);
+  });
+
+  it('changes the target once per push of the right stick, and only while locked', () => {
+    const hw = fakePad();
+    const pad = held(hw);
+    const flicks = (seconds: number, locked = true) => {
+      const out: number[] = [];
+      for (let t = 0; t < seconds; t += DT) {
+        read(pad, DT, locked);
+        if (pad.flick) out.push(pad.flick);
+      }
+      return out;
+    };
+    hw.axes[2] = 1;
+    expect(flicks(0.5)).toEqual([-1]);
+    hw.axes[2] = 0;
+    expect(flicks(0.1)).toEqual([]);
+    hw.axes[2] = -1;
+    expect(flicks(0.5)).toEqual([1]);
+    hw.axes[2] = 0;
+    flicks(0.1);
+    // A push from before the lock is no choice of target.
+    hw.axes[2] = 1;
+    expect([...flicks(0.2, false), ...flicks(0.2)]).toEqual([]);
+  });
+
+  it('listens to the controller in use, whatever else is plugged in', () => {
+    const drifting = fakePad('Old pad', 0);
+    drifting.axes = [0.3, 0.2, 0, 0];
+    const wheel = fakePad('Wheel', 1);
+    wheel.mapping = '';
+    wheel.axes = [0, 0, 1, -1, 1, 1];
+    const mine = fakePad('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', 2);
+    const pad = held(drifting, wheel, mine);
+    read(pad);
+    expect(pad.used).toBe(false);
+    mine.axes[1] = -1;
+    read(pad);
+    expect([pad.used, pad.brand, pad.y]).toEqual([true, 'playstation', 1]);
+    mine.axes[1] = 0;
+    read(pad);
+    expect([pad.x, pad.y, pad.brand]).toEqual([0, 0, 'playstation']);
+    // Its battery dies with a button down.
+    mine.press(7);
+    read(pad);
+    mine.connected = false;
+    read(pad);
+    expect(pad.held('sprint')).toBe(false);
+  });
+
+  it('does not take the triggers of an unknown controller for a stick', () => {
+    const odd = fakePad('Unknown');
+    odd.mapping = '';
+    odd.axes = [0, 0, -1, 0, 0, -1];
+    const pad = held(odd);
+    odd.press(0);
+    read(pad, 0.5);
+    expect([pad.yaw, pad.pitch]).toEqual([0, 0]);
+    expect(pad.held('jump')).toBe(true);
+  });
+
+  it('says so when the page may not read controllers, and lives without the whole feature', () => {
+    vi.stubGlobal('navigator', { getGamepads: () => { throw new Error('SecurityError'); } });
+    const pad = new Pad();
+    read(pad);
+    expect(pad.refused).toBe(true);
+    vi.stubGlobal('navigator', {});
+    read(pad);
+    expect(pad.refused).toBe(false);
+    pad.rumble(1, 1, 0.1);
+  });
+
+  it('knows the names on the buttons', () => {
+    const names: Record<string, string> = {
+      'Xbox 360 Controller (XInput STANDARD GAMEPAD)': 'xbox',
+      '045e-0b13-Xbox Wireless Controller': 'xbox',
+      'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)': 'playstation',
+      '54c-ce6-DualSense Wireless Controller': 'playstation',
+      'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)': 'nintendo',
+      '57e-2009-Pro Controller': 'nintendo',
+      '8BitDo Ultimate Controller': 'xbox',
+    };
+    for (const [id, brand] of Object.entries(names)) expect(brandOf(id), id).toBe(brand);
+  });
+
+  it('shakes in proportion to the slider', () => {
+    const hw = fakePad();
+    const pad = held(hw);
+    read(pad);
+    pad.rumble(1, 0.5, 0.2);
+    expect(hw.rumbles).toEqual([{ duration: 200, strongMagnitude: C.pad.rumble, weakMagnitude: C.pad.rumble / 2 }]);
+    C.pad.rumble = 0;
+    pad.rumble(1, 1, 1);
+    expect(hw.rumbles).toHaveLength(1);
+  });
+});
+
+describe('what the hands feel', () => {
+  const at = new Vector3();
+  const strength = (p: ReturnType<typeof pulse>) => (p ? (p[0] + p[1]) * p[2] : 0);
+
+  it('grows with the weight of the moment', () => {
+    const hit = (weight: 'light' | 'finisher' | 'heavy', drive = 0) => strength(pulse({ type: 'hit', at, dir: at, weight, drive } as never));
+    expect(hit('light')).toBeGreaterThan(0);
+    expect(hit('finisher')).toBeGreaterThan(hit('light'));
+    expect(hit('heavy')).toBeGreaterThan(hit('finisher'));
+    expect(hit('light', 1)).toBeGreaterThan(hit('light'));
+    const near = strength(pulse({ type: 'slam', at } as never, 1));
+    expect(strength(pulse({ type: 'slam', at } as never, 30))).toBeLessThan(near / 3);
+  });
+
+  it('leaves the small things alone', () => {
+    const land = (impact: number) => pulse({ type: 'land', kind: 'soft', impact, fall: 0 } as never);
+    expect(land(6)).toBe(null);
+    expect(land(14)).not.toBe(null);
+    expect(pulse({ type: 'jump', wall: false } as never)).toBe(null);
+  });
+});
+
+describe('controller in her hands', () => {
+  it('runs where the camera looks, sprints and jumps', () => {
+    const hw = fakePad();
+    const { input, play } = hands(hw);
+    const s = Sim.flat().place(0, 0, 0);
+    input.yaw = Math.PI / 2;
+    hw.axes[1] = -1;
+    play(s, 0.5);
+    expect(input.device).toBe('pad');
+    expect(s.c.vel.x).toBeGreaterThan(C.run.speed * 0.9);
+    expect(Math.abs(s.c.vel.z)).toBeLessThan(0.2);
+    hw.press(7);
+    play(s, 1.2);
+    expect(s.c.speed).toBeGreaterThan(C.sprint.speed * 0.97);
+    hw.press(0);
+    play(s, 0.1);
+    expect(s.c.state).toBe('air');
+  });
+
+  it('walks when the stick is only tilted', () => {
+    const hw = fakePad();
+    const { play } = hands(hw);
+    const s = Sim.flat().place(0, 0, 0);
+    hw.axes[1] = -0.5;
+    play(s, 1);
+    expect(s.c.speed).toBeGreaterThan(1);
+    expect(s.c.speed).toBeLessThan(C.run.speed * 0.7);
+  });
+
+  it('strikes with the same thumb out of a slide that a finger holds', () => {
+    const hw = fakePad();
+    const { play } = hands(hw);
+    const s = Sim.flat().place(0, 0, 0);
+    s.c.fight.style = 'light';
+    hw.axes[1] = -1;
+    hw.press(7);
+    play(s, 1.2);
+    hw.press(4);
+    play(s, 0.2);
+    expect(s.c.state).toBe('slide');
+    hw.press(2);
+    play(s, 0.1);
+    expect(s.all('strike').map((e) => e.strike.rush)).toEqual(['slide']);
+  });
+
+  it('brings the camera behind her with a click on the right stick, and with the lock button when nobody is near', () => {
+    for (const button of [11, 6]) {
+      const hw = fakePad();
+      const { input, play } = hands(hw);
+      const s = Sim.flat().place(0, 0, 0, 90);
+      input.yaw = -1;
+      hw.press(button);
+      play(s, 0.1);
+      hw.let(button);
+      play(s, 0.5);
+      expect(input.yaw).toBeCloseTo(s.c.yaw, 1);
+    }
+  });
+
+  it('hands over to the keyboard and back', () => {
+    const hw = fakePad();
+    const { input, key, play } = hands(hw);
+    const s = Sim.flat().place(0, 0, 0);
+    expect(input.device).toBe('keys');
+    expect(input.trailing).toBe(null);
+    hw.press(0);
+    play(s, 0.1);
+    expect(input.device).toBe('pad');
+    expect(input.trailing).toBe(C.pad);
+    hw.let(0);
+    play(s, 0.1);
+    key('keydown', 'KeyW');
+    play(s, 0.5);
+    expect(input.device).toBe('keys');
+    expect(s.c.speed).toBeGreaterThan(3);
+  });
+
+  it('asks for the last gate with menu, and for a new lap when it is held', () => {
+    const hw = fakePad();
+    const { input, play } = hands(hw);
+    const asked: string[] = [];
+    input.onKey = (code) => asked.push(code);
+    const s = Sim.flat().place(0, 0, 0);
+    hw.press(9);
+    play(s, 0.1);
+    hw.let(9);
+    play(s, 0.1);
+    hw.press(9);
+    play(s, 1);
+    hw.let(9);
+    play(s, 0.1);
+    expect(asked).toEqual(['KeyR', 'KeyT']);
+  });
+});
+
+describe('what a phone starts with', () => {
+  afterEach(() => startHandheld(false));
+
+  it('is a lighter look, and only what the player changed is saved', () => {
+    const [sharp, full] = [C.look.sharpness, C.shading.full];
+    startHandheld();
+    expect(C.look.sharpness).toBeLessThan(sharp);
+    expect([full, C.shading.full]).toEqual([true, false]);
+    expect(changed()).toEqual({});
+    C.look.sharpness = sharp;
+    expect(changed()).toEqual({ look: { sharpness: sharp } });
+    resetConfig();
+    expect(C.look.sharpness).toBeLessThan(sharp);
+    applyChanges({ shading: { full: true } });
+    expect(C.shading.full).toBe(true);
+    startHandheld(false);
+    expect([C.look.sharpness, C.shading.full]).toEqual([sharp, full]);
+  });
+});

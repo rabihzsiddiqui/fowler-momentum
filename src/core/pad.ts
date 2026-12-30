@@ -187,9 +187,9 @@ export class Pad {
 /** 0 inside the part that does nothing, 1 at the edge. */
 const stick = (far: number, dead: number) => (far <= dead ? 0 : saturate((far - dead) / Math.max(0.01, C.pad.edge - dead)));
 
-/** Browsers name a controller by its maker's number, its product name, or both. */
+/** Browsers name a controller by its maker's number, its product name, or both. Firefox leaves out leading zeros. */
 export function brandOf(id: string): PadBrand {
-  if (/054c|playstation|dualshock|dualsense|sony|^wireless controller/i.test(id)) return 'playstation';
-  if (/057e|nintendo|switch|joy-?con/i.test(id)) return 'nintendo';
+  if (/\b0?54c\b|playstation|dualshock|dualsense|sony|^wireless controller/i.test(id)) return 'playstation';
+  if (/\b0?57e\b|nintendo|switch|joy-?con/i.test(id)) return 'nintendo';
   return 'xbox';
 }

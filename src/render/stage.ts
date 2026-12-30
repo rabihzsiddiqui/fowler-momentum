@@ -1,13 +1,27 @@
 import {
-  ACESFilmicToneMapping, Color, DirectionalLight, Fog, HemisphereLight, MathUtils, PCFShadowMap, PMREMGenerator, type PerspectiveCamera, PointLight, Scene, type Texture, Vector3, WebGLRenderer,
+  ACESFilmicToneMapping, Color, DirectionalLight, Fog, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, type PerspectiveCamera, PointLight, Scene, SphereGeometry, type Texture, Vector3, WebGLRenderer,
 } from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { C } from '../config';
 import { damp } from '../core/math';
 import type { Lamp } from '../level/builder';
-import { FarShadow, LAMPS } from '../level/surface';
-import { MOONLIGHT, Sky, brewFog } from './night';
+import { FarShadow, STONE } from '../level/surface';
+import { lightFigures } from './dress';
+import { MIST, MIST_TONE, brewFog, lookThrough } from './mist';
+import { MOONLIGHT, Sky } from './night';
 import { Post } from './post';
+import { Shimmer } from './shimmer';
+import { brewSpellLight } from './spellLight';
+
+/** What the moonlit ground throws back up, and the mist in the moonlight. */
+const BOUNCE = 0x5c6288;
+const MOONLIT = new Color(0.1, 0.125, 0.3);
+
+/** What polished metal finds in the night besides the sky. */
+const GLOWS = [
+  { color: 0xccd6f5, much: 9, at: MOONLIGHT, size: 1.3 },
+  { color: 0xffc58a, much: 4.5, at: new Vector3(6, 2, -6), size: 1.7 },
+  { color: 0x7a55ff, much: 2.5, at: new Vector3(-7, 0, -5), size: 1.45 },
+];
 
 /** Lamps that really shine at the same time. The stone has all of them baked in, these are for her and her opponents. */
 const REAL = 3;
@@ -24,6 +38,7 @@ export class Stage {
   private readonly ambient = new HemisphereLight(0x6f8be0, 0x2f2a4a, 1);
   private readonly real = Array.from({ length: REAL }, () => ({ light: new PointLight(0xffffff, 0, 1, 2), lamp: null as Lamp | null }));
   private readonly sky = new Sky();
+  readonly shimmer = new Shimmer();
   private readonly post = new Post();
   private readonly size = { w: 1, h: 1 };
   /** Share of the full resolution. Drops when frames get slow. */
@@ -38,6 +53,7 @@ export class Stage {
 
   constructor(canvas: HTMLCanvasElement) {
     brewFog();
+    brewSpellLight();
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: new URLSearchParams(location.search).has('manual') });
     const { renderer, scene } = this;
     renderer.toneMapping = ACESFilmicToneMapping;
@@ -52,8 +68,13 @@ export class Stage {
     const outside = new Scene();
     outside.add(this.sky.object);
     this.nightEnv = pmrem.fromScene(outside, 0.02).texture;
-    // Her gold needs something bright to reflect, so she keeps the light of a studio.
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    // Her gold and her blades need something bright to reflect, so they also get a larger moon, a fire and a violet glow.
+    for (const { color, much, at, size } of GLOWS) {
+      const ball = new Mesh(new SphereGeometry(size, 12, 8), new MeshBasicMaterial({ color: new Color(color).multiplyScalar(much) }));
+      ball.position.copy(at).setLength(8);
+      outside.add(ball);
+    }
+    scene.environment = pmrem.fromScene(outside, 0.01).texture;
     pmrem.dispose();
     this.farShadow = new FarShadow(Math.min(4096, renderer.capabilities.maxTextureSize));
 
@@ -143,6 +164,12 @@ export class Stage {
     this.quality = Math.max(0.45, this.quality * 0.8);
   }
 
+  /** Finds out again how fast this machine is. */
+  remeasure(): void {
+    this.useless = false;
+    this.before = this.seconds = this.times.length = 0;
+  }
+
   /** `dt` is the time that passed for the picture, `raw` what the frame really took. */
   render(camera: PerspectiveCamera, around: Vector3, dt: number, raw: number): void {
     const { look } = C;
@@ -152,7 +179,14 @@ export class Stage {
     this.moon.intensity = look.moon;
     this.ambient.intensity = look.sky;
     this.scene.environmentIntensity = look.shine;
-    LAMPS.value = look.lamps;
+    STONE.lamps.value = look.lamps;
+    STONE.depth.value = C.shading.full ? C.stone.depth : 0;
+    lookThrough(C.shading.full);
+    STONE.damp.value = C.stone.damp;
+    STONE.bounce.value.set(BOUNCE).multiplyScalar(C.stone.bounce);
+    MIST.set(C.mist.amount, C.mist.height, C.mist.cover, MIST.w + dt);
+    MIST_TONE.set(MOONLIT.r * C.mist.light, MOONLIT.g * C.mist.light, MOONLIT.b * C.mist.light, C.mist.lamps * look.lamps);
+    lightFigures();
     const fog = this.scene.fog as Fog;
     fog.near = look.fogFrom;
     fog.far = look.fogDepth;
@@ -160,6 +194,7 @@ export class Stage {
     this.light(around, dt);
     this.sky.update(dt);
     this.renderer.info.reset();
-    this.post.render(this.renderer, this.scene, camera);
+    this.shimmer.update(camera, this.lamps, dt);
+    this.post.render(this.renderer, this.scene, camera, this.shimmer);
   }
 }
