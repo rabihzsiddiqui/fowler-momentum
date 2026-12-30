@@ -9,6 +9,8 @@ const _o = new Vector3();
 const _hit = new RayHit();
 const UP = new Vector3(0, 1, 0);
 
+/** Ways to look for the sky, along x and z for each metre up, and how much each counts. */
+const SKYWARD = [[0, 0, 0.4], [1, 0, 0.15], [-1, 0, 0.15], [0, 1, 0.15], [0, -1, 0.15]] as const;
 /** Distances at which the surroundings are felt, near to far. */
 const REACH = [0.09, 0.22, 0.5, 1.0, 1.9];
 
@@ -70,8 +72,16 @@ export class Baker {
     out[at + 3] = this.open(p, n);
   };
 
-  /** The same for a large flat floor, as textures: light with openness, and where the light comes from. */
-  floor(cx: number, cz: number, w: number, d: number, y: number, cell = 0.25): { map: DataTexture; way: DataTexture } {
+  /** How much of the sky shows above a place, 0 to 1. Below 0 for places inside of stone. */
+  private sky(p: Vector3): number {
+    if (this.world.distance(p, 0.2) < 0) return -1;
+    let seen = 0;
+    for (const [x, z, share] of SKYWARD) if (!this.world.raycast(p, _d.set(x, 1, z).normalize(), 9, _hit)) seen += share;
+    return seen;
+  }
+
+  /** The same for a large flat floor, as textures: light with openness, and where the light comes from. `air` is for the mist on it: light, and how much of the sky shows. */
+  floor(cx: number, cz: number, w: number, d: number, y: number, cell = 0.25): { map: DataTexture; way: DataTexture; air: DataTexture } {
     const nx = Math.round(w / cell);
     const nz = Math.round(d / cell);
     const half = 2;
@@ -110,6 +120,27 @@ export class Baker {
       t.needsUpdate = true;
       return t;
     };
-    return { map: texture(data, nx, nz), way: texture(Uint16Array.from(from, DataUtils.toHalfFloat), mx, mz) };
+    // A metre for each place is enough for the mist, as it has no sharp edges.
+    const ax = Math.round(w);
+    const az = Math.round(d);
+    const step = 1 / (half * cell);
+    const sky = new Float32Array(ax * az);
+    const air = new Uint16Array(ax * az * 4);
+    for (let j = 0; j < az; j++) for (let i = 0; i < ax; i++) sky[j * ax + i] = this.sky(p.set(cx - w / 2 + i + 0.5, y + 0.35, cz - d / 2 + j + 0.5));
+    for (let j = 0; j < az; j++) {
+      for (let i = 0; i < ax; i++) {
+        const k = j * ax + i;
+        const at = (Math.min(mz - 1, Math.round((j + 0.5) * step)) * mx + Math.min(mx - 1, Math.round((i + 0.5) * step))) * 4;
+        for (let c = 0; c < 3; c++) air[k * 4 + c] = DataUtils.toHalfFloat(light[at + c]);
+        let seen = sky[k];
+        if (seen < 0) {
+          // Inside of stone it goes on as it is next to it, so that no edge shows.
+          const around = [i > 0 ? sky[k - 1] : -1, i < ax - 1 ? sky[k + 1] : -1, j > 0 ? sky[k - ax] : -1, j < az - 1 ? sky[k + ax] : -1].filter((v) => v >= 0);
+          seen = around.length ? around.reduce((sum, v) => sum + v, 0) / around.length : 1;
+        }
+        air[k * 4 + 3] = DataUtils.toHalfFloat(seen);
+      }
+    }
+    return { map: texture(data, nx, nz), way: texture(Uint16Array.from(from, DataUtils.toHalfFloat), mx, mz), air: texture(air, ax, az) };
   }
 }

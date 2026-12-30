@@ -563,7 +563,7 @@ const schema = {
   },
   look: {
     exposure: [1.14, 0.2, 4, 0.01, 'Exposure'],
-    moon: [3.1, 0, 12, 0.05, 'Moonlight'],
+    moon: [3.7, 0, 12, 0.05, 'Moonlight'],
     sky: [1.7, 0, 6, 0.05, 'Light from the sky'],
     shine: [2.6, 0, 8, 0.05, 'Reflections on her and her opponents'],
     lamps: [1, 0, 4, 0.05, 'Lanterns and runes'],
