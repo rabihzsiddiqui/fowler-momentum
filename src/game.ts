@@ -263,7 +263,7 @@ export class Game {
     for (const e of player.events) {
       this.effects.handle(e, view);
       this.stirring.handle(e, view);
-      this.sound.handle(e);
+      this.sound.handle(e, player);
       this.hud.handle(e, player);
     }
     player.events.length = 0;
@@ -278,7 +278,7 @@ export class Game {
     }
     this.course.events.length = 0;
     this.lapClock.update(real);
-    this.sound.update(player.state === 'charge');
+    this.sound.update(player);
     const roll = player.state === 'wall' && player.wall!.run ? player.wall!.side * C.wall.camera * DEG : 0;
     const heavy = player.state === 'charge' ? player.fight.charge : player.state === 'strike' && player.fight.strike?.series === 'heavy' ? 1 : 0;
     // A blow freezes the fighters, the camera keeps breathing.

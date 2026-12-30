@@ -1,5 +1,5 @@
 import { type AnimationClip, type Bone, type Mesh, type MeshStandardMaterial, type SkinnedMesh, Group, Vector3 } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import url from '../../assets/kestrel.glb?url';
 import type { Cape } from './cape';
@@ -22,7 +22,10 @@ export interface KestrelData {
 }
 
 export async function loadKestrel(): Promise<KestrelData> {
-  const gltf = await new GLTFLoader().loadAsync(url);
+  return readKestrel(await new GLTFLoader().loadAsync(url));
+}
+
+export function readKestrel(gltf: GLTF): KestrelData {
   const root = gltf.scene.getObjectByName('root') as Bone;
   const skeleton = new Skeleton(root);
   const head = gltf.scene.getObjectByName('Head') as Mesh;
