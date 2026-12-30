@@ -129,7 +129,8 @@ export class Trails {
       track.along = 0;
     }
     if (light > 0.01) {
-      const steps = near ? clamp(Math.ceil(tip.distanceTo(track.tip) / PIECE), 1, MOST) : 1;
+      // Without a strike to trace there is only this picture and the last: the ribbon rounds the way between them.
+      const steps = near && traced ? clamp(Math.ceil(tip.distanceTo(track.tip) / PIECE), 1, MOST) : 1;
       const [offBase, offTip] = [new Vector3(), new Vector3()];
       if (traced) {
         // The difference between the bare strike and what is on the screen
@@ -142,10 +143,8 @@ export class Trails {
       const each = near ? (view.time - track.time) / steps : 1;
       for (let i = 1; i <= steps; i++) {
         const u = i / steps;
-        if (i === steps || !traced) {
-          if (i === steps) (p.copy(base), q.copy(tip));
-          else (p.lerpVectors(track.base, base, u), q.lerpVectors(track.tip, tip, u));
-        } else {
+        if (i === steps) (p.copy(base), q.copy(tip));
+        else {
           fighter.trace(track.time + (view.time - track.time) * u, bone, this.base, this.tip, p, q);
           _q.copy(this.wasTurned).slerp(animator.rotation, u);
           _w.lerpVectors(this.wasAt, animator.position, u);
