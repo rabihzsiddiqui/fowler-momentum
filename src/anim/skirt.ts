@@ -49,15 +49,18 @@ interface Knot extends GarmentBone {
   /** What legs, ground and walls made of that, seen from the hips, and how fast it changes. */
   bent: Vector3;
   bending: Vector3;
+  /** Where it would be now if nothing pushed it in this picture, and where it is. */
+  free: Vector3;
   at: Vector3;
   rot: Quaternion;
 }
 
 /**
  * A piece of a leg or a foot in the world, as plain numbers: joint, direction, length, two directions across,
- * and where the left-right and back-front directions of her hips point after swinging along with this piece.
+ * where the left-right and back-front directions of her hips point after swinging along with this piece, and
+ * how strictly the cloth has to stay on its outer side.
  */
-const ROD = 19;
+const ROD = 20;
 const RODS = 6;
 
 /** Points of the drawn cloth that are kept out of things, and how often per picture. */
@@ -74,6 +77,7 @@ const CLOSE = 0.05;
 const STIFF = 0.05;
 /** Legs push the cloth no faster than this (m/s). A trick can move a leg across her in one picture. */
 const FASTEST = 18;
+const SK: any = { twist: 0, h: 0.5, bend: 0, bh: 0, u: 0, soft: 0, ...((globalThis as any).SK ?? {}) };
 const IDENTITY = new Quaternion();
 const ZERO = new Vector3();
 const _v = new Vector3();
@@ -111,6 +115,7 @@ export class Skirt {
   private readonly body: number[];
   /** Pushes of this round and how easily each bone gives. */
   private readonly moves: Float32Array;
+  private readonly folds: Float32Array;
   private readonly gives: Float32Array;
   private readonly close = new Int16Array(POINTS);
   private closeCount = 0;
@@ -125,6 +130,8 @@ export class Skirt {
   private readonly legTurn: [Quaternion, Quaternion] = [new Quaternion(), new Quaternion()];
   private readonly legMove: [Vector3, Vector3] = [new Vector3(), new Vector3()];
   private fresh = true;
+  private loose = 1;
+  private sag = 0;
 
   constructor(sk: Skeleton, scene: Object3D) {
     this.sk = sk;
@@ -156,6 +163,7 @@ export class Skirt {
         want: new Vector3(),
         bent: new Vector3(),
         bending: new Vector3(),
+        free: new Vector3(),
         at: new Vector3(),
         rot: new Quaternion(),
       });
@@ -169,6 +177,7 @@ export class Skirt {
     this.body = [...new Set(bone)].filter((b) => b < sk.bodyCount);
     this.bones = new Float32Array((this.knots.length + this.body.length) * 12);
     this.moves = new Float32Array(this.knots.length * 3);
+    this.folds = new Float32Array(this.knots.length * 3);
     this.gives = Float32Array.from(this.knots, (k) => k.give);
     this.pull = new Float32Array(count * 8);
     this.pullOf = new Int16Array(count * 8).fill(-1);
@@ -225,22 +234,27 @@ export class Skirt {
     // Bends swing back by themselves.
     for (const k of this.knots) {
       settle(k.bent, k.bending, ZERO, cfg.halflife * (0.4 + 0.6 * k.along) * cfg.fall, cfg.bounce, dt);
-      k.at.copy(k.bent).applyQuaternion(this.hipRot).add(k.want);
+    }
+    this.unfold(damp(SK.u || cfg.unfold, dt));
+    if (SK.soft) this.soften(damp(SK.soft, dt));
+    for (const k of this.knots) {
+      k.free.copy(k.bent).applyQuaternion(this.hipRot).add(k.want);
+      k.at.copy(k.free);
     }
     let push = 0;
     for (let round = 0; round < ROUNDS || (push > DONE && round < MOST); round++) {
       this.link();
       this.aim();
       // Spreading and long pushes swing cloth into things it was nowhere near before. After those every point is looked at.
-      push = this.keepOut(input.solids, round <= EVEN || push > CLOSE);
+      push = this.keepOut(input.solids, true, round <= EVEN || push > CLOSE);
       if (round < EVEN) this.even();
     }
-    // A leg that a trick moves in one picture does not take the cloth along that fast.
-    const most = this.fresh || lying ? Infinity : FASTEST * dt;
-    for (const k of this.knots) {
-      _w.subVectors(k.at, k.want).applyQuaternion(this.hipInv).sub(k.bent);
-      if (_w.lengthSq() < most * most) continue;
-      k.at.copy(k.bent).add(_w.setLength(most)).applyQuaternion(this.hipRot).add(k.want);
+    if (!this.fresh && this.slow(FASTEST * dt)) {
+      push = Infinity;
+      for (let round = 0; push > DONE && round < MOST; round++) {
+        this.aim();
+        push = this.keepOut(input.solids, false, true);
+      }
     }
     this.aim();
     for (const k of this.knots) {
@@ -273,7 +287,11 @@ export class Skirt {
       } else _d.copy(this.toes[i - 4]).applyQuaternion(_q);
       rods[o + 6] = _d.length();
       _d.normalize().toArray(rods, o + 3);
-      swing(_d.applyQuaternion(this.hipInv), _q).premultiply(this.hipRot);
+      _d.applyQuaternion(this.hipInv);
+      // A leg that a trick throws far to the side or across the other one goes through the slits instead.
+      const aside = (i === 5 || i >> 1 === 1 ? -1 : 1) * _d.x;
+      rods[o + 19] = 1 - smoothstep(0.5, 0.8, aside) - smoothstep(0.25, 0.5, -aside);
+      swing(_d, _q).premultiply(this.hipRot);
       _v.set(1, 0, 0).applyQuaternion(_q).toArray(rods, o + 13);
       _v.set(0, 0, 1).applyQuaternion(_q).toArray(rods, o + 16);
     }
@@ -290,9 +308,10 @@ export class Skirt {
   /** Where the cloth hangs as long as nothing is in its way. */
   private hang(input: GarmentInput, dt: number, lying: boolean): void {
     const { pose, whip } = input;
-    // On the floor nothing holds the cloth up, but it must not wrap around her when she tumbles.
-    const loose = lying ? 0.6 : input.loose;
     const cfg = C.cloth;
+    const loose = (this.loose += (input.loose - this.loose) * (this.fresh ? 1 : damp(0.05, dt)));
+    // On the floor nothing holds the cloth up. It sinks onto her legs, but does not wrap around her when she tumbles.
+    this.sag += ((lying ? cfg.sag : 0) - this.sag) * (this.fresh ? 1 : damp(0.05, dt));
     const giving = damp(cfg.push, dt);
     yawOnly(this.turn, _r);
     const upright = _upright.copy(this.turn).invert().premultiply(_r);
@@ -324,6 +343,7 @@ export class Skirt {
       settle(k.offset, k.speed, _w, cfg.halflife * (0.45 + 0.55 * flex), cfg.bounce, dt);
       k.offset.clampLength(0, 0.1 + 0.55 * flex);
       k.want.add(k.offset);
+      k.want.y -= this.sag * flex;
     }
   }
 
@@ -331,7 +351,7 @@ export class Skirt {
   private followLegs(p: Knot, strength: number): void {
     const row = smoothstep(0, 0.3, p.along);
     if (row <= 0) return;
-    for (const k of [0, 1] as const) {
+    for (let k = 0; k < 2; k++) {
       const mine = k === 0 ? p.left : 1 - p.left;
       if (mine < 0.05) continue;
       const amount = this.legMove[k].length();
@@ -347,7 +367,9 @@ export class Skirt {
   private link(): void {
     for (const k of this.knots) {
       if (k.under >= 0) this.tie(k, this.knots[k.under], 0.84, 1.04);
-      if (k.along > 0.15) this.tie(k, this.knots[k.next], 0.5, 1.25);
+      if (k.along > 0.15) this.tie(k, this.knots[k.next], SK.h, 1.25);
+      if (SK.bend && k.under >= 0 && this.knots[k.under].under >= 0) this.tie(k, this.knots[this.knots[k.under].under], SK.bend, 1.1);
+      if (SK.bh && k.along > 0.15) this.tie(k, this.knots[this.knots[k.next].next], SK.bh, 1.25);
     }
   }
 
@@ -362,19 +384,50 @@ export class Skirt {
     b.at.addScaledVector(_d, b.give);
   }
 
+  /**
+   * A leg that a trick moves in one picture does not take the cloth along that fast.
+   * Returns true if anything was held back. Then it has to come out of the ground once more.
+   */
+  private slow(most: number): boolean {
+    let any = false;
+    for (const k of this.knots) {
+      _w.subVectors(k.at, k.want).applyQuaternion(this.hipInv).sub(k.bent);
+      if (_w.lengthSq() < most * most) continue;
+      k.at.copy(k.bent).add(_w.setLength(most)).applyQuaternion(this.hipRot).add(k.want);
+      any = true;
+    }
+    return any;
+  }
+
   /** Every bone turns with the cloth below it, because that is the cloth it carries. The seam stays as it is. */
   private aim(): void {
-    this.knots.forEach((k, i) => {
+    for (let i = 0; i < this.knots.length; i++) {
+      const k = this.knots[i];
       if (k.over < 0) k.rot.copy(k.heldRot);
       else {
         const a = k.under >= 0 ? k : this.knots[k.over];
         const b = k.under >= 0 ? this.knots[k.under] : k;
         _d.subVectors(b.held, a.held).normalize();
         _v.subVectors(b.at, a.at).normalize();
-        k.rot.setFromUnitVectors(_d, _v).multiply(k.heldRot);
+        k.rot.setFromUnitVectors(_d, _v);
+        if (SK.twist) {
+          // normal of the cloth from its neighbours
+          const n = this.knots[k.next], m = this.knots[k.before];
+          _w.subVectors(n.held, m.held).cross(_d).applyQuaternion(k.rot);
+          _p.subVectors(n.at, m.at).cross(_v);
+          const l = Math.sqrt(_w.lengthSq() * _p.lengthSq());
+          if (l > 1e-6) {
+            const c = _w.dot(_p) / l;
+            const s = _w.cross(_p).dot(_v) / l;
+            const a = Math.atan2(s, c) * SK.twist;
+            const lim = SK.lim ?? 1.0;
+            k.rot.premultiply(_q.setFromAxisAngle(_v, clamp(a, -lim, lim)));
+          }
+        }
+        k.rot.multiply(k.heldRot);
       }
       this.setBone(i, k.rot, k.at);
-    });
+    }
   }
 
   private setBone(i: number, q: Quaternion, p: Vector3): void {
@@ -396,10 +449,10 @@ export class Skirt {
   }
 
   /** Finds every point of the cloth that is inside of something and moves the bones that carry it. Returns the longest push. */
-  private keepOut(solids: readonly Collider[], all: boolean): number {
+  private keepOut(solids: readonly Collider[], legs: boolean, all: boolean): number {
     const { bone, weight, local, outX, outZ } = this.points;
     const { bones, knots, moves, gives, pull, pullOf, sheet, close } = this;
-    const { gap, legGap, splay } = C.cloth;
+    const { gap, splay } = C.cloth;
     // Left and forward of her hips
     const left = _out.set(1, 0, 0).applyQuaternion(this.hipRot);
     const ahead = _d.set(0, 0, 1).applyQuaternion(this.hipRot);
@@ -440,7 +493,7 @@ export class Skirt {
       }
       _p.set(x, y, z);
       this.space = Infinity;
-      this.offLegs(_p, outX[i], outZ[i], legGap);
+      if (legs) this.offLegs(_p, i);
       const up = _p.y < sheet.highest + gap + CLOSE ? sheet.height(_p.x, _p.z) + gap - _p.y : -Infinity;
       if (-up < this.space) this.space = -up;
       if (up > 0 && up < Math.max(0.45, this.hips.y + 0.1 - _p.y)) {
@@ -478,10 +531,14 @@ export class Skirt {
     return Math.sqrt(longest);
   }
 
-  /** Spreads what a leg or a step did to one place over the cloth around it, so that panels bend instead of crumpling. */
+  /**
+   * Spreads what a leg or a step did to one place over the cloth around it, so that panels bend instead of crumpling.
+   * Only what was done in this picture: spreading older bends again and again would lift the whole skirt, and
+   * faster at higher picture rates.
+   */
   private even(): void {
     const { moves, knots } = this;
-    knots.forEach((k, n) => _v.subVectors(k.at, k.want).toArray(moves, n * 3));
+    for (let n = 0; n < knots.length; n++) _v.subVectors(knots[n].at, knots[n].free).toArray(moves, n * 3);
     for (let n = 0; n < knots.length; n++) {
       const k = knots[n];
       if (k.over < 0) continue;
@@ -490,18 +547,66 @@ export class Skirt {
         const mean = (moves[k.over * 3 + c] + moves[under * 3 + c] + 2 * (moves[k.next * 3 + c] + moves[k.before * 3 + c])) / 6;
         _v.setComponent(c, moves[n * 3 + c] + (mean - moves[n * 3 + c]) / 2);
       }
-      k.at.addVectors(k.want, _v);
+      k.at.addVectors(k.free, _v);
+    }
+  }
+
+  /**
+   * Cloth does not like sharp folds. This takes the ones out that older pushes left behind and leaves everything
+   * alone that is bent evenly, so a panel that lies on a step or a thigh swings back as a whole.
+   */
+  private unfold(share: number): void {
+    const { knots, moves, folds } = this;
+    for (let n = 0; n < knots.length; n++) knots[n].bent.toArray(moves, n * 3);
+    this.sharp(moves, folds);
+    this.sharp(folds, moves);
+    for (let n = 0; n < knots.length; n++) {
+      const { bent, give } = knots[n];
+      if (give < 0.1) continue;
+      bent.x -= moves[n * 3] * share;
+      bent.y -= moves[n * 3 + 1] * share;
+      bent.z -= moves[n * 3 + 2] * share;
+    }
+  }
+
+  private soften(share: number): void {
+    const { knots, moves, folds } = this;
+    for (let n = 0; n < knots.length; n++) knots[n].bent.toArray(moves, n * 3);
+    this.sharp(moves, folds);
+    for (let n = 0; n < knots.length; n++) {
+      const { bent, give } = knots[n];
+      if (give < 0.1) continue;
+      bent.x -= folds[n * 3] * share;
+      bent.y -= folds[n * 3 + 1] * share;
+      bent.z -= folds[n * 3 + 2] * share;
+    }
+  }
+
+  /** How far each bone is away from the middle between its neighbours. The hem may swing freely against the row above. */
+  private sharp(from: Float32Array, to: Float32Array): void {
+    const { knots } = this;
+    for (let n = 0; n < knots.length; n++) {
+      const k = knots[n];
+      for (let c = 0; c < 3; c++) {
+        const here = from[n * 3 + c];
+        const beside = (from[k.next * 3 + c] + from[k.before * 3 + c]) / 2;
+        const along = k.over < 0 || k.under < 0 ? here : (from[k.over * 3 + c] + from[k.under * 3 + c]) / 2;
+        to[n * 3 + c] = here - (beside + along) / 2;
+      }
     }
   }
 
   /**
    * Puts a point of the cloth on the outer side of her legs, also when a leg went right through it.
-   * `ox` and `oz` say where outwards is for this point, seen from the hips.
+   * `i` is the point, which knows where outwards is, seen from the hips.
    */
-  private offLegs(p: Vector3, ox: number, oz: number, gap: number): void {
+  private offLegs(p: Vector3, i: number): void {
     const { rods, legs } = this;
-    for (let i = 0; i < RODS; i++) {
-      const o = i * ROD;
+    const ox = this.points.outX[i];
+    const oz = this.points.outZ[i];
+    const gap = C.cloth.legGap;
+    for (let leg = 0; leg < RODS; leg++) {
+      const o = leg * ROD;
       const ax = rods[o + 3];
       const ay = rods[o + 4];
       const az = rods[o + 5];
@@ -514,7 +619,7 @@ export class Skirt {
       // Middle and thickness of the leg at this height
       const u = t < 0 ? 0 : t > length ? 1 : t / length;
       let r = FOOT_RADIUS;
-      const shape = legs[i];
+      const shape = legs[leg];
       const along = u * length;
       x -= along * ax;
       y -= along * ay;
@@ -542,7 +647,7 @@ export class Skirt {
       if (side < r && deep > -0.3 && deep < r) {
         const missing = Math.sqrt(r * r - side * side) - deep;
         // Panels in front hang from her thighs. A calf that swings back leaves them alone.
-        const over = i === 0 || i === 2 ? 1 : 1 - smoothstep(0, 0.4, oz);
+        const over = rods[o + 19] * (leg === 0 || leg === 2 ? 1 : 1 - smoothstep(0, 0.4, oz));
         if (missing > 0 && over > 0) {
           this.space = 0;
           const near = smoothstep(0, r, t) * smoothstep(-r, r, length - t) * smoothstep(-0.3, -0.15, deep);
@@ -589,10 +694,17 @@ export function settle(x: Vector3, v: Vector3, target: Vector3, halflife: number
   const e = Math.exp(-d * dt);
   const c = Math.cos(w * dt);
   const s = Math.sin(w * dt);
-  for (const k of ['x', 'y', 'z'] as const) {
-    const j = x[k] - target[k];
-    const b = (v[k] + d * j) / w;
-    x[k] = target[k] + e * (j * c + b * s);
-    v[k] = e * ((b * w - d * j) * c - (j * w + d * b) * s);
-  }
+  // Written out, because this runs for every bone in every picture.
+  let j = x.x - target.x;
+  let b = (v.x + d * j) / w;
+  x.x = target.x + e * (j * c + b * s);
+  v.x = e * ((b * w - d * j) * c - (j * w + d * b) * s);
+  j = x.y - target.y;
+  b = (v.y + d * j) / w;
+  x.y = target.y + e * (j * c + b * s);
+  v.y = e * ((b * w - d * j) * c - (j * w + d * b) * s);
+  j = x.z - target.z;
+  b = (v.z + d * j) / w;
+  x.z = target.z + e * (j * c + b * s);
+  v.z = e * ((b * w - d * j) * c - (j * w + d * b) * s);
 }

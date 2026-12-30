@@ -302,6 +302,8 @@ const schema = {
     legGap: [0.012, 0, 0.05, 0.001, 'Skirt stays off her legs by (m)'],
     splay: [0.5, 0, 1.5, 0.05, 'Skirt spreads where it meets the ground'],
     fall: [1, 0.2, 4, 0.05, 'Skirt falls back after a push, times slower'],
+    unfold: [0.03, 0.005, 0.3, 0.005, 'Skirt smooths out folds, half-life (s)'],
+    sag: [0.15, 0, 0.4, 0.01, 'Skirt sinks onto her when she lies (m)'],
   },
   cape: {
     length: [1.3, 0.8, 1.8, 0.01, 'Length (m)'],

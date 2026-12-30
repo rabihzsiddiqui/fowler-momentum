@@ -74,11 +74,14 @@ export class Inertializer {
     this.face.fill(0);
   }
 
-  /** Records a pose that was shown without coming through here, so the next switch starts from it. */
-  observe(pose: Pose, dt: number): void {
+  /**
+   * Records a pose that was shown without coming through here, so the next switch starts from it. After drawing,
+   * its cloth is no longer the one the clips know, so `count` leaves out the bones from there on.
+   */
+  observe(pose: Pose, dt: number, count = pose.rot.length): void {
     this.reset();
     this.shownBefore.copy(this.shown);
-    this.shown.copy(pose);
+    this.shown.copy(pose, count);
     this.shownDt = Math.max(dt, 1e-4);
     this.frames = 2;
   }

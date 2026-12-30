@@ -148,8 +148,8 @@ export class Pose {
     this.scl = sk.names.map(() => new Vector3(1, 1, 1));
   }
 
-  copy(o: Pose): this {
-    for (let i = 0; i < this.rot.length; i++) {
+  copy(o: Pose, count = this.rot.length): this {
+    for (let i = 0; i < count; i++) {
       this.rot[i].copy(o.rot[i]);
       this.pos[i].copy(o.pos[i]);
       this.scl[i].copy(o.scl[i]);

@@ -12,6 +12,7 @@ import type { View } from '../sim/view';
 import { Airborne } from './airborne';
 import { BodyLayer, add } from './body';
 import { Cape } from './cape';
+import { Climb } from './climb';
 import { JUMP_TIMES } from './clips';
 import { Feet } from './feet';
 import { Fighter } from './fighter';
@@ -95,11 +96,7 @@ export class Animator {
   private settleTime = 0;
   private readonly lastVel = new Vector3();
   private lastYaw = 0;
-  private lastY = 0;
-  private stepOffset = 0;
-  /** How fast her body climbs with the steps. */
-  private stepSpeed = 0;
-  private footing = 1;
+  private readonly climb = new Climb();
   private readonly pivot = new Spring();
   /** How much each foot belongs to the floor during fight moves, and whether it stands there. */
   private readonly floor: [number, number] = [0, 0];
@@ -155,8 +152,8 @@ export class Animator {
   private use(source: Source, halflife: number): void {
     // Anything she does on purpose starts from the pose on screen and leaves the physics behind.
     if (this.ragdoll.active && source !== 'hurt' && source !== 'down') {
-      this.blend.observe(this.pose, 1);
-      this.blend.observe(this.pose, 1);
+      this.blend.observe(this.pose, 1, this.sk.bodyCount);
+      this.blend.observe(this.pose, 1, this.sk.bodyCount);
       this.ragdoll.stop();
     }
     this.source = source;
@@ -291,9 +288,7 @@ export class Animator {
     this.gait.run = 0;
     this.lastVel.set(0, 0, 0);
     this.lastYaw = c.yaw;
-    this.lastY = c.pos.y;
-    this.stepOffset = this.stepSpeed = 0;
-    this.footing = 1;
+    this.climb.reset(c.pos);
   }
 
   update(c: Character, view: View, events: readonly SimEvent[], world: CollisionWorld, dt: number): void {
@@ -414,7 +409,7 @@ export class Animator {
         model: this.model,
         position: this.position,
         rotation: this.rotation,
-        above: this.stepOffset,
+        above: this.climb.offset,
         stance: this.yawTurn,
         ankles: this.ankles,
         soles: this.soles,
@@ -681,67 +676,22 @@ export class Animator {
     this.pose.blend(out, w);
   }
 
-  /**
-   * The simulation climbs a step in one tick. Her body follows the slope that the steps make, seen over half a
-   * metre in front of her and behind her, so that she neither sinks into a flight of stairs nor jumps with each step.
-   */
-  private climb(view: View, grounded: boolean, dt: number, world: CollisionWorld): void {
-    const { pos, vel, speed } = view;
-    if (!grounded) {
-      this.stepOffset *= 1 - damp(C.feet.stepSmooth, dt);
-      this.stepSpeed = this.footing = 0;
-      this.lastY = pos.y;
-      return;
-    }
-    // The last bit of a fall is no step.
-    if (this.footing === 0) this.lastY = pos.y;
-    // Right after a landing only the step she landed on counts.
-    this.footing = Math.min(1, this.footing + dt / 0.1);
-    let slope = pos.y;
-    const moving = smoothstep(0.6, 3, speed) * this.footing;
-    if (moving > 0) {
-      let sum = pos.y;
-      let weight = 1;
-      for (const way of [1, -1]) {
-        let y = pos.y;
-        for (let i = 1; i < 8; i++) {
-          const away = i / 16;
-          _v.copy(pos).addScaledVector(vel, (way * away) / speed).setY(pos.y + 0.8);
-          // A wall or a drop is no step. The ground goes on as it was.
-          if (world.down(_v, 1.6, _hit) && _hit.normal.y > 0.6 && Math.abs(_hit.point.y - y) < C.body.step + 0.02) y = _hit.point.y;
-          sum += y * (1 - away * 2);
-          weight += 1 - away * 2;
-        }
-      }
-      slope = lerp(pos.y, sum / weight, moving);
-    }
-    // Follows with a speed of its own, so it does not lag behind on long stairs.
-    const w = (2 * Math.LN2) / Math.max(C.feet.stepSmooth, 1e-3);
-    const off = slope - (this.lastY + this.stepOffset);
-    const j = -this.stepSpeed - w * off;
-    const e = Math.exp(-w * dt);
-    this.stepOffset = clamp(slope - (off + j * dt) * e - pos.y, -0.6, 0.6);
-    this.stepSpeed = (this.stepSpeed - w * j * dt) * e;
-    this.lastY = pos.y;
-  }
-
   /** Puts the model at her feet, tilted by the lean, with step edges smoothed out. */
   private place(view: View, grounded: boolean, dt: number, c: Character, world: CollisionWorld): void {
-    this.climb(view, grounded, dt, world);
-
     const flat = LYING.has(this.source);
+    this.climb.update(view, grounded, flat, world, dt);
     if (!grounded || flat || this.source === 'trick' || FIGHT.has(this.source)) this.body.relax(dt);
     _e.set(this.body.tiltX.x, view.yaw, this.body.tiltZ.x);
     this.rotation.setFromEuler(_e);
     // Low moves lie along the slope instead of standing upright on it.
-    this.surface.lerp(flat && grounded ? c.ground.normal : UP, damp(0.05, dt)).normalize();
+    this.surface.lerp(flat && grounded ? this.climb.lie(c.ground.normal, _v) : UP, damp(0.05, dt)).normalize();
     this.rotation.premultiply(_q.setFromUnitVectors(UP, this.surface));
     // On the ground she leans around her feet, in the air around her hips.
     this.pivot.update(grounded ? 0 : 0.95, 0.05, dt);
     _v.set(0, this.pivot.x, 0);
     this.position.copy(view.pos).add(_v);
     this.position.sub(_v.applyQuaternion(this.rotation));
-    this.position.y += this.stepOffset;
+    this.position.y += this.climb.offset;
   }
 
   private readonly flail = new Spring();
