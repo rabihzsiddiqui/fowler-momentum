@@ -50,6 +50,8 @@ export interface FeetInput {
 }
 
 class Foot {
+  /** On the ground and carrying her. */
+  down = false;
   locked = false;
   readonly lock = new Vector3();
   /** Displayed minus animated position, flat. */
@@ -97,7 +99,7 @@ export class Feet {
   reset(): void {
     this.drop = 0;
     for (const f of this.feet) {
-      f.locked = false;
+      f.down = f.locked = false;
       f.offset.set(0, 0, 0);
       f.rise = 0;
       f.step = -1;
@@ -197,7 +199,7 @@ export class Feet {
       foot.sole.copy(rotation).slerp(input.stance, foot.weight).premultiply(_r).multiply(input.soles[k]);
 
       // The clips and the blends know nothing about the sole: planted ones meet the ground, swinging ones never go below it.
-      const down = contact && foot.step < 0;
+      const down = (foot.down = contact && foot.step < 0);
       foot.clear = dampTo(foot.clear, down || !grounded ? 0 : cfg.clear, 0.012, dt);
       if (grounded && this.outline[k].length) {
         let low = 0;

@@ -9,6 +9,7 @@ import type { CourseEvent } from '../sim/course';
 import type { SimEvent } from '../sim/events';
 import { type Cue, type Scene, bruteLine, cues, herLine } from './cues';
 import { Samples, type SoundName } from './samples';
+import { Footfalls, rush, scrape, step } from './steps';
 import { type Line, Voice } from './voice';
 
 interface Tone {
@@ -74,8 +75,9 @@ const FOLDS: ReadonlySet<SimEvent['type']> = new Set(['strike', 'dive', 'wall', 
 const STRAIN = 0.45;
 
 /**
- * Everything that can be heard. Most of it are recordings from Peak Fowler, see `cues.ts` for what plays when.
- * Blades, ward, lock-on and gates have none there and are made here from noise and simple waves. There is no music.
+ * Everything that can be heard. Most of it are recordings: `cues.ts` says what plays when something happens, `steps.ts`
+ * what goes with how she moves.
+ * Fists, ward, lock-on, the weapon switch and gates have none and are made here from noise and simple waves. There is no music.
  */
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -101,6 +103,10 @@ export class Sound {
   private readonly struck = new Vector3(NaN);
   private strained = false;
   private spell: SpellKind | null = null;
+  private readonly feet = new Footfalls();
+  private sliding = false;
+  /** Sounds that go on for as long as something lasts, and how loud each is now. */
+  private readonly beds = new Map<SoundName, Playing & { volume: number }>();
 
   constructor(private readonly ears: PerspectiveCamera) {
     this.samples.fetch();
@@ -267,6 +273,49 @@ export class Sound {
     p.source.stop(now + seconds * 8);
   }
 
+  /** Keeps a sound going that repeats without a seam. At no volume it ends. */
+  private bed(name: SoundName, volume: number, rate: number): void {
+    const now = this.ctx!.currentTime;
+    let p = this.beds.get(name);
+    if (volume < 0.004) {
+      if (!p) return;
+      this.beds.delete(name);
+      return this.fade(p, 0.06);
+    }
+    if (!p) {
+      const take = this.samples.pick(name);
+      if (!take) return;
+      const source = this.ctx!.createBufferSource();
+      const gain = this.ctx!.createGain();
+      source.buffer = take.buffer;
+      source.loop = true;
+      gain.gain.value = 0;
+      source.connect(gain).connect(this.tape);
+      // From anywhere in it, or every slide would begin the same.
+      source.start(now, Math.random() * take.buffer.duration);
+      this.beds.set(name, (p = { source, gain, file: take.file, length: Infinity, from: now, volume: 0 }));
+    }
+    if (Math.abs(volume - p.volume) < 0.01 && p.volume > 0) return;
+    p.volume = volume;
+    p.gain.gain.cancelScheduledValues(now);
+    p.gain.gain.setTargetAtTime(volume, now, 0.05);
+    p.source.playbackRate.setTargetAtTime(rate, now, 0.05);
+  }
+
+  /** Her feet, the ground under a slide and the air past her ears. */
+  private move(player: Character, planted: readonly [boolean, boolean], dt: number): void {
+    const s = C.sound;
+    const speed = player.vel.length();
+    if (this.feet.update(planted, dt)) this.play(step(speed));
+    const sliding = player.ground.on && (player.state === 'slide' || (player.state === 'rush' && player.fight.strike?.rush === 'slide'));
+    if (sliding && !this.sliding) this.play({ name: 'skid', mix: 'moves', volume: 0.9 });
+    this.sliding = sliding;
+    const ground = sliding ? scrape(speed) : { volume: 0, rate: 1 };
+    this.bed('slide', ground.volume * s.slide, ground.rate);
+    const air = rush(speed);
+    this.bed('wind', air.volume * s.wind, air.rate);
+  }
+
   /** Has somebody say something, unless they are busy with something that matters more, or said it a moment ago. */
   private say(who: Speaker, line: Line, name: SoundName, volume: number, pitch: number, at: Place): void {
     const now = this.ctx!.currentTime;
@@ -302,6 +351,8 @@ export class Sound {
     scene.direct = e.type === 'burst' && this.struck.equals(e.shot.pos);
     for (const cue of cues(e, scene)) {
       const p = this.play(cue);
+      // A landing is louder than a step, and her feet come down in the same moment.
+      if (cue.name === 'land' || e.type === 'dive') this.feet.hush();
       if (cue.name === 'bolt' && p) {
         this.fade(this.bolt, 0.04);
         this.bolt = p;
@@ -344,16 +395,11 @@ export class Sound {
         return this.ring(null, e.arms === 'daggers' ? 1500 : 1040, 0.09, e.arms === 'sword' ? 0.4 : 0.22);
       case 'strike':
         return this.whoosh(null, 420, 0.1, 0.1);
-      case 'swing': {
-        const big = e.strike.finisher || e.strike.series === 'heavy';
+      case 'swing':
         // A whole body going past: lower and longer than a fist.
         if (e.strike.rush) return this.whoosh(null, 620, 0.44, 0.3);
-        // The longer blade moves more air, and sings a little.
-        const sword = e.strike.arms === 'sword';
-        this.whoosh(null, (big ? 900 : 1500) * (sword ? 0.72 : 1), (big ? 0.42 : 0.28) * (sword ? 1.2 : 1), (big ? 0.24 : 0.14) * (sword ? 1.35 : 1));
-        if (sword) this.ring(null, big ? 1650 : 2100, 0.022, 0.3);
+        if (e.strike.arms === 'hands') this.whoosh(null, e.strike.finisher ? 900 : 1500, e.strike.finisher ? 0.42 : 0.28, e.strike.finisher ? 0.24 : 0.14);
         return;
-      }
       case 'hit': {
         // The recordings are blows of magic and of bodies. This is the edge going through straw, over stone or through cloth.
         if (e.weight === 'spell' || e.drive > 0) return;
@@ -378,8 +424,8 @@ export class Sound {
       case 'dodge':
         return this.whoosh(null, 620, 0.16, 0.22);
       case 'dive':
-        if (!e.landed) return this.whoosh(null, 760, 0.3, 0.3);
-        return this.ring(null, 620, 0.1, 0.3);
+        if (!e.landed) this.whoosh(null, 760, 0.3, 0.3);
+        return;
       case 'guard':
         if (e.what === 'up') return this.ring(null, 980, 0.055, 0.16);
         if (e.what === 'hit') {
@@ -432,13 +478,15 @@ export class Sound {
     else if (e.type === 'finish') chime(e.best ? [523, 659, 784, 1047] : [523, 659, 784], 0.16, 0.09);
   }
 
-  /** Call every frame. Ends what is over, and hears about things that have no event. */
-  update(player: Character): void {
+  /** Call every frame. Ends what is over, and hears about things that have no event. `planted` says which feet are down. */
+  update(player: Character, planted: readonly [boolean, boolean], dt: number): void {
     const { fight, state } = player;
     const spell = fight.spell;
     const turned = this.spell !== null && spell !== this.spell;
     this.spell = spell;
     if (this.ctx?.state !== 'running') return;
+    this.level();
+    this.move(player, planted, dt);
     // The keys that choose and cast at once have the sound of the spell.
     if (turned && !fight.cast && C.sound.volume > 0) this.play({ name: 'switch', mix: 'spells', volume: 1.5 });
 

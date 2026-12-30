@@ -1,5 +1,6 @@
 /**
- * The recordings in `assets/sounds`, which come from Peak Fowler. A number at the end of a name marks one of several takes.
+ * The recordings in `assets/sounds`. Most come from Peak Fowler, `tools/bake-sounds.mjs` made the rest in the same style.
+ * A number at the end of a name marks one of several takes.
  * They are files of their own that arrive in the background, so nobody waits for them to get into the game.
  */
 const FILES = import.meta.glob<string>('../../assets/sounds/*.wav', { query: '?no-inline', import: 'default', eager: true });
@@ -12,8 +13,10 @@ export const SOUNDS = [
   'hit', 'slam', 'thud', 'chip', 'hurt', 'takedown',
   // Opponents
   'ember-charge', 'shock', 'voice-tusk-strain', 'voice-tusk-cast', 'voice-tusk-light', 'voice-tusk-heavy', 'voice-tusk-death',
+  // Blades through the air
+  'swing', 'swing-sword',
   // Movement
-  'jump', 'land', 'ram', 'bird',
+  'jump', 'land', 'ram', 'bird', 'step', 'skid', 'slide', 'wind',
   // Choices and the sealed gate
   'switch', 'start',
   // Her voice
