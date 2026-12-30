@@ -12,7 +12,7 @@ import { AIR, MOON, vec } from './night';
  */
 
 /** How many places along the line of sight are looked up: the fewest, the most, and how many more for each metre of mist it crosses. */
-const LOOKS = { least: 3, most: 7, more: 0.7 };
+const LOOKS = { least: 2, most: 5, more: 0.45 };
 /** Metres for the pattern of wisps to repeat. A much larger one lies over it, so that nobody sees the repeats. */
 const WISPS = 7;
 const BROAD = 43;
@@ -67,7 +67,7 @@ vec4 groundMist(vec3 way) {
   if (lying * mistAir.x < 0.004) return vec4(0.0);
   // Neighbouring pixels look in slightly different places, which hides the steps between them.
   float shift = 0.2 + 0.6 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  float thin = 1.0 - exp(-climb), thick = 0.0, glow = 0.0;
+  float thin = 1.0 - exp(-climb), thick = 0.0, glow = 0.0, lit = 0.0;
   // Looking down into it, everything along the way is nearly the same place.
   float across = length(way.xz) * (to - from) * min(1.0, 2.0 / max(0.01, abs(climb)));
   float looks = floor(clamp(${LOOKS.least}.0 + across * ${LOOKS.more}, ${LOOKS.least}.0, ${LOOKS.most}.0));
@@ -88,11 +88,15 @@ vec4 groundMist(vec3 way) {
     float much = air.x * (0.1 + 2.7 * smoothstep(0.34, 0.72, wisp));
     thick += much;
     glow += much * air.w;
-    lamps += much * textureLod(mistLamps, (place - mistArea.xy) / size, 0.0).rgb;
+    // The light of lamps changes slowly from place to place, so every other one will do.
+    if (mod(i, 2.0) < 0.5) {
+      lamps += much * textureLod(mistLamps, (place - mistArea.xy) / size, 0.0).rgb;
+      lit += much;
+    }
   }
   vec2 middle = cameraPosition.xz + way.xz * mix(from, to, 0.5 + 0.5 * step(climb, 0.0));
   float broad = 0.35 + 1.3 * smoothstep(0.3, 0.7, textureLod(mistWisps, (middle + drift * 2.0) / ${BROAD.toFixed(1)}, 0.0).r);
-  lamps /= max(0.001, thick);
+  lamps /= max(0.001, lit);
   glow /= max(0.001, thick);
   thick *= broad / looks;
   // Thick wisps catch the light, so that the gaps between them stand out.

@@ -24,7 +24,7 @@ vec3 airColor(vec3 d) {
   return mix(${vec(COLORS.haze)}, ${vec(COLORS.glow)}, 0.55 * pow(m, 4.0) + 0.35 * pow(m, 24.0));
 }`;
 
-/** Night sky with moon, stars and slow clouds. Drawn behind everything. */
+/** Night sky with moon, stars and slow clouds, behind everything. */
 export class Sky {
   readonly object: Mesh<SphereGeometry, ShaderMaterial>;
 
@@ -32,13 +32,14 @@ export class Sky {
     const material = new ShaderMaterial({
       side: BackSide,
       depthWrite: false,
-      depthTest: false,
       uniforms: { time: { value: 0 }, haze: { value: 1 } },
       vertexShader: `
         varying vec3 d;
         void main() {
           d = position;
           gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+          // As far away as anything can be.
+          gl_Position.z = gl_Position.w * 0.999999;
         }`,
       fragmentShader: `
         varying vec3 d; uniform float time; uniform float haze;
@@ -89,7 +90,8 @@ export class Sky {
     });
     this.object = new Mesh(new SphereGeometry(10, 48, 24), material);
     this.object.frustumCulled = false;
-    this.object.renderOrder = -100;
+    // After everything solid, so that its clouds are only worked out where they show.
+    this.object.renderOrder = 50;
   }
 
   update(dt: number): void {

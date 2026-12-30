@@ -91,9 +91,13 @@ vec3 alongU, alongV;
 vec2 laidAt;
 float sunlit = 1.0;
 vec2 onPicture(vec3 way) { return vec2(dot(way, alongU), dot(way, alongV)); }
-// The place found in the stone jumps at the edges of joints, so the size of picture to use comes from the smooth surface.
+// The place found in the stone jumps at the edges of joints. There, the size of picture to use has to come from the smooth
+// surface. That is slow to look up, and everywhere else the usual way gives the same.
+bool jumps = false;
 vec4 picked(sampler2D from) {
-  return carvedDepth > 0.0 ? textureGrad(from, laidAt, dFdx(vMapUv), dFdy(vMapUv)) : texture2D(from, vMapUv);
+  vec4 found = texture2D(from, laidAt);
+  if (jumps) found = textureGrad(from, laidAt, dFdx(vMapUv), dFdy(vMapUv));
+  return found;
 }
 void carve() {
   laidAt = vMapUv;
@@ -217,6 +221,8 @@ export function surface(o: SurfaceOptions, far: FarShadow): MeshStandardMaterial
         diffuseColor.rgb *= vTint;
         #ifdef USE_MAP
           carve();
+          vec2 torn = fwidth(laidAt - vMapUv), smoothly = fwidth(vMapUv);
+          jumps = torn.x + torn.y > 0.35 * (smoothly.x + smoothly.y);
           moonStone = sunlit;
           diffuseColor *= picked(map);
           float up = normalize(vFace).y;

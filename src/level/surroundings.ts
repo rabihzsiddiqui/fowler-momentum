@@ -252,7 +252,8 @@ function mountains(): Mesh {
       }`,
   });
   const mesh = new Mesh(mergeGeometries(parts), m);
-  mesh.renderOrder = -90;
+  // Most of it is hidden behind the island, so it comes after everything on it.
+  mesh.renderOrder = 40;
   mesh.frustumCulled = false;
   return mesh;
 }
