@@ -1,13 +1,13 @@
 import type { Vector3 } from 'three';
 import { C } from '../config';
-import { clamp, saturate } from '../core/math';
+import { clamp } from '../core/math';
 import type { FoeKind } from '../sim/combat/foe';
 import type { SimEvent } from '../sim/events';
 import type { SoundName } from './samples';
 import type { Line } from './voice';
 
 /** Which volume in the tuning panel a sound follows. */
-export type Mix = 'spells' | 'hits' | 'hurt' | 'foes' | 'moves';
+export type Mix = 'spells' | 'blades' | 'hits' | 'hurt' | 'foes' | 'moves' | 'steps';
 
 /** One recording to play. */
 export interface Cue {
@@ -44,7 +44,7 @@ const BEAT = { peak: 0.035, end: 0.13 };
 /** Her wings are far bigger than the bird's. */
 const SPAN = 0.55;
 /** The beat of her wings moves fastest this far through. */
-const FASTEST = 0.45;
+const FASTEST = 0.2;
 
 /** How each opponent sounds when it is hit: boulders around a fire are deeper than wood and cloth. */
 const BODY: Record<FoeKind, number> = { dummy: 1.12, brute: 0.8, caster: 1 };
@@ -69,6 +69,7 @@ export function cues(e: SimEvent, scene: Scene): Cue[] {
       const { at } = e;
       const pitch = BODY[e.foe.kind];
       const out: Cue[] = [];
+      // Nothing here rings. She hits all the time, and a bright note on every blow sounds like tapping a glass.
       if (e.weight === 'heavy' && e.drive === 0) {
         out.push({ name: 'slam', mix: 'hits', at, pitch });
         if (scene.charge >= 1) out.push({ name: 'burst', mix: 'hits', at, volume: 0.6 });
@@ -80,13 +81,17 @@ export function cues(e: SimEvent, scene: Scene): Cue[] {
         out.push({ name: 'hit', mix: 'hits', at, pitch: e.weight === 'finisher' ? pitch * 0.88 : pitch, volume: e.weight === 'finisher' ? 1.2 : 1 });
         if (e.weight === 'finisher') out.push({ name: 'slam', mix: 'hits', at, pitch, volume: 0.6 });
       }
-      // Splinters of stone.
-      if (e.foe.kind === 'brute') out.push({ name: 'chip', mix: 'hits', at, pitch: 0.75, volume: 0.8 });
       return out;
     }
-    case 'swing':
-      if (e.strike.series !== 'heavy' || e.strike.charge < CHARGED) return [];
-      return [{ name: e.strike.charge >= 1 ? 'bolt-release' : 'bolt-full', mix: 'spells' }];
+    case 'swing': {
+      const { arms, charge, finisher, series } = e.strike;
+      if (arms === 'hands') return [];
+      // Plain air: the blades themselves make no sound.
+      const big = finisher || series === 'heavy';
+      const out: Cue[] = [{ name: arms === 'sword' ? 'swing-sword' : 'swing', mix: 'blades', pitch: big ? 0.8 : 1, volume: big ? 1.3 : 1 }];
+      if (series === 'heavy' && charge >= CHARGED) out.push({ name: charge >= 1 ? 'bolt-release' : 'bolt-full', mix: 'spells' });
+      return out;
+    }
     case 'strike':
       // The start of a ram is a rush of air and pounding feet.
       return e.strike.rush === 'ram' ? [{ name: 'ram', mix: 'moves', pitch: 1.15 }] : [];
@@ -121,9 +126,12 @@ export function cues(e: SimEvent, scene: Scene): Cue[] {
       // Her foot pushes off the wall.
       return [{ name: 'jump', mix: 'moves', volume: 1.3 }, { name: 'land', mix: 'moves', pitch: 1.1 }];
     }
+    case 'beat':
+      // The air under her wings takes the blow that throws her up.
+      return [{ name: 'flap', mix: 'moves' }];
     case 'land': {
       if (e.impact < STEP) return [];
-      const k = saturate((e.impact - STEP) / 10);
+      const k = clamp((e.impact - STEP) / 10, 0, 1.5);
       if (e.kind === 'crash') return [{ name: 'thud', mix: 'moves' }];
       if (e.kind === 'hard') return [{ name: 'land', mix: 'moves', pitch: 0.82, volume: 1.5 }, { name: 'thud', mix: 'moves', volume: 0.3 }];
       // Cloth sweeps over the stone as she rolls on.
@@ -139,6 +147,9 @@ export function cues(e: SimEvent, scene: Scene): Cue[] {
       return [{ name: 'land', mix: 'moves', pitch: 1.3, volume: 0.6 }, { name: 'jump', mix: 'moves', pitch: 0.9, volume: 0.9 }];
     case 'dodge':
       return [{ name: 'jump', mix: 'moves', pitch: 0.85, volume: 1.8 }];
+    case 'pivot':
+      // Her foot slips a little before it holds.
+      return [{ name: 'skid', mix: 'moves', volume: 0.65 }];
     case 'style':
       return e.arms === 'hands' ? [{ name: 'switch', mix: 'moves', volume: 1.5 }] : [];
     default:

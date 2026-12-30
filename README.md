@@ -63,13 +63,14 @@ Sound starts with the first click, touch, key or controller button, because brow
 | `src/anim` | Reads the state and poses Kestrel and her opponents. Never writes back |
 | `src/render` | Stage, night sky, glow, camera, gates, lap clock, opponents' bodies, daggers, effects, help and the buttons on a phone |
 | `src/render/hud` | Health bar, spell select and weapon select. The weapons' names are in `weapons.ts`, the look is in `src/hud.css` |
-| `src/audio` | Sounds. `cues.ts` says which recording plays when, `voice.ts` who may speak, `sound.ts` plays them and makes the rest in code. No music |
+| `src/audio` | Sounds. `cues.ts` says which recording plays when, `steps.ts` what goes with how she moves, `voice.ts` who may speak, `sound.ts` plays them and makes the rest in code. No music |
 | `src/debug` | Tuning panel and readout |
 | `src/version.ts` | The number in the corner of the game. The rule for raising it and what came with each version is in `CHANGELOG.md` |
 | `tests/hands.ts` | A controller and two thumbs for tests |
 | `tests/bot.ts` | Runs a whole lap with the inputs a player has |
 | `assets` | Kestrel and the README that describes her |
-| `assets/sounds` | Recordings from Peak Fowler |
+| `assets/sounds` | Recordings from Peak Fowler, and those that `tools` makes in the same style |
+| `tools` | `bake-sounds.mjs` builds the sounds of this game's own |
 
 Each drawn frame goes through these steps in `src/anim/animator.ts`:
 
@@ -371,7 +372,7 @@ How it is built:
 
 ### Sounds from Peak Fowler
 
-110 files, copied unchanged from Peak Fowler. They replace the placeholders wherever Peak Fowler had something that fits.
+110 files, copied unchanged from Peak Fowler, wherever it had something that fits. 25 more are made for this game in the same style, see below.
 
 **What plays where**
 
@@ -387,9 +388,23 @@ How it is built:
 | Her voice | Breaths on some jumps, shouts on double jumps, finishers and charged strikes, straining while she charges |
 | Rest | Choosing a spell, putting the blades away, and the sealed gate opening |
 
-- **Still made in code**, because Peak Fowler has nothing like it: blades through the air, the ward, lock-on, Janah fusing into Janahayn, gate chimes.
-- **Silent**: footsteps, sliding, wind at high speed.
+- **Made in code**: fists through the air, the ward, lock-on, Janah fusing into Janahayn, gate chimes.
 - **Timing**: wind-ups and the charge are stretched to the length set in the panel, so they peak when the blow falls. The wing beat follows the `wings` sliders, and stays away when something folds the wings early.
 - **Tuning**: one volume per group under `Sound`, and how often she uses her voice.
-- **Loading**: 5.4 MB in the background after the game is on screen. Until then the moments with recordings are silent.
+- **Loading**: 6.2 MB in the background after the game is on screen. Until then the moments with recordings are silent.
 - **Credits**: the sounds are Peak Fowler's own. Rabih recorded `bolt-overcharge`, `bolt-release` and `takedown`. The `voice-` files were made by Rabih with ElevenLabs text to speech. ElevenLabs' terms apply to them, which among other things rule out training AI on them.
+
+**Made for this game**
+
+`node tools/bake-sounds.mjs` builds them, with Peak Fowler's own workshop: filtered noise and dull thuds, each saved at a set loudness.
+
+| Sound | When |
+|---|---|
+| `swing`, `swing-sword` | Janah and Janahayn through the air. Plain wind, deeper and longer for finishers and heavies |
+| `step` | A foot comes down. It follows her real foot contacts, on walls too, and is harder in a sprint. None right after a landing, which is louder |
+| `skid`, `slide` | Boots lose their hold at the start of a slide and in a hard turn, then cloth over stone for as long as she slides |
+| `wind` | Silent at a run, there in a sprint, loudest in a long fall |
+| `flap` | The beat of her wings that throws her up |
+
+- **Nothing rings**: Rabih heard a glass on every swing of a blade. That was a bright tone on the sword and stone chips on every hit on the brute. Both are gone.
+- **Tuning**: `Sound` has a volume for blades, footsteps, sliding and wind, and the speeds where the wind starts and is loudest.

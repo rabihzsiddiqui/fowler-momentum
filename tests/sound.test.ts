@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Scene, bruteLine, cues, herLine } from '../src/audio/cues';
 import { SOUNDS, catalogue } from '../src/audio/samples';
+import { Footfalls, rush, scrape, step } from '../src/audio/steps';
 import { Voice } from '../src/audio/voice';
 import { C, resetConfig } from '../src/config';
 import type { Foe, FoeKind, FoeState } from '../src/sim/combat/foe';
@@ -40,9 +41,17 @@ describe('what plays when', () => {
 
   it('makes a charged strike sound charged, from the swing to the blow', () => {
     const swing = (charge: number) => names({ type: 'swing', strike: makeHeavy(charge) });
-    expect([swing(0.2), swing(0.7), swing(1)]).toEqual([[], ['bolt-full'], ['bolt-release']]);
+    expect([swing(0.2), swing(0.7), swing(1)]).toEqual([['swing'], ['swing', 'bolt-full'], ['swing', 'bolt-release']]);
     const blow = (charge: number) => names(hit('dummy', 'heavy'), { charge });
     expect([blow(0.2), blow(0.7), blow(1)]).toEqual([['slam'], ['slam', 'bolt-land'], ['slam', 'burst']]);
+  });
+
+  it('swings blades through plain air, and nothing rings when they land', () => {
+    const swing = (sword: boolean, step: number) => cues({ type: 'swing', strike: { ...makeStrike('chop', step), arms: sword ? 'sword' : 'daggers' } }, calm);
+    expect([swing(false, 0), swing(true, 0)].map((l) => l.map((c) => c.name))).toEqual([['swing'], ['swing-sword']]);
+    expect(swing(true, 2)[0].pitch!).toBeLessThan(swing(true, 0)[0].pitch!);
+    expect(names({ type: 'swing', strike: makeRush('knee') })).toEqual([]);
+    for (const kind of ['dummy', 'brute', 'caster'] as const) for (const weight of ['light', 'heavy', 'finisher'] as const) expect(names(hit(kind, weight))).not.toContain('chip');
   });
 
   it('is deeper the faster she runs into somebody', () => {
@@ -57,10 +66,11 @@ describe('what plays when', () => {
     expect([herLine(hurt(false), calm), herLine(hurt(true), calm), herLine(hurt(true), { ...calm, beaten: true })].map((l) => l?.line)).toEqual(['light', 'heavy', 'death']);
   });
 
-  it('lands louder from higher up, and steps make no sound', () => {
+  it('lands louder from higher up, and a stair is no landing', () => {
     const land = (impact: number) => cues({ type: 'land', impact, fall: 1, kind: 'soft' }, calm);
     expect(land(1)).toEqual([]);
     expect(land(11)[0].volume!).toBeGreaterThan(land(5)[0].volume!);
+    expect(land(17)[0].volume!).toBeGreaterThan(land(13)[0].volume!);
   });
 
   it('hears the wings beat when they do, whatever the sliders say', () => {
@@ -69,9 +79,49 @@ describe('what plays when', () => {
     const beat = () => cues(jump(true), calm).find((c) => c.name === 'bird')!;
     const before = beat().delay!;
     // The first beat of the recording is loudest 0.035 s in, at the speed it is played at.
-    expect(before + 0.035 / beat().pitch!).toBeCloseTo(C.wings.open + 0.45 * C.wings.beat, 5);
+    expect(before + 0.035 / beat().pitch!).toBeCloseTo(C.wings.open + 0.2 * C.wings.beat, 5);
     C.wings.open += 0.1;
     expect(beat().delay! - before).toBeCloseTo(0.1, 5);
+  });
+});
+
+describe('how she moves', () => {
+  const dt = 1 / 60;
+  /** How often a foot is heard. `at` says which feet are down in each picture. */
+  const heard = (f: Footfalls, frames: number, at: (i: number) => readonly [boolean, boolean]) => Array.from({ length: frames }, (_, i) => f.update(at(i), dt)).filter(Boolean).length;
+
+  it('hears each foot once as it comes down', () => {
+    // Two steps a cycle of 0.6 s, for 3 s.
+    const run = (i: number) => [i % 36 < 12, i % 36 >= 18 && i % 36 < 30] as const;
+    const f = new Footfalls();
+    f.update([false, false], dt);
+    expect(heard(f, 180, run)).toBe(10);
+    expect(heard(new Footfalls(), 180, () => [true, true])).toBe(0);
+  });
+
+  it('is one sound when both feet land, and none right after a landing', () => {
+    const both = (i: number) => [i > 4, i > 5] as const;
+    expect(heard(new Footfalls(), 60, both)).toBe(1);
+    const f = new Footfalls();
+    f.update([false, false], dt);
+    f.hush();
+    expect(heard(f, 60, both)).toBe(0);
+  });
+
+  it('steps harder the faster she is', () => {
+    const [creep, run, sprint] = [1, C.run.speed, C.sprint.speed].map((v) => step(v));
+    expect(creep.volume!).toBeLessThan(run.volume!);
+    expect(run.volume!).toBeLessThan(sprint.volume!);
+    expect(sprint.pitch!).toBeLessThan(run.pitch!);
+  });
+
+  it('has no wind at a run, some in a sprint and all of it in a long fall', () => {
+    expect(rush(C.run.speed).volume).toBe(0);
+    expect(rush(C.sprint.speed).volume).toBeGreaterThan(0.1);
+    expect(rush(C.sprint.speed).volume).toBeLessThan(0.5);
+    expect(rush(34).volume).toBe(1);
+    expect(scrape(0).volume).toBe(0);
+    expect(scrape(12).volume).toBeGreaterThan(scrape(5).volume);
   });
 });
 
@@ -115,5 +165,9 @@ describe('a real jump', () => {
     s.c.spread();
     const e = s.c.events.find((x) => x.type === 'jump')!;
     expect(names(e)).toEqual(['jump', 'bird']);
+    // The blow of air comes with what throws her up, and not with the press.
+    s.c.events.length = 0;
+    s.c.beat();
+    expect(s.c.events.flatMap((x) => names(x))).toEqual(['flap']);
   });
 });

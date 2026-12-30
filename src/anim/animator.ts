@@ -155,6 +155,12 @@ export class Animator {
     this.ragdoll = new Ragdoll(this.sk);
   }
 
+  /** Which feet are on something in this picture: left, right. */
+  get planted(): readonly [boolean, boolean] {
+    const [left, right] = this.source === 'wall' ? this.wallRun.steps.map((s) => !s.free) : this.feet.feet.map((f) => f.down);
+    return [left, right];
+  }
+
   private use(source: Source, halflife: number): void {
     // Anything she does on purpose starts from the pose on screen and leaves the physics behind.
     if (this.ragdoll.active && source !== 'hurt' && source !== 'down') {
