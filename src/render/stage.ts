@@ -5,7 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { C } from '../config';
 import { damp } from '../core/math';
 import type { Lamp } from '../level/builder';
-import { FarShadow, LAMPS } from '../level/surface';
+import { FarShadow, STONE } from '../level/surface';
 import { MOONLIGHT, Sky, brewFog } from './night';
 import { Post } from './post';
 
@@ -152,7 +152,7 @@ export class Stage {
     this.moon.intensity = look.moon;
     this.ambient.intensity = look.sky;
     this.scene.environmentIntensity = look.shine;
-    LAMPS.value = look.lamps;
+    STONE.lamps.value = look.lamps;
     const fog = this.scene.fog as Fog;
     fog.near = look.fogFrom;
     fog.far = look.fogDepth;

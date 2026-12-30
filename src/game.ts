@@ -14,7 +14,7 @@ import { Citadel } from './level/citadel';
 import { buildGreybox } from './level/greybox';
 import { ARENA, LAP, buildPlayground } from './level/playground';
 import { Surroundings } from './level/surroundings';
-import { makeSkins } from './level/textures';
+import type { Skins } from './level/textures';
 import { CollisionWorld } from './physics/world';
 import { FollowCamera } from './render/camera';
 import { Weapon } from './render/weapon';
@@ -68,15 +68,14 @@ export class Game {
   /** Lets tests drive the intent instead of the keyboard. */
   driver: ((dt: number) => void) | null = null;
 
-  constructor(canvas: HTMLCanvasElement, kestrel: KestrelData) {
+  constructor(canvas: HTMLCanvasElement, kestrel: KestrelData, skins: Skins) {
     this.canvas = canvas;
     this.stage = new Stage(canvas);
     for (const c of this.level.colliders) this.world.add(c);
     this.animator = new Animator(kestrel);
     this.opponents = new Opponents(kestrel);
-    const skins = makeSkins();
     this.citadel = new Citadel(this.level, this.world, this.stage.farShadow, this.stage.nightEnv, skins);
-    this.surroundings = new Surroundings(skins, this.stage.nightEnv);
+    this.surroundings = new Surroundings(skins, this.stage.nightEnv, this.stage.farShadow);
     this.stage.farShadow.draw(this.stage.renderer, this.citadel.solid);
     this.stage.lamps = this.level.lamps;
     this.stage.scene.add(this.citadel.object, this.surroundings.object, this.animator.rig.object, this.opponents.object, this.draw.object);
