@@ -91,5 +91,5 @@ const KICK: Key[] = [
 export const HANDS: StrikeSet = [
   pose(CROSS, { steps: STEP, clip: 'Cast_Bolt_Quick', at: 0.1, hand: 'r' }),
   pose(HOOK, { steps: STEP, clip: 'Cast_Bolt_Quick', at: 0.1, swap: true, hand: 'l' }),
-  pose(KICK, { steps: { r: [0.2, 2.7], l: [0.6, 0.62] }, free: { r: [0.25, 2.5] }, clip: 'Cast_Ember', at: 0.1, hand: 'foot' }),
+  pose(KICK, { steps: { r: [[0.2, 2.7]], l: [[0.6, 0.62]] }, free: { r: [0.25, 2.5] }, clip: 'Cast_Ember', at: 0.1, hand: 'foot' }),
 ];

@@ -186,6 +186,8 @@ export const dive: State = {
     if (hang || !c.probeGround(C.body.step + 0.02, 0.02)) return;
     if (c.peakY - c.ground.y > C.land.ragdollHeight) return c.land();
     c.pos.y = c.ground.y;
+    // The blow freezes the game on this tick: show her on the ground, not where the last one left her.
+    c.prevPos.copy(c.pos);
     c.ground.on = true;
     c.vel.y = 0;
     c.vel.x *= 0.3;

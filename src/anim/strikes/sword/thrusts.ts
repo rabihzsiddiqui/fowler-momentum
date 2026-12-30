@@ -26,6 +26,6 @@ const LONG_THRUST: Key[] = [
   },
   { t: 3, ...SWORD_READY },
 ];
-const stab = pose(LONG_THRUST, { steps: { l: [0.35, 1], r: [2.2, 2.9] }, clip: 'Cast_Bolt_Quick', at: 0.1, hand: 'r' });
+const stab = pose(LONG_THRUST, { steps: { l: [[0.35, 1]], r: [[2.2, 2.9]] }, clip: 'Cast_Bolt_Quick', at: 0.1, hand: 'r' });
 export const SWORD_THRUSTS: StrikeSet = [stab, stab, stab];
 export const SWORD_STABS: StrikeSet = [stab, stab, stab];

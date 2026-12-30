@@ -35,4 +35,4 @@ const FULL_TURN: Key[] = [
   },
   { t: 3, ...SWORD_READY, turn: [6, 330, 0] },
 ];
-export const SWORD_HEAVY = pose(FULL_TURN, { steps: { l: [0.8, 2], r: [0.7, 1.9] }, free: { l: [0.8, 2.1], r: [0.7, 2] }, clip: 'Cast_Bolt_Gold', at: 1.5, hand: 'r', spins: true, hop: 0.08 });
+export const SWORD_HEAVY = pose(FULL_TURN, { steps: { l: [[0.8, 2]], r: [[0.7, 1.9]] }, free: { l: [0.8, 2.1], r: [0.7, 2] }, clip: 'Cast_Bolt_Gold', at: 1.5, hand: 'r', spins: true, hop: 0.08 });

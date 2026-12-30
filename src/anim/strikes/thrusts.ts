@@ -57,7 +57,7 @@ const DOUBLE_THRUST: Key[] = [
 export const THRUSTS: StrikeSet = [
   pose(THRUST, { steps: STEP, clip: 'Cast_Bolt_Quick', at: 0.1, hand: 'r' }),
   pose(otherHand(THRUST), { steps: STEP, clip: 'Cast_Bolt_Quick', at: 0.1, swap: true, hand: 'l' }),
-  pose(DOUBLE_THRUST, { steps: { l: [0.35, 1.05], r: [2.3, 2.9] }, clip: 'Cast_Bolt_Charged', at: 1, hand: 'both' }),
+  pose(DOUBLE_THRUST, { steps: { l: [[0.35, 1.05]], r: [[2.3, 2.9]] }, clip: 'Cast_Bolt_Charged', at: 1, hand: 'both' }),
 ];
 
 // The second set stabs from below, from above, and with her whole body behind it.
@@ -147,5 +147,5 @@ const LUNGE: Key[] = [
 export const STABS: StrikeSet = [
   pose(RISING_STAB, { steps: STEP, clip: 'Cast_Ember', at: 0.1, hand: 'r' }),
   pose(FALLING_STAB, { steps: STEP, clip: 'Cast_Ray', at: 0.1, swap: true, hand: 'l' }),
-  pose(LUNGE, { steps: { l: [0.4, 1], r: [2.35, 2.95] }, clip: 'Cast_Ray', at: 0.1, hand: 'r' }),
+  pose(LUNGE, { steps: { l: [[0.4, 1]], r: [[2.35, 2.95]] }, clip: 'Cast_Ray', at: 0.1, hand: 'r' }),
 ];

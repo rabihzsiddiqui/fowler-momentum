@@ -410,7 +410,7 @@ export class Poser {
    * Bends the legs until the soles stand where the keys want them. `weight` is per foot: 0 keeps the
    * leg angles of the pose, for kicks. Leaves `model` solved.
    */
-  stand(ch: Float32Array, out: Pose, model: ModelSpace, weight: readonly [number, number]): void {
+  stand(ch: Float32Array, out: Pose, model: ModelSpace, weight: readonly [number, number], lift: readonly [number, number] = [0, 0]): void {
     const { b } = this.sk;
     model.solve(out);
     for (const k of [0, 1] as const) {
@@ -418,6 +418,7 @@ export class Poser {
       const o = FOOT + k * 4;
       const [thigh, calf, foot] = k === 0 ? [b.thigh_l, b.calf_l, b.foot_l] : [b.thigh_r, b.calf_r, b.foot_r];
       footAt(ch[o], ch[o + 1], ch[o + 2], ch[o + 3], _goal, _f);
+      _goal.y += lift[k];
       const was = _u.copy(model.rot[foot]);
       this.target.position.copy(model.pos[foot]).lerp(_goal, weight[k]);
       // Knees follow the toes, or the thigh once the foot is free.

@@ -66,6 +66,8 @@ export class Trails {
     const all = [...this.sweeps, ...this.stabs, this.limb];
     for (const r of all) r.age(dt);
     const life = C.trails.life;
+    const blow = s ? fighter.current : null;
+    const big = !blow ? 0 : blow.series === 'heavy' ? 1 + blow.charge : blow.finisher ? 1 : 0;
     const hot = s && s.stage > 0.4 && s.stage < 2.35 ? 1 : 0;
     const diving = player.state === 'dive' && fight.landed < 0.06;
     if (dt > 0) {
@@ -80,7 +82,7 @@ export class Trails {
           continue;
         }
         this.base.lerpVectors(weapon.localBase, weapon.localTip, C.trails.from);
-        this.tip.copy(weapon.localTip).sub(weapon.localBase).multiplyScalar(C.trails.reach).add(weapon.localBase);
+        this.tip.copy(weapon.localTip).sub(weapon.localBase).multiplyScalar(C.trails.reach + C.trails.grow * big).add(weapon.localBase);
         this.follow(this.tracks[side], `hand_${side === LEFT ? 'l' : 'r'}`, view, light, eye, dt, this.sweeps[side], this.stabs[side], C.trails.stab, straight);
         for (const r of [this.sweeps[side], this.stabs[side]]) r.object.material.uniforms.power.value = C.trails.light * (1 + fighter.glow);
       }

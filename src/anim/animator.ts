@@ -303,7 +303,7 @@ export class Animator {
       // Standing feet stay on the floor while the switch from the last pose still fades.
       // A foot that was in the air needs a moment to get there, and one that leaves lets go softly.
       if (!planted) this.floor[k] = 0;
-      else if (!this.wasPlanted && this.feet.feet[k].locked) this.floor[k] = 1;
+      else if (!this.wasPlanted && (this.feet.feet[k].locked || this.source === 'dive')) this.floor[k] = 1;
       else this.floor[k] = saturate(this.floor[k] + (this.fighter.contact[k] ? dt / 0.07 : -dt / 0.07));
       this.ankles[k].y = lerp(this.ankles[k].y, this.fighter.ankleY[k], smooth(this.floor[k]));
       this.stands[k] = this.floor[k] >= 1;

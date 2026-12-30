@@ -14,8 +14,8 @@ type Window = readonly [number, number];
 
 export interface StrikePose {
   move: Move;
-  /** When each foot is off the ground. */
-  steps: { l?: Window; r?: Window };
+  /** When each foot is off the ground: out into the strike, and later back home. */
+  steps: { l?: readonly Window[]; r?: readonly Window[] };
   /** When a leg follows its angles instead of a spot on the ground, for kicks and spins. */
   free?: { l?: Window; r?: Window };
   /** Baked cast underneath: its cloth, face and part of the upper body. `at` is its moment for the start of stage 1. */
@@ -58,8 +58,8 @@ export const SWORD_READY: Omit<Key, 't'> = {
 
 export const pose = (keys: readonly Key[], rest: Omit<StrikePose, 'move'>): StrikePose => ({ move: new Move(keys), ...rest });
 /** Both feet, for a strike that goes forward and one that goes to her right. */
-export const STEP = { l: [0.25, 1.05], r: [2.15, 2.8] } as const;
-export const SIDE_STEP = { r: [0.2, 1], l: [2.05, 2.75] } as const;
+export const STEP = { l: [[0.25, 1]], r: [[2.15, 2.8]] } as const;
+export const SIDE_STEP = { r: [[0.2, 1], [2.68, 2.98]], l: [[0.5, 1.5], [2.36, 2.72]] } as const;
 
 /** Three strikes in a row, the last one a finisher. */
 export type StrikeSet = readonly [StrikePose, StrikePose, StrikePose];

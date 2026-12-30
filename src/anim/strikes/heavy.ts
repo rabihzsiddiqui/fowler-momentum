@@ -34,4 +34,4 @@ const CROSSED_SLASH: Key[] = [
   { t: 3, ...READY },
 ];
 
-export const HEAVY = pose(CROSSED_SLASH, { steps: { l: [0.3, 1.1], r: [2.4, 2.9] }, clip: 'Cast_Bolt_Gold', at: 1.5, hand: 'both' });
+export const HEAVY = pose(CROSSED_SLASH, { steps: { l: [[0.3, 1.1]], r: [[2.4, 2.9]] }, clip: 'Cast_Bolt_Gold', at: 1.5, hand: 'both' });

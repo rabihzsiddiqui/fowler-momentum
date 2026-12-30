@@ -42,6 +42,8 @@ export class Fighter {
   /** Whether each foot stands in the current pose, and how high its ankle is. */
   readonly contact: Pair<boolean> = [true, true];
   readonly ankleY: Pair<number> = [ANKLE, ANKLE];
+  /** How high the stepping feet are above their spots (m). */
+  private readonly lifts: Pair<number> = [0, 0];
   /** 0 to 1: how much each dagger is there. They dissolve when a hand is needed for something else. */
   readonly daggers: Pair<number> = [0, 0];
   /** The same for the sword in her right hand. */
@@ -263,7 +265,7 @@ export class Fighter {
     const now = this.shape(s, t, this.keys, written, this.base);
     this.swing = { hand: pose.hand, stage: now, mirrored };
     this.steps(pose, now);
-    this.poser.stand(this.keys, written, this.model, this.free);
+    this.poser.stand(this.keys, written, this.model, this.free, this.lifts);
     if (s.arms !== 'hands') this.poser.aimBlades(this.keys, written, this.model, this.grips, this.cutting(now, this.cuts));
     if (mirrored) {
       out.mirrorFrom(written, this.sk);
@@ -322,9 +324,13 @@ export class Fighter {
     base.copy(written);
 
     const chain: Chain = C.chain;
-    // Everything before the blade runs early, once she is under way. Quick strikes leave less time for it.
-    const lead = smoothstep(0, 0.8 * s.startup, t) * Math.min(1, s.startup / 0.15);
-    sampleChain(pose.move, (offset) => stage(t + offset * lead), chain, keys);
+    // Hips, torso and arm lead the blade in the wind-up and in the follow-through. In the blow they all meet,
+    // because the game freezes on that picture. In a full turn they have to stay together.
+    const most = s.startup * 0.25;
+    const apart = pose.spins ? 0.25 : 1;
+    const lead = (offset: number) =>
+      apart * (t < s.startup ? Math.min(offset, most) * Math.sin((Math.PI * Math.max(0, t)) / s.startup) : offset * smoothstep(0, 0.14, t - s.startup));
+    sampleChain(pose.move, (offset) => stage(t + lead(offset)), chain, keys);
     // The heavies swing wider the longer they were held.
     const twist = C.chain.twist * (1 + 0.15 * s.charge);
     if (!pose.spins) keys[4] = REST_TURN + (keys[4] - REST_TURN) * twist;
@@ -361,15 +367,16 @@ export class Fighter {
   /** Works out which feet stand, and lifts the ones that step. */
   private steps(pose: StrikePose, stage: number): void {
     for (const k of [0, 1] as const) {
-      const step = k === 0 ? pose.steps.l : pose.steps.r;
+      const windows = k === 0 ? pose.steps.l : pose.steps.r;
+      const step = windows?.find(([up, down]) => stage > up && stage < down);
       const free = k === 0 ? pose.free?.l : pose.free?.r;
-      this.contact[k] = !(step && stage > step[0] && stage < step[1]);
+      this.contact[k] = !step;
+      this.lifts[k] = step ? C.chain.lift * Math.sin((Math.PI * (stage - step[0])) / (step[1] - step[0])) : 0;
       const o = 32 + k * 4;
       const heel = this.keys[o + 3] * DEG;
-      this.ankleY[k] = 0.02 + 0.125 * Math.sin(heel) + (ANKLE - 0.02) * Math.cos(heel);
+      this.ankleY[k] = 0.02 + 0.125 * Math.sin(heel) + (ANKLE - 0.02) * Math.cos(heel) + this.lifts[k];
       this.free[k] = free ? 1 - smoothstep(free[0], free[0] + 0.5, stage) * (1 - smoothstep(free[1] - 0.35, free[1], stage)) : 1;
     }
-
   }
 
   /** Any other move that is made of keys. `stand` pins the feet to the spots in the keys. */

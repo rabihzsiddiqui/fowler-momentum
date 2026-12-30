@@ -31,6 +31,6 @@ const FOREHAND: Key[] = [
   },
   { t: 3, ...SWORD_READY },
 ];
-const cut = pose(FOREHAND, { steps: { l: [0.2, 1], r: [2.05, 2.75] }, clip: 'Cast_Ember', at: 0.1, hand: 'r' });
+const cut = pose(FOREHAND, { steps: { l: [[0.2, 1]], r: [[2.05, 2.75]] }, clip: 'Cast_Ember', at: 0.1, hand: 'r' });
 export const SWORD_LEFTS: StrikeSet = [cut, cut, cut];
 export const SWORD_LEFTS_2: StrikeSet = [cut, cut, cut];

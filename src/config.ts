@@ -509,7 +509,8 @@ const schema = {
   },
   trails: {
     life: [0.26, 0.02, 1, 0.01, 'Fades in (s)'],
-    reach: [1.16, 0.5, 3, 0.02, 'Reaches past the blade (x its length)'],
+    reach: [1.2, 0.5, 3, 0.02, 'Reaches past the blade (x its length)'],
+    grow: [0.2, 0, 1, 0.05, 'Longer still in finishers and heavies by'],
     from: [0.1, 0, 0.9, 0.02, 'Starts along the blade at'],
     stab: [0.1, 0, 0.4, 0.005, 'Width behind a thrust (m)'],
     light: [1.35, 0, 5, 0.05, 'Brightness'],
@@ -527,6 +528,7 @@ const schema = {
     twist: [1, 0, 2, 0.05, 'Hip and torso twist'],
     clip: [0.35, 0, 1, 0.01, 'Baked cast shines through'],
     cloth: [1.3, 0, 3, 0.05, 'Skirt and cape whip in strikes'],
+    lift: [0.06, 0, 0.3, 0.005, 'Feet rise in steps by (m)'],
   },
   ragdoll: {
     react: [1, 0, 3, 0.05, 'Push on a hit'],

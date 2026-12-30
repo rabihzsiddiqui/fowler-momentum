@@ -111,7 +111,7 @@ const SPIN: Key[] = [
 export const SWEEPS: StrikeSet = [
   pose(SWEEP_OUT, { steps: SIDE_STEP, clip: 'Cast_Ember', at: 0.1, hand: 'r' }),
   pose(SWEEP_IN, { steps: SIDE_STEP, clip: 'Cast_Ember', at: 0.1, swap: true, hand: 'l' }),
-  pose(SPIN, { steps: { r: [0.35, 1.95], l: [0.6, 2.1] }, free: { r: [0.5, 2], l: [0.7, 2.1] }, clip: 'Cast_Bolt_Charged', at: 1, hand: 'both', hop: 0.1, spins: true }),
+  pose(SPIN, { steps: { r: [[0.35, 1.95]], l: [[0.6, 2.1]] }, free: { r: [0.5, 2], l: [0.7, 2.1] }, clip: 'Cast_Bolt_Charged', at: 1, hand: 'both', hop: 0.1, spins: true }),
 ];
 
 // The second set starts at the knees, rises through the target and ends with both blades side by side.
@@ -214,5 +214,5 @@ const TWIN_SWEEP: Key[] = [
 export const CUTS: StrikeSet = [
   pose(LOW_SWEEP, { steps: SIDE_STEP, clip: 'Cast_Ember', at: 0.1, swap: true, hand: 'l' }),
   pose(RISING_SWEEP, { steps: SIDE_STEP, clip: 'Cast_Ember', at: 0.1, hand: 'r' }),
-  pose(TWIN_SWEEP, { steps: { r: [0.3, 1.05], l: [2.2, 2.9] }, clip: 'Cast_Bolt_Charged', at: 1, hand: 'both' }),
+  pose(TWIN_SWEEP, { steps: { r: [[0.3, 1.05]], l: [[2.2, 2.9]] }, clip: 'Cast_Bolt_Charged', at: 1, hand: 'both' }),
 ];

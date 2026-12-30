@@ -77,7 +77,7 @@ const DOUBLE_CHOP: Key[] = [
 export const CHOPS: StrikeSet = [
   pose(CHOP, { steps: STEP, clip: 'Cast_Ray', at: 0.1, hand: 'r' }),
   pose(otherHand(CHOP), { steps: STEP, clip: 'Cast_Ray', at: 0.1, swap: true, hand: 'l' }),
-  pose(DOUBLE_CHOP, { steps: { l: [0.3, 1.15], r: [0.35, 1.2] }, clip: 'Cast_Bolt_Charged', at: 1, hand: 'both', hop: 0.12 }),
+  pose(DOUBLE_CHOP, { steps: { l: [[0.3, 1.15]], r: [[0.35, 1.2]] }, clip: 'Cast_Bolt_Charged', at: 1, hand: 'both', hop: 0.12 }),
 ];
 
 // The second set cuts upwards, and the last one comes down out of a leap.
@@ -160,5 +160,5 @@ const LEAP: Key[] = [
 export const RISES: StrikeSet = [
   pose(RISING_CUT, { steps: STEP, clip: 'Cast_Ember', at: 0.1, hand: 'r' }),
   pose(otherHand(RISING_CUT), { steps: STEP, clip: 'Cast_Ember', at: 0.1, swap: true, hand: 'l' }),
-  pose(LEAP, { steps: { l: [0.4, 1.15], r: [0.4, 1.2] }, free: { l: [0.3, 1.25], r: [0.3, 1.25] }, clip: 'Cast_Bolt_Charged', at: 1, hand: 'both', hop: 0.42, air: [0.36, 1.18] }),
+  pose(LEAP, { steps: { l: [[0.4, 1.15]], r: [[0.4, 1.2]] }, free: { l: [0.3, 1.25], r: [0.3, 1.25] }, clip: 'Cast_Bolt_Charged', at: 1, hand: 'both', hop: 0.42, air: [0.36, 1.18] }),
 ];
