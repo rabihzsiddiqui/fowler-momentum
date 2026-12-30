@@ -5,11 +5,14 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { C } from '../config';
 import { AIR, MOONLIGHT, vec } from '../render/night';
+import { Beyond } from './beyond';
 import { pointedRoof, windowTexture } from './citadel';
 import { type FarShadow, surface } from './surface';
 import { type Skin, type Skins, TILE } from './textures';
 
 const HOME = new Vector3(8, 0, 0);
+/** Tops of the towers that birds circle: three of the keep, and one of the lone ones. */
+const SPIRES = [new Vector3(28, 74, 186), new Vector3(52, 54, 170), new Vector3(8, 46, 168), new Vector3(HOME.x + Math.sin(1.36) * 165, 40, Math.cos(1.36) * 165)];
 
 /** Repeatable random numbers, so the view never changes. */
 function dice(seed: number): () => number {
@@ -331,15 +334,17 @@ export class Surroundings {
   readonly object = new Group();
   private readonly sea = mist();
   private readonly motes = new Motes();
+  private readonly beyond = new Beyond(HOME, SPIRES);
 
   constructor(skins: Skins, env: Texture, far: FarShadow) {
     const rocks = cliffs(skins, far, env);
     const towers = skyline(skins, far, env);
-    this.object.add(mountains(), this.sea, rocks, towers, this.motes.object);
+    this.object.add(mountains(), this.sea, rocks, towers, this.motes.object, this.beyond.object);
   }
 
   update(dt: number, pixels: number): void {
     this.sea.material.uniforms.time.value += dt;
+    this.beyond.update(dt);
     const { uniforms } = this.motes.object.material;
     uniforms.time.value += dt;
     uniforms.light.value = C.look.motes;

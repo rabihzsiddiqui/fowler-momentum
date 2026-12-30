@@ -19,6 +19,7 @@ import type { Skins } from './level/textures';
 import { CollisionWorld } from './physics/world';
 import { FollowCamera } from './render/camera';
 import { Weapon } from './render/weapon';
+import { dress } from './render/dress';
 import { Effects } from './render/effects';
 import { Gates } from './render/gates';
 import { LapClock } from './render/lapClock';
@@ -91,8 +92,9 @@ export class Game {
     this.sword = new Weapon('sword', grips[1]);
     this.animator.rig.bones[this.animator.sk.b.hand_l].add(this.daggers[0].object);
     this.animator.rig.bones[this.animator.sk.b.hand_r].add(this.daggers[1].object, this.sword.object);
+    dress(this.animator.rig.object);
     seeThrough(this.animator.rig.object);
-    this.effects = new Effects(this.battle, this.animator, () => (this.player.fight.arms === 'sword' ? [null, this.sword] : this.player.fight.arms === 'daggers' ? this.daggers : [null, null]), this.opponents);
+    this.effects = new Effects(this.battle, this.animator, () => (this.player.fight.arms === 'sword' ? [null, this.sword] : this.player.fight.arms === 'daggers' ? this.daggers : [null, null]), this.opponents, this.stage.shimmer);
     this.gates = new Gates(this.course);
     this.stirring = new Stirring(this.world);
     this.stage.scene.add(this.effects.object, this.gates.object);

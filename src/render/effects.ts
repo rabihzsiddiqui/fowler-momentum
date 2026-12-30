@@ -13,6 +13,7 @@ import type { Opponents } from './opponents';
 import { BLUE, GOLD } from './colors';
 import { Trails } from './trails';
 import { Sparks } from './sparks';
+import type { Shimmer } from './shimmer';
 import { FLYING, LANDED, SpellLights } from './spellLight';
 import { Flashes, HeldOrb, LIGHT, LockMark, Shocks, Spells, Ward } from './spells';
 
@@ -56,6 +57,7 @@ export class Effects {
     /** What she holds in her left and in her right hand. */
     private readonly weapons: () => readonly [Weapon | null, Weapon | null],
     private readonly opponents: Opponents,
+    private readonly shimmer: Shimmer,
   ) {
     this.trails = new Trails(animator);
     this.lights = new SpellLights(battle.world);
@@ -126,6 +128,7 @@ export class Effects {
         this.puff(_a, 16, 2.4);
         return;
       case 'slam':
+        this.shimmer.blast(e.at, e.radius * 0.7, 0.5);
         shocks.add(e.at, FIRE, e.radius * 1.2, 0.5);
         lights.flash(_a.copy(e.at).setY(e.at.y + 0.9), FIRE, { strength: 90, reach: 14, seconds: 0.55 });
         flashes.add(_a.copy(e.at).setY(e.at.y + 0.3), FIRE, 2.6, 0.2, 0);
@@ -173,6 +176,7 @@ export class Effects {
         this.dust.clear();
         this.spells.clear();
         this.lights.clear();
+        this.shimmer.clear();
         this.trails.clear();
         return;
     }
@@ -260,7 +264,10 @@ export class Effects {
     this.lights.flash(_a.copy(shot.pos).addScaledVector(_d, 0.25), l.halo, LANDED[shot.kind]);
     this.flashes.add(shot.pos, l.halo, big ? 1.2 + shot.blast * 0.9 : 0.9, big ? 0.24 : 0.14, 1);
     this.sparks.spray(shot.pos, _d, { count: big ? 30 : 12, speed: big ? 1.4 : 2.2, spread: big ? 4.2 : 2, color: l.halo, color2: l.core, size: big ? 0.075 : 0.05, life: big ? 0.55 : 0.32, gravity: 6 });
-    if (big) this.shocks.add(_a.copy(shot.pos), l.halo, shot.blast * 1.1, 0.32);
+    if (big) {
+      this.shimmer.blast(shot.pos, shot.blast, 0.45);
+      this.shocks.add(_a.copy(shot.pos), l.halo, shot.blast * 1.1, 0.32);
+    }
   }
 
   /** `dt` is game time, `real` keeps running while a hit freezes the game. */
@@ -289,7 +296,11 @@ export class Effects {
     this.ward.left = clamp(fight.guard / Math.max(1, C.guard.strength), 0, 1);
     this.ward.update(view.pos, view.yaw, player.state === 'guard', dt);
     this.spells.update(alpha, eye, this.sparks, dt);
-    for (const [kind, at] of this.spells.places()) this.lights.shine(at, LIGHT[kind].halo, FLYING[kind], kind === 'ember' || kind === 'orb' ? 0.85 + 0.15 * Math.sin(this.clock * 31) : 1);
+    for (const [kind, at] of this.spells.places()) {
+      const burns = kind === 'ember' || kind === 'orb';
+      this.lights.shine(at, LIGHT[kind].halo, FLYING[kind], burns ? 0.85 + 0.15 * Math.sin(this.clock * 31) : 1);
+      if (burns) this.shimmer.warm(at, 0.7, 0.03);
+    }
     if (player.state === 'charge') for (const d of this.weapons()) if (d) this.lights.shine(d.tip, BLUE, { strength: 16, reach: 7, soft: 1 }, fight.charge);
     if (player.state === 'guard') this.lights.shine(_a.copy(view.pos).setY(view.pos.y + 1), BLUE, { strength: 7, reach: 5, soft: 1.2 });
 

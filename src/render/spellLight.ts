@@ -108,14 +108,14 @@ export class SpellLights {
 
   /** Lights a place for this one frame. `much` scales the light. */
   shine(at: Vector3, color: number, { strength, reach, soft }: Shine, much = 1): void {
-    if (much <= 0.01 || C.glow.spells <= 0) return;
+    if (much <= 0.01 || C.shading.spells <= 0) return;
     const place = at.clone();
     this.steady.push({ from: place, to: place, color: new Color(color), strength: strength * much, reach, soft });
   }
 
   /** Lights a place, or everything between two, and fades. */
   flash(from: Vector3, color: number, { strength, reach, seconds, soft }: Flash, to: Vector3 = from): void {
-    if (C.glow.spells <= 0) return;
+    if (C.shading.spells <= 0) return;
     this.flashes.push({ from: from.clone(), to: to.clone(), color: new Color(color), strength, reach, soft, seconds, age: 0 });
   }
 
@@ -150,7 +150,7 @@ export class SpellLights {
       // To look for walls takes long, so surfaces only do it outside of this.
       spans[i * 4 + 3] = light.from.equals(light.to) ? freeAround(this.world, light.from, Math.min(5, light.reach)) - BLUR : 0;
       const left = Math.min(1, Math.max(0, (FARTHEST - far) / (FARTHEST * 0.3)));
-      TONE.copy(light.color).multiplyScalar(light.strength * left * C.glow.spells).toArray(colors, i * 4);
+      TONE.copy(light.color).multiplyScalar(light.strength * left * C.shading.spells).toArray(colors, i * 4);
       colors[i * 4 + 3] = light.soft ?? SOFT;
     });
     if (chosen.length < MOST) starts[chosen.length * 4 + 3] = 0;
