@@ -242,6 +242,17 @@ The drawn poses say where her muscles want her to be. Everything between them is
 - Flying kicks and slams follow real gravity. A flying kick is thrown at its target once, a slam hangs for a moment and then falls faster and faster.
 - `Weight in attacks` in the panel has it all. `swing` at 0 shows the bare poses.
 
+**Every attack redrawn**
+
+The poses at the moment of the hit were fine, the way between them was stiff. All 24 dagger strikes, 24 sword strikes, the fists, both charged attacks and both plunges are drawn again on top of the weight system.
+
+- Each strike loads first: hips sink and turn away, weight goes to the back foot. Then the hips lead, chest, arm and blade follow, and she drops into the front foot after the hit.
+- The end of one strike is the wind-up of the next one, so a chain runs in circles and figure eights.
+- She steps into her blows. Long steps lift the foot higher, finishers end in a wide stance, some strikes leave the ground.
+- A thrust or a punch comes back at once. No arm stays stretched out.
+- The plunges are timed by the height that is left to fall, so the blade comes over at the right moment from any height.
+- Frame data moved by one to three frames for a few strikes (`thrust`, `chop`, `sweep` and `heavy` of the daggers).
+
 **Cape and skirt**
 
 - The cape is real cloth now (`src/anim/cape.ts`): two tails of threads, sewn on around her collar, 240 steps a second. It hangs, trails, flutters in the wind of her run and slides over her body, the skirt, steps and walls. It replaces the cape baked into the clips.
