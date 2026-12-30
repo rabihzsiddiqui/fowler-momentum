@@ -55,6 +55,12 @@ export class Inertializer {
     this.pending = true;
   }
 
+  /** Her whole model was turned by `yaw` in one step: what was on screen stays where it was. Needs a transition. */
+  turn(yaw: number, root: number): void {
+    _q.setFromAxisAngle(_v.set(0, 1, 0), -yaw);
+    for (const pose of [this.shown, this.shownBefore]) pose.rot[root].premultiply(_q);
+  }
+
   /** Forget everything, for teleports. */
   reset(): void {
     this.frames = 0;

@@ -1,4 +1,4 @@
-import { Move } from './poser';
+import { type Key, Move } from './poser';
 import { READY, READY_HANDS } from './strikes/stance';
 
 /** Key poses of the fight outside of her strikes: stances, charge, dive, dodges, hits, getting up. */
@@ -81,33 +81,40 @@ export const DIVE_LAND = new Move([
   { t: 1, ...READY },
 ]);
 
-/** The heel drop: right leg swung up past her head, then brought down with her whole weight on it. 0 to 1 gathers above the target, then holds. */
+/** The heel drop. At 1 the right leg is up past her head, she stretches towards 1.45 for as long as she falls, and pulls it back once more before it comes down. */
+const RAISE: Key[] = [
+  { t: 0, pelvis: [0, 0.93, 0], turn: [2, 10, 0], spine: [16, 0, 0], head: [-10, -6, 0], armL: [70, 40, 0, 50, 0], armR: [-10, 44, 0, 60, 0], legL: [6, 6, 0, 40, 24], legR: [96, 8, 0, 86, 10] },
+  { t: 1, pelvis: [0, 0.97, 0.02], turn: [-14, 28, 6], spine: [14, -18, 3], head: [2, -9, -6], armL: [79, 41, 0, 26, 0], armR: [-53, 27, 0, 24, 0], legL: [-4, 5, 4, 16, 38], legR: [160, 41, -22, 4, -14] },
+  { t: 1.45, pelvis: [0, 0.98, 0], turn: [-20, 32, 8], spine: [15, -21, 6], head: [9, -8, -7], armL: [64, 57, 0, 16, 0], armR: [-54, 43, 0, 18, 0], legL: [-20, 8, 8, 62, 42], legR: [165, 36, -31, 4, -20] },
+  { t: 1.56, pelvis: [0, 1, -0.02], turn: [-26, 30, 8], spine: [12, -19, 8], head: [16, -6, -6], armL: [69, 66, 0, 20, 0], armR: [-78, 59, 0, 22, 0], legL: [-30, 8, 8, 78, 44], legR: [166, 29, -30, 14, -22] },
+];
+/** At 2 the heel is on the ground. */
 export const DROP_AIR = new Move([
-  {
-    t: 0,
-    pelvis: [0, 0.94, 0], turn: [-16, 10, 0], spine: [16, 0, 0], head: [-4, -8, 0],
-    armL: [60, 50, 0, 40, 0], armR: [-20, 50, 0, 40, 0], legL: [40, 8, 0, 90, 20], legR: [146, 6, 0, 10, 10],
-  },
-  {
-    t: 1,
-    pelvis: [0, 0.9, 0.04], turn: [10, 6, 0], spine: [20, 0, 0], head: [-26, -4, 0],
-    armL: [40, 70, 0, 20, 0], armR: [-40, 64, 0, 20, 0], legL: [54, 10, 0, 112, 20], legR: [52, 4, 0, 0, -16],
-  },
+  ...RAISE,
+  { t: 1.78, pelvis: [0, 0.92, 0.02], turn: [2, 14, 3], spine: [7, -8, -3], head: [-9, -6, -1], armL: [82, 38, 0, 26, 0], armR: [-92, 59, 0, 30, 0], legL: [14, 8, 4, 64, 34], legR: [95, 21, 2, 2, -22] },
+  { t: 2, pelvis: [0, 0.72, -0.02], turn: [22, 6, 0], spine: [8, -3, -3], head: [-30, -3, 0], armL: [-24, 50, 0, 30, 0], armR: [-46, 44, 0, 20, 0], legL: [52, 10, 4, 112, 30], legR: [68, 6, 4, 6, -16] },
 ]);
-/** Down on that heel, the other knee low, and up out of it. 0 is the touchdown, 1 back in her stance. */
-export const DROP_LAND = new Move([
-  {
-    t: 0,
-    pelvis: [0, 0.6, 0], turn: [20, 10, 0], spine: [22, 0, 0], head: [-34, -6, 0],
-    armL: [30, 60, 0, 20, 0], armR: [-50, 50, 0, 10, 0], footL: [0.16, -0.24, 10, 40], footR: [-0.12, 0.46, -6, 0],
-    legL: [60, 10, 0, 120, 20], legR: [60, 4, 0, 40, 0],
-  },
-  {
-    t: 0.4,
-    pelvis: [0, 0.58, 0.04], turn: [24, 8, 0], spine: [20, 0, 0], head: [-34, -6, 0],
-    armL: [20, 56, 0, 30, 0], armR: [-44, 46, 0, 20, 0], footL: [0.16, -0.24, 10, 40], footR: [-0.12, 0.46, -6, 0],
-  },
+/** The same onto somebody: at 2 she is down on her left leg, and the heel lies on their shoulder. */
+export const DROP_ONTO = new Move([
+  ...RAISE,
+  { t: 1.78, pelvis: [0, 0.94, 0], turn: [-12, 26, 5], spine: [17, -18, 0], head: [-4, -7, -3], armL: [103, 33, 0, 26, 0], armR: [-81, 59, 0, 24, 0], legL: [4, 8, 6, 60, 34], legR: [145, 30, -14, 4, -22] },
+  { t: 2, pelvis: [0, 0.83, 0], turn: [-6, 20, 2], spine: [24, -11, -3], head: [-18, -9, -2], armL: [59, 45, 0, 36, 0], armR: [-77, 51, 0, 20, 0], legL: [44, 10, 6, 84, 24], legR: [130, 21, -13, 4, -18] },
+]);
+/** Folded over that leg, the other knee low, and up out of it. */
+const FOLD: Key[] = [
+  { t: 0.22, pelvis: [0, 0.55, 0.06], turn: [30, 10, 2], spine: [14, -3, -7], head: [-44, -5, 0], armL: [10, 52, 0, 40, 0], armR: [-62, 38, 0, 14, 0], legL: [60, 10, 4, 120, 30], legR: [70, 4, 0, 70, 0], footL: [0.15, -0.3, 12, 52], footR: [-0.1, 0.54, -4, 0] },
+  { t: 0.52, pelvis: [0, 0.66, 0.06], turn: [24, -4, 0], spine: [14, 2, 0], head: [-26, 2, 0], armL: [44, 38, -10, 56, 8], armR: [-10, 40, -8, 60, 6], footL: [0.14, -0.2, 10, 34], footR: [-0.12, 0.42, -10, 0] },
   { t: 1, ...READY_HANDS },
+];
+/** 0 is the touchdown, 1 back in her stance. */
+export const DROP_LAND = new Move([
+  { t: 0, pelvis: [0, 0.7, -0.02], turn: [22, 6, 0], spine: [8, -3, -3], head: [-30, -3, 0], armL: [-24, 50, 0, 30, 0], armR: [-46, 44, 0, 20, 0], legL: [52, 10, 4, 112, 30], legR: [60, 4, 0, 30, 0], footL: [0.15, -0.3, 12, 46], footR: [-0.1, 0.54, -4, 0] },
+  ...FOLD,
+]);
+/** From the shoulder all the way through to the ground. */
+export const DROP_ONTO_LAND = new Move([
+  { t: 0, pelvis: [0, 0.83, 0], turn: [-6, 20, 2], spine: [24, -11, -3], head: [-18, -9, -2], armL: [59, 45, 0, 36, 0], armR: [-77, 51, 0, 20, 0], legL: [44, 10, 6, 84, 24], legR: [130, 21, -13, 4, -18], footL: [0.15, -0.3, 12, 30], footR: [-0.1, 0.54, -4, 0] },
+  ...FOLD,
 ]);
 
 /** Side hop to her left, low and leaning into it. */

@@ -4,7 +4,7 @@ import { DEG, TAU, UP, Spring, angleTo, clamp, damp, lerp, saturate, smooth, smo
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import type { Character } from '../sim/character';
-import type { Strike } from '../sim/combat/strikes';
+import type { Rush, Strike } from '../sim/combat/strikes';
 import type { SimEvent } from '../sim/events';
 import { leftAlong } from '../sim/probes';
 import type { TrickKind } from '../sim/trick';
@@ -106,6 +106,8 @@ export class Animator {
   /** How far stride warping moved each ankle. Fades when another source takes over. */
   private readonly warp: [Vector3, Vector3] = [new Vector3(), new Vector3()];
   private warpWeight = 1;
+  /** Seconds since a kick in the air landed. */
+  private sinceKick = 9;
   /** Ground she is laid out along while sliding and rolling. */
   private readonly surface = new Vector3(0, 1, 0);
   private readonly swing = new Spring(1);
@@ -220,6 +222,7 @@ export class Animator {
         }
         break;
       case 'strike':
+        if (e.strike.rush) this.fighter.side = this.sideOf(e.strike.rush, c);
         // Every strike of a combo is a switch of its own.
         this.use('strike', C.blend.strike);
         break;
@@ -254,6 +257,14 @@ export class Animator {
         this.reset(c);
         break;
     }
+  }
+
+  /** Which way around she does an attack: it goes on with the turn, the wall or the leap it comes from. */
+  private sideOf(rush: Rush, c: Character): 1 | -1 {
+    if (rush === 'wheel') return angleTo(yawOf(c.vel.x, c.vel.z), c.fight.rush.yaw) < -0.2 ? -1 : 1;
+    if (rush === 'wall') return this.wallRun.side === 1 ? -1 : 1;
+    if (rush === 'fly') return this.air.mirrored ? -1 : 1;
+    return 1;
   }
 
   private reset(c: Character): void {
@@ -294,7 +305,13 @@ export class Animator {
     const step = view.vel.clone().sub(this.lastVel);
     this.lastVel.copy(view.vel);
     const localStep = step.clone().applyQuaternion(_q);
-    const yawRate = angleTo(this.lastYaw, view.yaw) / dt;
+    const turned = angleTo(this.lastYaw, view.yaw);
+    const yawRate = turned / dt;
+    // A kick off a wall faces its target from one frame to the next. She turns there.
+    if (c.state === 'rush' && c.fight.strike?.rush === 'wall' && view.time < 0.05 && Math.abs(turned) > 0.1) {
+      this.blend.turn(turned, this.sk.b.root);
+      this.blend.transition(C.blend.strike);
+    }
     this.lastYaw = view.yaw;
 
     const busy = [this.plants.hands[0].weight > 0.05, this.plants.hands[1].weight > 0.05] as const;
@@ -325,13 +342,16 @@ export class Animator {
     } else if (this.source === 'dodge') {
       this.fighter.dodge(c, view, this.pose);
     } else if (this.source === 'dive') {
-      this.fighter.dive(c, view, this.pose);
+      this.fighter.dive(c, view, this.dropBelow(world, view.pos), this.pose);
     } else if (this.source === 'hurt') {
       const { staggered } = c.fight;
       this.fighter.hurt(view.time / (staggered ? C.guard.stagger : C.kestrel.hurt), staggered, c.fight.arms !== 'hands', this.pose);
     } else {
       this.keyed(c, view, dt);
     }
+    // A kick in the air pushes her off whoever it hit
+    this.sinceKick = c.state === 'rush' ? (c.fight.rush.hit < 0 ? 9 : c.fight.rush.hit) : this.source === 'air' ? this.sinceKick + dt : 9;
+    this.fighter.pushOff(this.sinceKick, this.pose);
     if (this.source === 'run' || this.source === 'air' || this.source === 'settle') this.fighter.overlay(c, this.pose, this.source === 'run' ? this.gait.run : 0);
     this.fighter.grip(this.pose);
     this.fighter.shiver(this.pose);
@@ -358,7 +378,7 @@ export class Animator {
       // Standing feet stay on the floor while the switch from the last pose still fades.
       // A foot that was in the air needs a moment to get there, and one that leaves lets go softly.
       if (!planted) this.floor[k] = 0;
-      else if (!this.wasPlanted && (this.feet.feet[k].locked || this.source === 'dive')) this.floor[k] = 1;
+      else if (!this.wasPlanted && (this.feet.feet[k].locked || (this.source === 'dive' && this.fighter.contact[k]))) this.floor[k] = 1;
       else this.floor[k] = saturate(this.floor[k] + (this.fighter.contact[k] ? dt / 0.07 : -dt / 0.07));
       this.ankles[k].y = lerp(this.ankles[k].y, this.fighter.ankleY[k], smooth(this.floor[k]));
       this.stands[k] = this.floor[k] >= 1;

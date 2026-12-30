@@ -8,7 +8,7 @@ import type { View } from '../sim/view';
 import { add } from './body';
 import { Contact, type Mark } from './contact';
 import { type CastPose, CASTS } from './casts';
-import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, DROP_AIR, DROP_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
+import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, DROP_AIR, DROP_LAND, DROP_ONTO, DROP_ONTO_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import type { KestrelData } from './kestrel';
 import { ANKLE } from './locomotion';
@@ -16,6 +16,7 @@ import { type Chain, type Cut, type Grip, type Move, Poser, bodyTurn, mirrorChan
 import { SWORD_CHARGE, SWORD_DIVE_AIR, SWORD_DIVE_LAND, SWORD_GUARD, SWORD_STANCE } from './swordMoves';
 import { ModelSpace, Pose, type Skeleton, nlerp } from './skeleton';
 import { type StrikePose, strikePose } from './strikes';
+import { PUSH_OFF } from './strikes/rush';
 import { READY } from './strikes/stance';
 import { type Mood, Weight, strikeMood } from './weight';
 
@@ -41,15 +42,40 @@ const REST_TURN = -24;
 /** Muscles in a leap, and when she comes down on the floor. */
 const LEAP: Mood = { drive: 0.55, tension: 1, pin: 0, arm: 2 };
 const TOUCHDOWN: Mood = { drive: 0.3, tension: 0.95, pin: 0, arm: 2 };
+/** A leg that comes down hard, right to the spot. */
+const CHOPS: Mood = { drive: 1, tension: 1.6, pin: 40, arm: 2 };
 
 type Pair<T> = [T, T];
+const BOTH = [1, 1] as const;
+const NONE = [0, 0] as const;
 const noCuts = (): Pair<Cut> => [{ normal: new Vector3(), weight: 0 }, { normal: new Vector3(), weight: 0 }];
 
-/** Seconds into a strike as key time: 0 to 1 wind-up, 1 to 2 the blow, 2 to 3 recovery. */
+/** Seconds into a strike as key time: 0 to 1 wind-up, 1 to 2 the blow, 2 to 3 recovery. Hips that run ahead look a little further. */
 export function stageOf(s: Strike, time: number): number {
   if (time < s.startup) return Math.max(0, time) / s.startup;
   if (time < s.startup + s.active) return 1 + (time - s.startup) / s.active;
-  return 2 + Math.min(1, (time - s.startup - s.active) / Math.max(s.recovery, 1e-3));
+  return 2 + (time - s.startup - s.active) / Math.max(s.recovery, 1e-3);
+}
+
+/** The heel is pulled back and comes down in the last moment of a fall (s). */
+const CHOP = 0.16;
+/** A heel drop that ends this close to somebody lands on them, otherwise on the ground (m). */
+const ONTO = 1.2;
+/** From her feet to the shoulder her heel comes down on (m). */
+const SHOULDER = 0.54;
+/** Seconds until she meets the ground in a heel drop, `drop` metres below her. */
+function fallTime(time: number, drop: number): number {
+  const { delay, speed, pull, top } = C.heelDrop;
+  const v = Math.min(top, speed + pull * Math.max(0, time - delay));
+  return Math.max(0, delay - time) + (Math.sqrt(v * v + 2 * pull * Math.max(0, drop)) - v) / Math.max(pull, 1);
+}
+/** Key time of the heel drop: the leg is up at 1 and stays there however deep she falls, and is down at 2, when she meets the ground. */
+function heelTime(time: number, left: number): number {
+  const { delay } = C.heelDrop;
+  const falling = Math.max(0, time - delay);
+  const up = smoothstep(0, delay, time) + (1 - Math.exp(-5 * falling)) * (0.36 + 0.05 * Math.sin(falling * 16));
+  // The game freezes on the touchdown, so she has to be all the way down a moment before it.
+  return lerp(up, 2, (1 - saturate((left - 0.015) / CHOP)) ** 2);
 }
 
 const _w = new Vector3();
@@ -90,6 +116,11 @@ export class Fighter {
   readonly ready = new Spring();
   /** Which part of her carries the current strike, and how far through its stages she is. */
   swing: { hand: StrikePose['hand']; stage: number; mirrored: boolean } | null = null;
+  /** -1 swaps left and right in an attack out of a movement, so that she turns the way she goes. */
+  side: 1 | -1 = 1;
+  /** Her heel drop comes down on somebody, and this much further ahead than where she lands (m). */
+  private onto = false;
+  private ahead = 0;
 
   private readonly data: KestrelData;
   private readonly sk: Skeleton;
@@ -438,10 +469,14 @@ export class Fighter {
 
   // Full body poses
 
+  private mirrored(s: Strike): boolean {
+    return (s.series === 'rush' ? this.side : s.side) === -1;
+  }
+
   /** `t` seconds into a strike. */
   strike(s: Strike, t: number, out: Pose): void {
     const pose = strikePose(s);
-    const mirrored = s.side === -1;
+    const mirrored = this.mirrored(s);
     if (s !== this.current) {
       // The next strike grows out of the follow-through of the last one, without a stop in her stance.
       this.chained = this.swing !== null && s.series !== 'heavy' && s.series !== 'rush' && this.current?.series !== 'rush' && this.current?.arms === s.arms;
@@ -485,6 +520,17 @@ export class Fighter {
     } else {
       out.copy(written);
     }
+  }
+
+  /** Lies over the end of a kick in the air and over the jump that comes out of it, `t` seconds after the foot landed. */
+  pushOff(t: number, out: Pose): void {
+    const w = smoothstep(0, 0.055, t) * (1 - smoothstep(0.16, 0.36, t));
+    if (w <= 0) return;
+    PUSH_OFF.sample(t, this.keys);
+    if (this.side === -1) mirrorChannels(this.keys);
+    this.written.copy(out);
+    this.poser.write(this.keys, this.written);
+    out.blend(this.written, w);
   }
 
   /** Looks ahead to the hit, to know which way the edges have to face. */
@@ -588,7 +634,7 @@ export class Fighter {
     this.dress(s, t, keys, written, base);
     model.solve(written);
     if (s.arms !== 'hands') this.poser.aimBlades(keys, written, model, this.grips, this.cutting(stageOf(s, t), this.between.cuts));
-    const mirrored = s.side === -1;
+    const mirrored = this.mirrored(s);
     const at = mirrored ? this.sk.mirror[bone] : bone;
     for (const [from, out] of [[a, outA], [b, outB]] as const) {
       out.copy(from);
@@ -630,10 +676,10 @@ export class Fighter {
   }
 
   /**
-   * Any other move that is made of keys. `stand` pins the feet to the spots in the keys, `drop` is the
-   * speed she comes down with when it begins.
+   * Any other move that is made of keys. `stand` pins each foot to its spot in the keys, 0 to 1,
+   * `drop` is the speed she comes down with when it begins.
    */
-  keyed(move: Move, t: number, armed: boolean, stand: boolean, mirrored: boolean, out: Pose, mood: Mood | null = null, drop = 0): void {
+  keyed(move: Move, t: number, armed: boolean, stand: readonly [number, number], mirrored: boolean, out: Pose, mood: Mood | null = null, drop = 0): void {
     const { written } = this;
     this.data.clips.Idle_Bolt.sample(this.breath, written);
     if (mood) {
@@ -657,13 +703,12 @@ export class Fighter {
     this.swing = null;
     this.current = null;
     this.poser.write(this.keys, written);
-    this.contact[0] = this.contact[1] = stand;
     for (const k of [0, 1] as const) {
+      this.contact[k] = stand[k] >= 1;
       const heel = this.keys[35 + k * 4] * DEG;
       this.ankleY[k] = 0.02 + 0.125 * Math.sin(heel) + (ANKLE - 0.02) * Math.cos(heel);
     }
-    if (stand) this.poser.stand(this.keys, written, this.model, [1, 1]);
-    else this.model.solve(written);
+    this.poser.stand(this.keys, written, this.model, stand);
     if (armed) this.poser.aimBlades(this.keys, written, this.model, this.grips);
     if (armed && this.sword > 0.5 && !mirrored) this.hold(written);
     if (mirrored) out.mirrorFrom(written, this.sk);
@@ -674,21 +719,42 @@ export class Fighter {
     const armed = c.fight.arms !== 'hands';
     const back = c.fight.dodge === 0;
     const u = view.time / Math.max(back ? C.dodge.backTime : C.dodge.sideTime, 1e-3);
-    this.keyed(back ? BACKFLIP : HOP_SIDE, u, armed, false, c.fight.dodge === -1, out, LEAP);
+    this.keyed(back ? BACKFLIP : HOP_SIDE, u, armed, NONE, c.fight.dodge === -1, out, LEAP);
   }
 
-  dive(c: Character, view: View, out: Pose): void {
+  /** `drop` is the height below her (m). */
+  dive(c: Character, view: View, drop: number, out: Pose): void {
     const { landed, arms } = c.fight;
-    const hands = arms === 'hands';
-    const { delay, recovery } = hands ? C.heelDrop : C.dive;
-    const [air, land] = hands ? [DROP_AIR, DROP_LAND] : arms === 'sword' ? [SWORD_DIVE_AIR, SWORD_DIVE_LAND] : [DIVE_AIR, DIVE_LAND];
-    if (landed < 0) this.keyed(air, smoothstep(delay * 0.4, delay + 0.06, view.time), !hands, false, false, out, LEAP);
-    else this.keyed(land, landed / Math.max(recovery, 1e-3), !hands, true, false, out, TOUCHDOWN, C.weight.fall);
+    if (arms === 'hands') return this.heelDrop(c, view, drop, out);
+    const { delay, recovery } = C.dive;
+    const [air, land] = arms === 'sword' ? [SWORD_DIVE_AIR, SWORD_DIVE_LAND] : [DIVE_AIR, DIVE_LAND];
+    if (landed >= 0) this.keyed(land, landed / Math.max(recovery, 1e-3), true, BOTH, false, out, TOUCHDOWN, C.weight.fall);
+    else this.keyed(air, smoothstep(delay * 0.4, delay + 0.06, view.time), true, NONE, false, out, LEAP);
+  }
+
+  private heelDrop(c: Character, view: View, drop: number, out: Pose): void {
+    const { landed } = c.fight;
+    if (landed >= 0) {
+      const t = landed / Math.max(C.heelDrop.recovery, 1e-3);
+      // The heel stops on the target first, and only then goes through to the ground.
+      const heel = this.onto ? smoothstep(0.08, 0.24, t) : 1;
+      this.keyed(this.onto ? DROP_ONTO_LAND : DROP_LAND, t, false, [1, heel], false, out, TOUCHDOWN, C.weight.fall);
+      out.pos[this.sk.b.pelvis].z += this.ahead * (1 - smoothstep(0.2, 1, t));
+      return;
+    }
+    const left = fallTime(view.time, drop);
+    const foe = c.fight.aim(c, 7);
+    const far = foe ? Math.hypot(foe.pos.x - view.pos.x, foe.pos.z - view.pos.z) - view.speed * left : Infinity;
+    // Too late to change her mind once the leg comes down.
+    if (left > CHOP * 0.6) this.onto = far < ONTO && Math.abs(foe!.pos.y - view.pos.y + drop) < 0.6;
+    if (foe) this.ahead = this.onto ? clamp(far - SHOULDER, 0, 0.6) : 0;
+    this.keyed(this.onto ? DROP_ONTO : DROP_AIR, heelTime(view.time, left), false, NONE, false, out, left < CHOP ? CHOPS : LEAP);
+    out.pos[this.sk.b.pelvis].z += this.ahead * (1 - saturate(left / CHOP));
   }
 
   /** `t` from 0 to 1. */
   hurt(t: number, staggered: boolean, armed: boolean, out: Pose): void {
-    this.keyed(staggered ? STAGGER : FLINCH, t, armed, true, false, out);
+    this.keyed(staggered ? STAGGER : FLINCH, t, armed, BOTH, false, out);
     const wince = 1 - smoothstep(0.4, 1, t);
     out.face.fill(0);
     out.face[2] = wince;

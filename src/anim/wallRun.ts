@@ -92,7 +92,7 @@ export class WallRun {
   private readonly keys = newChannels();
   /** Arms of the baked run, and how much of them stays. */
   private readonly baked: { bone: number; rot: Quaternion; share: number }[];
-  private side: 1 | -1 = 1;
+  side: 1 | -1 = 1;
   private time = 0;
   private first: 0 | 1 = 0;
   private landed = false;
