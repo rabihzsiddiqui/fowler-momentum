@@ -57,5 +57,5 @@ export function hands(...pads: FakePad[]) {
       s.step(FRAME);
     }
   };
-  return { input, page, key, play };
+  return { input, page, canvas, key, play };
 }

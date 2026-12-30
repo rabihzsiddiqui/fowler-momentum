@@ -4,6 +4,8 @@ import { clamp } from '../core/math';
 import { pageSize, spotOf } from '../core/screen';
 import type { Tool } from '../core/touch';
 import type { Character } from '../sim/character';
+import { ORDER, drawWeapon } from './hud/weapons';
+import { svg } from './svg';
 import { type Art, type Button, KNOB, LOOKS, type Look, NAMES, RING, SIGNS } from './touchArt';
 
 /** The middle of a button counted from the lower right corner, and its size, on a phone 390 pixels high. */
@@ -23,8 +25,9 @@ const SPOTS: Readonly<Record<Button, Spot>> = {
   bolt: { x: 290, y: 46, size: 50 },
   ember: { x: 286, y: 110, size: 50 },
   ray: { x: 262, y: 170, size: 50 },
-  weapon: { x: 96, y: -34, size: 42 },
-  style: { x: 40, y: -34, size: 42 },
+  hands: { x: 174, y: -38, size: 60 },
+  daggers: { x: 107, y: -38, size: 60 },
+  sword: { x: 40, y: -38, size: 60 },
 };
 /** Small ones at the top left, for things that are not done on the run. */
 const TOOLS: readonly Tool[] = ['gate', 'tuning', 'full'];
@@ -35,7 +38,6 @@ const RADIUS = 47 / 100;
 const LEFT = 0.45;
 /** Opponents further away than this many lock-on ranges leave the fight buttons away. */
 const NEAR = 1.2;
-const ARMS = { daggers: 'Daggers', sword: 'Sword', hands: 'Fists' } as const;
 /** A button loses its name after this many presses. */
 const LEARNED = 3;
 
@@ -45,12 +47,6 @@ const el = (tag: string, name: string, parent: Element) => {
   parent.append(e);
   return e;
 };
-function svg(tag: string, attributes: Record<string, string>, parent: Element): SVGElement {
-  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [k, v] of Object.entries(attributes)) e.setAttribute(k, v);
-  parent.append(e);
-  return e;
-}
 
 /** Pixels of the page for each pixel in the table above. Short pages get smaller buttons, or they would cover her in a fight. */
 const unitOf = (width: number, height: number) => C.touch.size * clamp(Math.min(height / 390, width / 844), 0.68, 1.15);
@@ -117,6 +113,11 @@ export class TouchControls {
       el('span', 'name', button);
       this.buttons.set(name, button);
       if (name in SIGNS) this.sign(name, name as keyof typeof SIGNS);
+    }
+    for (const arms of ORDER) {
+      const image = this.buttons.get(arms)!.querySelector('svg')!;
+      image.querySelector('.sign')!.remove();
+      drawWeapon(arms, svg('g', { transform: 'scale(1.35)' }, image));
     }
     this.charge = this.buttons.get('strike')!.querySelector<SVGElement>('.ring')!;
 
@@ -275,12 +276,7 @@ export class TouchControls {
     this.sign('strike', fight.arms);
     if (locked) this.sign('slide', 'hop', 'Dodge');
     else this.sign('slide', 'slide');
-    // These two show what she changes to.
-    this.set('bare', String(!armed), () => this.layer.classList.toggle('bare', !armed));
-    const other = fight.weapon === 'daggers' ? 'sword' : 'daggers';
-    this.sign('weapon', other, ARMS[other]);
-    const style = armed ? 'hands' : fight.weapon;
-    this.sign('style', style, ARMS[style]);
+    for (const arms of ORDER) this.set(`arms ${arms}`, String(fight.arms === arms), () => this.buttons.get(arms)!.classList.toggle('current', fight.arms === arms));
     const wound = player.state === 'charge' ? fight.charge : 0;
     this.set('charge', wound.toFixed(2), () => {
       this.charge.style.strokeDasharray = `${wound.toFixed(3)} 2`;

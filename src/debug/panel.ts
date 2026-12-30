@@ -6,6 +6,7 @@ const STORE = 'kestrel.tuning';
 const TITLES: Record<string, string> = {
   pad: 'Controller',
   touch: 'Phone and tablet',
+  hud: 'HUD',
   momentum: 'Momentum attacks',
   weight: 'Weight in attacks',
   knee: 'Momentum: running knee',
@@ -86,6 +87,10 @@ export class DebugPanel {
     } catch {
       /* storage can be blocked, the sliders still work */
     }
+  }
+
+  get open(): boolean {
+    return !this.gui._closed;
   }
 
   toggle(): void {

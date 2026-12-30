@@ -25,6 +25,7 @@ import { dress } from './render/dress';
 import { Effects } from './render/effects';
 import { Gates } from './render/gates';
 import { Help } from './render/help';
+import { Hud } from './render/hud/hud';
 import { LapClock } from './render/lapClock';
 import { Opponents } from './render/opponents';
 import { CLEAR, seeThrough } from './render/seeThrough';
@@ -60,7 +61,7 @@ export class Game {
   private readonly gates: Gates;
   private readonly stirring: Stirring;
   private readonly lapClock: LapClock;
-  readonly options = { readout: true, 'show body and velocity': false, 'show foot locks': false, 'show greybox': false, 'time scale': 1 };
+  readonly options = { HUD: true, 'frames per second': true, 'all numbers while playing': false, 'show body and velocity': false, 'show foot locks': false, 'show greybox': false, 'time scale': 1 };
   private readonly draw = new DebugDraw();
   private readonly citadel: Citadel;
   private readonly surroundings: Surroundings;
@@ -68,6 +69,8 @@ export class Game {
   private greybox: Group | null = null;
   private readonly readout: Readout;
   private readonly help: Help;
+  readonly hud: Hud;
+  private readonly panel: DebugPanel;
   private readonly glass: TouchControls;
   readonly canvas: HTMLCanvasElement;
   /** Red edge of the picture after a blow. */
@@ -118,7 +121,7 @@ export class Game {
     document.body.append(this.pain);
     this.loop = new FixedLoop((dt) => this.tick(dt), (dt, alpha, real, raw) => this.frame(dt, alpha, real, raw));
 
-    const panel = new DebugPanel({
+    const panel = (this.panel = new DebugPanel({
       view: this.options,
       teleports: this.level.stations.map((s) => ({ name: s.name, go: () => this.visit(s) })),
       actions: {
@@ -127,15 +130,17 @@ export class Game {
           saveBest(null);
         },
       },
-    });
+    }));
     const back = () => this.goTo(this.player.spawn, this.player.spawnYaw);
     const again = () => this.visit(this.level.stations[0]);
     this.input.onKey = (code) => {
       if (code === 'Backquote') panel.toggle();
       if (code === 'KeyR') back();
       if (code === 'KeyT') again();
+      if (code === 'KeyH') this.help.toggle();
     };
     this.help = new Help(document.body);
+    this.hud = new Hud(document.body);
     const arch = () => {
       back();
       if (!this.course.running || this.toldAboutLaps) return;
@@ -226,7 +231,9 @@ export class Game {
     if (root.dataset.device !== input.device) root.dataset.device = input.device;
     root.classList.toggle('upright', !mayTurn());
     root.classList.toggle('arrow', input.arrow > 0);
-    this.help.update(input.device, input.pad.brand, input.pad.refused);
+    this.help.update(input.device, input.pad.brand, input.pad.refused, dt);
+    this.hud.visible = this.options.HUD;
+    this.hud.update(this.player, input.device, input.pad.brand, dt);
     if (input.device === 'touch') this.glass.update(this.player, dt);
   }
 
@@ -254,6 +261,7 @@ export class Game {
       this.effects.handle(e, view);
       this.stirring.handle(e, view);
       this.sound.handle(e);
+      this.hud.handle(e, player);
     }
     player.events.length = 0;
     for (const e of this.course.events) {
@@ -283,10 +291,11 @@ export class Game {
     this.surroundings.update(real, (0.5 * this.stage.renderer.domElement.height) / Math.tan((this.follow.camera.fov * DEG) / 2));
     this.dress();
     this.drawDebug();
-    this.readout.visible = this.options.readout;
+    const all = this.panel.open || this.options['all numbers while playing'];
+    this.readout.visible = all || this.options['frames per second'];
     this.outfit(real);
     const { mouse } = this.input;
-    this.readout.update(player, raw, `\nmouse   ${!this.input.locked ? 'free' : this.input.raw ? 'direct' : 'system'}, ${mouse.dropped} false jumps dropped`, this.input.device === 'keys');
+    this.readout.update(player, raw, all, `\nmouse   ${!this.input.locked ? 'free' : this.input.raw ? 'direct' : 'system'}, ${mouse.dropped} false jumps dropped`);
     this.stage.render(this.follow.camera, view.pos, real, raw);
   }
 

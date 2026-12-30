@@ -3,7 +3,10 @@ export type Action =
   | 'jump' | 'slide' | 'sprint'
   | 'strike' | 'guard' | 'lock'
   | 'cast' | 'bolt' | 'ember' | 'ray'
-  | 'weapon' | 'style';
+  // Turn to another spell without casting it.
+  | 'nextSpell' | 'lastSpell'
+  // The other blade, bare hands and back, or one of the three by name.
+  | 'weapon' | 'style' | 'hands' | 'daggers' | 'sword';
 
 /** What the player used last. Decides which buttons the screen names or shows. */
 export type Device = 'keys' | 'pad' | 'touch';

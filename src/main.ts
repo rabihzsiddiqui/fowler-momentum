@@ -1,4 +1,5 @@
 import './style.css';
+import './hud.css';
 import { loadKestrel } from './anim/kestrel';
 import { startHandheld } from './config';
 import { handheld, mayTurn } from './core/screen';

@@ -16,6 +16,8 @@ export class Intent {
   cast = false;
   /** Casts this spell: 1 bolt, 2 ember, 3 ray, 0 none. */
   spell = 0;
+  /** Turns to the next spell, 1, or the one before, -1, without casting. */
+  turnSpell = 0;
   guardHeld = false;
   lock = false;
   lockHeld = false;
@@ -33,7 +35,7 @@ export class Intent {
   /** Presses last one tick, holds stay. */
   clearPresses(): void {
     this.jump = this.crouch = this.attack = this.cast = this.lock = this.style = this.weapon = false;
-    this.spell = this.flick = 0;
+    this.spell = this.turnSpell = this.flick = 0;
     this.arms = null;
   }
 }

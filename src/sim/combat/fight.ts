@@ -118,6 +118,7 @@ export class Fight {
     this.attackBuffer = intent.attack ? Math.max(C.combo.buffer, dt) : Math.max(0, this.attackBuffer - dt);
     this.held = intent.attackHeld ? this.held + dt : 0;
     if (intent.spell) this.spell = SPELLS[intent.spell - 1];
+    if (intent.turnSpell) this.spell = SPELLS[(SPELLS.indexOf(this.spell) + intent.turnSpell + SPELLS.length) % SPELLS.length];
     this.castBuffer = intent.cast || intent.spell ? 0.2 : Math.max(0, this.castBuffer - dt);
     if (c.ground.on) this.airCast = this.flown = false;
     if (c.state !== 'rush') this.streak.left = Math.max(0, this.streak.left - dt);
