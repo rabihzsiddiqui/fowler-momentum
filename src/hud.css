@@ -61,6 +61,10 @@
   top: calc(8 * var(--h) + var(--top));
   width: calc(405 * var(--h));
 }
+/* On a phone the line in the middle of the top starts right behind it. */
+:root[data-device='touch'] #hud .health {
+  zoom: 0.9;
+}
 .health .trough {
   fill: #12080f;
 }

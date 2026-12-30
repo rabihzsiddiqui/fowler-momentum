@@ -8,6 +8,12 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 6.20 (December 30, 2026, 3:19 PM)
+
+- Straight health bar with Kestrel's silhouette next to it
+- Spells laid out like the buttons that cast them: 1, 2, 3 in a row on the keyboard, around a D-pad on a controller
+- Second round on Janahayn's thrusts, vertical cuts, charged turn and plunge
+
 ## 6.10 (December 30, 2026, 3:14 PM)
 
 - Janah fusing into Janahayn redrawn with the whole body: Kestrel coils, leaps into a full turn with open arms, the blades meet over her head and she lands in a cut. Splitting the sword is a lunge that tears it open
