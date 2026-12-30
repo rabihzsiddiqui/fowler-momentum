@@ -8,6 +8,11 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 6.40 (December 30, 2026, 3:38 PM)
+
+- Peak Fowler's sound effects: spells, charged strike, hits, being hurt and beaten, both opponents, jumps and landings, the wing beat, and Kestrel's voice
+- One volume for each group of sounds in the tuning panel
+
 ## 6.30 (December 30, 2026, 3:35 PM)
 
 - New double jump: the cape turns into two wings, they beat once, and it is a cape again
