@@ -34,6 +34,8 @@ export interface FeetInput {
   soles: [Quaternion, Quaternion];
   contact: readonly [boolean, boolean];
   grounded: boolean;
+  /** Standing rather than running: a foot left behind is picked up and put back under her. */
+  standing: boolean;
   velocity: Vector3;
 }
 
@@ -53,6 +55,9 @@ class Foot {
   slip = 0;
   readonly shown = new Vector3();
   held = false;
+  /** 0 to 1 through a step she takes while standing, or -1. */
+  step = -1;
+  readonly from = new Vector3();
 }
 
 /**
@@ -78,6 +83,7 @@ export class Feet {
       f.locked = false;
       f.offset.set(0, 0, 0);
       f.rise = 0;
+      f.step = -1;
     }
   }
 
@@ -92,7 +98,28 @@ export class Feet {
       const contact = grounded && input.contact[k];
       const animated = _w.copy(input.ankles[k]).applyQuaternion(input.steps).add(position);
 
-      if (contact) {
+      if (foot.step >= 0) {
+        foot.step += dt / cfg.stepTime;
+        if (foot.step >= 1 || !contact || !input.standing) foot.step = -1;
+      } else if (contact && input.standing && foot.locked && this.feet[1 - k].step < 0) {
+        _o.subVectors(foot.lock, animated);
+        _o.addScaledVector(up, -_o.dot(up));
+        // The foot that is further off goes first.
+        if (_o.length() > cfg.stepAt && _o.length() >= this.feet[1 - k].offset.length()) {
+          foot.step = 0;
+          foot.from.copy(_o);
+        }
+      }
+      let lift = 0;
+      if (foot.step >= 0) {
+        // Lands a little ahead of where it belongs now, because she is still moving.
+        const t = foot.step;
+        const ease = t * t * (3 - 2 * t);
+        const ahead = _hip.copy(input.velocity).multiplyScalar(cfg.stepTime * 0.5 * ease);
+        foot.offset.copy(foot.from).multiplyScalar(1 - ease).add(ahead);
+        lift = Math.sin(Math.PI * t) * cfg.stepLift;
+        foot.locked = false;
+      } else if (contact) {
         if (!foot.locked) {
           foot.locked = true;
           foot.lock.copy(animated).add(foot.offset);
@@ -107,8 +134,8 @@ export class Feet {
         foot.locked = false;
         foot.offset.multiplyScalar(1 - damp(cfg.release, dt));
       }
-      foot.weight = dampTo(foot.weight, contact ? 1 : 0, 0.025, dt);
-      foot.goal.copy(animated).addScaledVector(foot.offset, cfg.lock);
+      foot.weight = dampTo(foot.weight, contact && foot.step < 0 ? 1 : 0, 0.025, dt);
+      foot.goal.copy(animated).addScaledVector(foot.offset, cfg.lock).addScaledVector(up, lift);
 
       // Ground under the foot. While it swings, look a little ahead so it clears the next step.
       let rise = 0;

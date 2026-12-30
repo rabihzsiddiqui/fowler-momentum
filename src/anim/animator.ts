@@ -4,6 +4,7 @@ import { DEG, TAU, UP, Spring, angleTo, clamp, damp, smoothstep } from '../core/
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import type { Character } from '../sim/character';
+import type { Strike } from '../sim/combat/strikes';
 import type { SimEvent } from '../sim/events';
 import { leftAlong } from '../sim/probes';
 import type { TrickKind } from '../sim/trick';
@@ -12,17 +13,22 @@ import { Airborne } from './airborne';
 import { BodyLayer, add } from './body';
 import { JUMP_TIMES } from './clips';
 import { Feet } from './feet';
+import { Fighter } from './fighter';
 import { Garment } from './garment';
 import { lowest } from './hull';
 import { Inertializer } from './inertialize';
 import { type KestrelData, Rig } from './kestrel';
 import { Locomotion } from './locomotion';
+import { LIE_BACK, LIE_FRONT, RISE_BACK, RISE_FRONT } from './fightMoves';
 import { CLING, HANG, HOP, KONG, MANTLE, ROLL, SLIDE, SLIDE_LOW, VAULT } from './moves';
 import { Plants, basis, plantWeight } from './plants';
 import { type Move, Poser, mixChannels, newChannels } from './poser';
+import { Ragdoll } from './ragdoll';
 import { ModelSpace, Pose, type Skeleton } from './skeleton';
 
-type Source = 'run' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll' | 'wall' | 'cling';
+type Source = 'run' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll' | 'wall' | 'cling' | 'strike' | 'dodge' | 'dive' | 'hurt' | 'down' | 'rise';
+/** States with a pose source of their own in the fight. */
+const FIGHT: ReadonlySet<string> = new Set(['strike', 'dodge', 'dive', 'hurt', 'down', 'rise']);
 
 const _q = new Quaternion();
 const _v = new Vector3();
@@ -54,6 +60,10 @@ export class Animator {
   private readonly cloth: Garment;
   readonly plants: Plants;
   private readonly poser: Poser;
+  readonly fighter: Fighter;
+  readonly ragdoll: Ragdoll;
+  /** Lying on her front rather than on her back. */
+  private prone = false;
   private readonly scratch: Pose;
   private readonly keys = newChannels();
   private readonly keysB = newChannels();
@@ -61,6 +71,7 @@ export class Animator {
   /** Where the model stands in the world this frame. */
   readonly position = new Vector3();
   readonly rotation = new Quaternion();
+  readonly scale = 1;
   private readonly yawTurn = new Quaternion();
 
   private source: Source = 'run';
@@ -105,7 +116,9 @@ export class Animator {
     this.cloth = new Garment(this.sk);
     this.plants = new Plants(this.sk);
     this.poser = new Poser(this.sk);
+    this.fighter = new Fighter(data, this.poser);
     this.scratch = new Pose(this.sk);
+    this.ragdoll = new Ragdoll(this.sk);
   }
 
   private use(source: Source, halflife: number): void {
@@ -154,6 +167,34 @@ export class Animator {
           this.use('cling', C.blend.trick);
         }
         break;
+      case 'strike':
+        // Every strike of a combo is a switch of its own.
+        this.use('strike', C.blend.strike);
+        break;
+      case 'dive':
+        this.use('dive', e.landed ? 0.025 : C.blend.strike);
+        if (e.landed) this.body.land(C.dive.speed * 0.4);
+        break;
+      case 'hurt':
+        this.ragdoll.start(this.model, this, c.vel);
+        if (e.down) {
+          this.prone = false;
+          this.ragdoll.topple(e.dir, Math.min(7, 1.5 + e.power * 0.5) * C.ragdoll.react, c.pos.y);
+        } else {
+          this.ragdoll.push(e.dir, Math.min(5.5, 1.4 + e.power * 0.6) * C.ragdoll.react, e.at, 0.5);
+          // A blow that knocks her back also restarts the stagger.
+          this.use('hurt', C.blend.strike);
+        }
+        break;
+      case 'guard':
+        if (e.what === 'up') break;
+        this.ragdoll.start(this.model, this, c.vel);
+        this.ragdoll.push(_v.set(-Math.sin(c.yaw), 0.15, -Math.cos(c.yaw)), (e.what === 'break' ? 4.5 : 2) * C.ragdoll.react, _w.copy(c.pos).setY(c.pos.y + 1.2), 0.45);
+        break;
+      case 'cast':
+        this.fighter.cast(e.spell);
+        this.blend.transition(0.025);
+        break;
       case 'respawn':
         this.reset(c);
         break;
@@ -166,6 +207,8 @@ export class Animator {
     this.feet.reset();
     this.cloth.reset();
     this.plants.clear();
+    this.fighter.reset();
+    this.ragdoll.stop();
     this.surface.copy(UP);
     this.onWall.set(0);
     this.source = 'run';
@@ -194,6 +237,10 @@ export class Animator {
     const yawRate = angleTo(this.lastYaw, view.yaw) / dt;
     this.lastYaw = view.yaw;
 
+    const busy = [this.plants.hands[0].weight > 0.05, this.plants.hands[1].weight > 0.05] as const;
+    const held = this.source === 'trick' || this.source === 'hang' || this.source === 'cling';
+    if (this.fighter.update(c, view, dt, held ? BOTH : busy)) this.blend.transition(0.09);
+
     // Base pose
     if (this.source === 'wall') this.gait.advance(dt, view.vel.length(), 0);
     else this.gait.advance(dt, grounded ? forward : 0, grounded ? left : 0);
@@ -204,15 +251,29 @@ export class Animator {
       this.data.clips.Jump.sample(this.settleTime, this.pose);
       if (view.speed > 0.8 || this.settleTime > this.data.clips.Jump.duration - 0.25) this.use('run', view.speed > 0.8 ? 0.07 : 0.14);
     } else if (this.source === 'run' || this.source === 'wall') {
-      this.gait.evaluate(this.pose);
+      this.gait.evaluate(this.pose, this.source === 'run' ? this.fighter.stance(c) : null);
+    } else if (this.source === 'strike') {
+      this.fighter.strike(c.fight.strike ?? this.lastStrike!, view.time, c.fight.style === 'lock', this.pose);
+      this.lastStrike = c.fight.strike ?? this.lastStrike;
+    } else if (this.source === 'dodge') {
+      this.fighter.dodge(c, view, this.pose);
+    } else if (this.source === 'dive') {
+      this.fighter.dive(c, view, this.pose);
+    } else if (this.source === 'hurt') {
+      const { staggered } = c.fight;
+      this.fighter.hurt(view.time / (staggered ? C.guard.stagger : C.kestrel.hurt), staggered, c.fight.style === 'lock', this.pose);
     } else {
       this.keyed(c, view, dt);
     }
-    this.blend.apply(this.pose, dt);
+    if (this.source === 'run' || this.source === 'air' || this.source === 'settle') this.fighter.overlay(c, this.pose, this.source === 'run' ? this.gait.run : 0);
+    this.fighter.grip(this.pose);
+    this.fighter.shiver(this.pose);
+    if (this.source !== 'down') this.blend.apply(this.pose, dt);
 
     // Where the clips want her feet, before any layer moves the hips
     this.model.solve(this.pose);
     const { b } = this.sk;
+    const planted = this.source === 'strike' || this.source === 'hurt' || (this.source === 'dive' && c.fight.landed >= 0);
     for (const k of [0, 1] as const) {
       const foot = k === 0 ? b.foot_l : b.foot_r;
       this.ankles[k].copy(this.model.pos[foot]);
@@ -227,6 +288,8 @@ export class Animator {
         this.warp[k].multiplyScalar(1 - damp(0.04, dt));
       }
       this.ankles[k].add(this.warp[k]);
+      // Standing feet stay on the floor while the switch from the last pose still fades.
+      if (planted && this.fighter.contact[k]) this.ankles[k].y = this.fighter.ankleY[k];
     }
 
     // Body layers
@@ -240,7 +303,7 @@ export class Animator {
 
     this.rest(c, dt);
 
-    const standing = (grounded && (this.source === 'run' || this.source === 'settle')) || this.source === 'wall';
+    const standing = (grounded && (this.source === 'run' || this.source === 'settle' || planted)) || this.source === 'wall';
     this.place(view, grounded, dt, c);
     this.position.addScaledVector(this.surface, this.lift);
     if (this.source === 'wall') this.touchWall(view);
@@ -256,8 +319,9 @@ export class Animator {
         stance: this.stance,
         ankles: this.ankles,
         soles: this.soles,
-        contact: this.source === 'run' || this.source === 'wall' ? this.gait.contact : BOTH,
+        contact: this.source === 'run' || this.source === 'wall' ? this.gait.contact : planted ? this.fighter.contact : BOTH,
         grounded: standing,
+        standing: this.source === 'hurt' || this.source === 'settle' || (this.source === 'run' && this.gait.run < 0.3),
         velocity: view.vel,
       },
       world,
@@ -266,6 +330,7 @@ export class Animator {
     this.sinceTrick = this.source === 'trick' ? 0 : this.sinceTrick + dt;
     if (c.trick && this.sinceTrick < 0.4) this.plants.clearLegs(this.pose, this.model, this.position, this.rotation, c.trick.over);
     this.plants.solve(this.pose, this.model, this.position, this.rotation, dt);
+    this.physics(c, view, world, dt);
 
     this.around.setFromCenterAndSize(_v.copy(this.position).setY(this.position.y + 0.8), _w.set(3, 3.4, 3));
     const solids = world.query(this.around);
@@ -278,7 +343,7 @@ export class Animator {
         velocity: view.vel,
         velocityStep: step,
         solids,
-        loose: this.source === 'roll' ? 0.2 : 1,
+        loose: this.source === 'roll' || this.source === 'down' ? 0.2 : 1,
       },
       dt,
     );
@@ -291,6 +356,12 @@ export class Animator {
   /** Picks the source of the base pose from the movement state. */
   private follow(c: Character): void {
     const { state } = c;
+    if (FIGHT.has(state)) {
+      if (this.source === state) return;
+      if (state === 'down' && c.landing.kind === 'crash' && c.landing.since < 0.1) this.crash(c);
+      this.use(state as Source, state === 'rise' ? C.ragdoll.recover : C.blend.strike);
+      return;
+    }
     if (state === 'air' && this.source !== 'air') {
       this.air.start('fall', 0, false);
       this.use('air', C.blend.fall);
@@ -300,11 +371,41 @@ export class Animator {
     } else if (state === 'roll' && this.source !== 'roll') {
       this.side = c.lead;
       this.use('roll', C.blend.trick);
-    } else if ((state === 'ground' || state === 'squat') && this.source !== 'run' && this.source !== 'settle') {
+    } else if (GROUNDED.has(state) && this.source !== 'run' && this.source !== 'settle') {
       // Out of a trick on the foot that is in front.
       const front = this.source === 'trick' && (c.trick?.kind === 'vault' || c.trick?.kind === 'kong') ? 1 : 0;
       if (c.speed > 1.5) this.gait.stepInto((this.side === 1 ? front : 1 - front) as 0 | 1);
-      this.use('run', C.blend.trickOut);
+      this.use('run', FIGHT.has(this.source) ? C.blend.strikeOut : C.blend.trickOut);
+    }
+  }
+
+  /** Hits the ground too hard to stay on her feet. */
+  private crash(c: Character): void {
+    const forward = Math.sin(c.yaw) * this.lastVel.x + Math.cos(c.yaw) * this.lastVel.z;
+    this.prone = forward > -1;
+    _v.copy(this.lastVel).setY(-Math.min(9, c.landing.impact * 0.4));
+    this.ragdoll.start(this.model, this, _v);
+    this.ragdoll.topple(_v.set(Math.sin(c.yaw), 0, Math.cos(c.yaw)).multiplyScalar(this.prone ? 1 : -1), 2 + Math.abs(forward) * 0.4, c.pos.y);
+  }
+
+  /** Hits, knockdowns and falls: physics moves her joints, the animation pulls them back. */
+  private physics(c: Character, view: View, world: CollisionWorld, dt: number): void {
+    const doll = this.ragdoll;
+    if (this.source === 'down') {
+      const rested = c.ground.on ? smoothstep(0.1, 0.7, view.time) : 0;
+      // Which side she ends up on is decided by the fall, not by the pose.
+      if (c.ground.on && view.time < 0.35) this.prone = doll.facing(_v).y < 0;
+      doll.start(this.model, this, view.vel);
+      doll.update(this.model, this, { limp: 1, anchor: view.pos, settle: rested * 5 }, world, dt);
+      this.position.addScaledVector(this.surface, -this.lift);
+      doll.write(this.pose, this.model, this, false);
+      this.blend.observe(this.pose, dt);
+    } else if (this.source === 'rise') {
+      doll.stop();
+    } else if (doll.active) {
+      doll.update(this.model, this, { limp: 0, anchor: view.pos, settle: 0 }, world, dt);
+      doll.write(this.pose, this.model, this, true);
+      if (doll.strain < 0.006) doll.stop();
     }
   }
 
@@ -337,6 +438,12 @@ export class Animator {
       mixChannels(this.keys, SLIDE_LOW.sample(0, this.keysB), smoothstep(6, 13, view.speed));
     } else if (this.source === 'roll') {
       ROLL.sample(view.time / C.roll.time, this.keys);
+    } else if (this.source === 'down') {
+      this.side = 1;
+      (this.prone ? LIE_FRONT : LIE_BACK).sample(0, this.keys);
+    } else if (this.source === 'rise') {
+      this.side = 1;
+      (this.prone ? RISE_FRONT : RISE_BACK).sample(view.time / C.kestrel.rise, this.keys);
     }
     this.poser.write(this.keys, out);
     if (this.side === 1) this.pose.copy(out);
@@ -359,12 +466,13 @@ export class Animator {
     }
   }
 
+  private lastStrike: Strike | null = null;
   private sinceTrick = 9;
   private lift = 0;
   private lying = 0;
   /** Slides and rolls: whatever part of her is lowest rests on the ground, no more and no less. */
   private rest(c: Character, dt: number): void {
-    const flat = (this.source === 'slide' || this.source === 'roll') && c.ground.on;
+    const flat = LYING.has(this.source) && c.ground.on;
     this.lying += ((flat ? 1 : 0) - this.lying) * damp(0.03, dt);
     this.lift = 0;
     if (this.lying < 0.01) return;
@@ -423,8 +531,8 @@ export class Animator {
     this.stepOffset *= 1 - damp(C.feet.stepSmooth, dt);
     if (Math.abs(this.stepOffset) > 0.6) this.stepOffset = 0.6 * Math.sign(this.stepOffset);
 
-    const flat = this.source === 'slide' || this.source === 'roll';
-    if (!grounded || flat || this.source === 'trick') this.body.relax(dt);
+    const flat = LYING.has(this.source);
+    if (!grounded || flat || this.source === 'trick' || FIGHT.has(this.source)) this.body.relax(dt);
     _e.set(this.body.tiltX.x, view.yaw, this.body.tiltZ.x);
     this.rotation.setFromEuler(_e);
     // Low moves lie along the slope instead of standing upright on it.
@@ -476,3 +584,5 @@ export class Animator {
 }
 
 const BOTH = [true, true] as const;
+const LYING: ReadonlySet<string> = new Set(['slide', 'roll', 'rise', 'down']);
+const GROUNDED: ReadonlySet<string> = new Set(['ground', 'squat', 'guard', 'charge']);

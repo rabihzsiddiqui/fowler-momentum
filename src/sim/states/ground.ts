@@ -1,6 +1,8 @@
 import { C } from '../../config';
 import { lerp, saturate, yawOf } from '../../core/math';
 import type { Character, State } from '../character';
+import type { Foe } from '../combat/foe';
+import { tryDodge } from './strike';
 import { groundTricks } from './tricks';
 
 /** Standing, running and sprinting. */
@@ -11,6 +13,16 @@ export const ground: State = {
   },
 
   tick(c, dt) {
+    const f = c.fight;
+    if (f.attackBuffer > 0) return f.startStrike(c);
+    if (f.style === 'lock' && c.intent.guardHeld && !f.cast) return c.go('guard');
+    const foe = f.engaged(c);
+    if (foe) {
+      if (tryDodge(c)) return;
+      if (c.jumpBuffer > 0) return c.go('squat');
+      strafe(c, dt, C.lock.speed * (f.cast ? C.cast.move : 1), foe);
+      return;
+    }
     if (groundTricks(c, c.jumpBuffer > 0)) return;
     if (c.jumpBuffer > 0) {
       c.go('squat');
@@ -27,17 +39,33 @@ export const ground: State = {
 /** Shared by every state that keeps running on its feet. Returns false once she has left the ground. */
 export function groundMove(c: Character, dt: number): boolean {
   const { move, sprint } = c.intent;
-  c.sprinting = sprint && move.lengthSq() > 0.25;
+  c.sprinting = sprint && move.lengthSq() > 0.25 && !c.fight.cast;
 
   const fast = saturate((c.speed - C.run.speed) / Math.max(0.1, C.sprint.speed - C.run.speed));
   const accel = c.speed < C.run.speed ? C.run.accel : C.sprint.accel;
-  c.steer(dt, c.topSpeed(), lerp(C.run.turnRate, C.run.turnRateSprint, fast), accel, C.run.decel);
+  c.steer(dt, c.topSpeed() * (c.fight.cast ? C.cast.move : 1), lerp(C.run.turnRate, C.run.turnRateSprint, fast), accel, C.run.decel);
 
   if (c.speed > 1 && !c.pivoting) c.face(yawOf(c.vel.x, c.vel.z), dt);
   else if (move.lengthSq() > 0.01) c.face(yawOf(move.x, move.z), dt, C.run.facingHalflife * 1.6);
   else c.face(c.yaw, dt);
 
   // Speed is measured along the slope, so ramps do not make her faster over ground.
+  const grade = c.grade();
+  c.move(dt, 1 / Math.sqrt(1 + grade * grade));
+  return stick(c, grade);
+}
+
+/** Moves any way while she keeps facing `foe`, or where the camera looks. The baked side and back runs belong to this. */
+export function strafe(c: Character, dt: number, top: number, foe: Foe | null): boolean {
+  const { move, lookYaw } = c.intent;
+  c.sprinting = c.pivoting = false;
+  const dx = move.x * top - c.vel.x;
+  const dz = move.z * top - c.vel.z;
+  const d = Math.hypot(dx, dz);
+  const k = d < 1e-6 ? 0 : Math.min(1, (C.lock.accel * dt) / d);
+  c.vel.x += dx * k;
+  c.vel.z += dz * k;
+  c.face(foe ? c.fight.bearing(c, foe) : lookYaw, dt, C.lock.facing);
   const grade = c.grade();
   c.move(dt, 1 / Math.sqrt(1 + grade * grade));
   return stick(c, grade);

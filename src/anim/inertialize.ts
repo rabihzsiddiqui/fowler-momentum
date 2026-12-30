@@ -67,6 +67,15 @@ export class Inertializer {
     this.face.fill(0);
   }
 
+  /** Records a pose that was shown without coming through here, so the next switch starts from it. */
+  observe(pose: Pose, dt: number): void {
+    this.reset();
+    this.shownBefore.copy(this.shown);
+    this.shown.copy(pose);
+    this.shownDt = Math.max(dt, 1e-4);
+    this.frames = 2;
+  }
+
   apply(pose: Pose, dt: number): void {
     if (dt <= 0) dt = 1e-4;
     const n = pose.pos.length;

@@ -9,11 +9,13 @@ import { DebugDraw } from './debug/draw';
 import { DebugPanel } from './debug/panel';
 import { Readout } from './debug/readout';
 import { buildGreybox } from './level/greybox';
-import { buildPlayground } from './level/playground';
+import { ARENA, buildPlayground } from './level/playground';
 import { CollisionWorld } from './physics/world';
 import { FollowCamera } from './render/camera';
+import { Dagger } from './render/dagger';
 import { Stage } from './render/stage';
-import { Character } from './sim/character';
+import type { Character } from './sim/character';
+import { Battle } from './sim/combat/battle';
 import { View } from './sim/view';
 
 /** Wires simulation, input, camera and drawing together. */
@@ -22,7 +24,9 @@ export class Game {
   readonly world = new CollisionWorld();
   readonly level = buildPlayground();
   readonly input: Input;
+  readonly battle: Battle;
   readonly player: Character;
+  readonly daggers: [Dagger, Dagger];
   readonly view = new View();
   readonly follow = new FollowCamera();
   readonly loop: FixedLoop;
@@ -41,7 +45,12 @@ export class Game {
     this.animator = new Animator(kestrel);
     this.stage.scene.add(buildGreybox(this.level), this.animator.rig.object, this.draw.object);
     this.input = new Input(canvas);
-    this.player = new Character(this.world);
+    this.battle = new Battle(this.world);
+    this.player = this.battle.player;
+    const { grips } = this.animator.fighter;
+    this.daggers = [new Dagger(grips[0]), new Dagger(grips[1])];
+    this.animator.rig.bones[this.animator.sk.b.hand_l].add(this.daggers[0].object);
+    this.animator.rig.bones[this.animator.sk.b.hand_r].add(this.daggers[1].object);
     this.readout = new Readout(document.body);
     this.loop = new FixedLoop((dt) => this.tick(dt), (dt, alpha) => this.frame(dt, alpha));
 
@@ -65,6 +74,7 @@ export class Game {
     this.player.spawn.copy(at);
     this.player.spawnYaw = yaw;
     this.player.respawn();
+    this.battle.fill({ ...ARENA, y: 0 });
     this.input.yaw = yaw;
     this.input.pitch = 0.22;
     this.follow.snap(at);
@@ -80,7 +90,7 @@ export class Game {
 
   private tick(dt: number): void {
     this.driver?.(dt);
-    this.player.tick(dt);
+    this.battle.tick(dt);
   }
 
   private frame(dt: number, alpha: number): void {
@@ -93,6 +103,8 @@ export class Game {
       if (e.type === 'respawn') this.follow.snap(e.at);
     }
     this.animator.update(player, view, player.events, this.world, dt);
+    const { fighter } = this.animator;
+    this.daggers.forEach((d, k) => d.update(fighter.daggers[k], fighter.glow));
     player.events.length = 0;
     const roll = player.state === 'wall' && player.wall!.run ? player.wall!.side * C.wall.camera * DEG : 0;
     this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, roll }, this.input, this.world, dt);

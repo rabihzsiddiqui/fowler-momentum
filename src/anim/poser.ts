@@ -1,8 +1,11 @@
 import { Quaternion, Vector3 } from 'three';
 import { DEG, clamp } from '../core/math';
-import type { Pose, Side, Skeleton } from './skeleton';
+import { type LimbTarget, setModelRotation, solveLimb } from './ik';
+import { ANKLE } from './locomotion';
+import type { ModelSpace, Pose, Side, Skeleton } from './skeleton';
 
 type V3 = readonly [number, number, number];
+type V4 = readonly [number, number, number, number];
 type V5 = readonly [number, number, number, number, number];
 
 /**
@@ -14,6 +17,10 @@ type V5 = readonly [number, number, number, number, number];
  * leg     lift forward, out to the side, toes out, knee, toes down
  *
  * With every angle at zero she stands straight, arms at her sides.
+ *
+ * Only used while she fights on her feet:
+ * foot    planted ankle: metres to her left, forward, then toes to her left and heel up in degrees
+ * blade   where the dagger points: to her left, up, forward. Zero leaves the wrist straight
  */
 export interface Key {
   t: number;
@@ -25,12 +32,19 @@ export interface Key {
   armR?: V5;
   legL?: V5;
   legR?: V5;
+  footL?: V4;
+  footR?: V4;
+  bladeL?: V3;
+  bladeR?: V3;
 }
 
 const PARTS = [
   ['pelvis', 3], ['turn', 3], ['spine', 3], ['head', 3], ['armL', 5], ['armR', 5], ['legL', 5], ['legR', 5],
+  ['footL', 4], ['footR', 4], ['bladeL', 3], ['bladeR', 3],
 ] as const;
-const CHANNELS = 32;
+const CHANNELS = 46;
+const FOOT = 32;
+const BLADE = 40;
 const STAND: Required<Omit<Key, 't'>> = {
   pelvis: [0, 0.96, 0],
   turn: [0, 0, 0],
@@ -40,7 +54,33 @@ const STAND: Required<Omit<Key, 't'>> = {
   armR: [5, 10, 0, 20, 0],
   legL: [5, 3, 0, 10, 0],
   legR: [5, 3, 0, 10, 0],
+  footL: [0.1, 0, 8, 0],
+  footR: [-0.1, 0, -8, 0],
+  bladeL: [0, 0, 0],
+  bladeR: [0, 0, 0],
 };
+
+/** The same strike with the other hand. The feet stay as they are, so her stance never flips. */
+export function otherHand(keys: readonly Key[]): Key[] {
+  const flip = (v?: V3): V3 | undefined => v && [v[0], -v[1], -v[2]];
+  const side = (v?: V3): V3 | undefined => v && [-v[0], v[1], v[2]];
+  return keys.map((k) => ({
+    ...k,
+    pelvis: side(k.pelvis), turn: flip(k.turn), spine: flip(k.spine), head: flip(k.head),
+    armL: k.armR, armR: k.armL, bladeL: side(k.bladeR), bladeR: side(k.bladeL),
+  }));
+}
+
+/**
+ * How far each part of her runs ahead of the blade, in seconds. A blow starts in the hips
+ * and reaches the point of the dagger last.
+ */
+export interface Chain {
+  hips: number;
+  torso: number;
+  forearm: number;
+  blade: number;
+}
 
 /** Key poses turned into smooth curves. */
 export class Move {
@@ -98,6 +138,22 @@ export class Move {
   }
 }
 
+const _part = new Float32Array(CHANNELS);
+/** Samples a move with every link of the kinetic chain at its own time. `at` turns seconds into key time. */
+export function sampleChain(m: Move, at: (offset: number) => number, chain: Chain, out: Float32Array): Float32Array {
+  m.sample(at(0), out);
+  const take = (offset: number, ...ranges: [number, number][]) => {
+    if (offset === 0) return;
+    m.sample(at(offset), _part);
+    for (const [from, to] of ranges) out.set(_part.subarray(from, to), from);
+  };
+  take(chain.hips, [0, 6], [22, BLADE]);
+  take(chain.torso, [6, 12]);
+  take(-chain.forearm, [15, 17], [20, 22]);
+  take(-chain.blade, [BLADE, CHANNELS]);
+  return out;
+}
+
 /** Monotone tangent: flat at turning points, so a key is never overshot. */
 function slope(T: number[], V: Float32Array[], i: number, c: number): number {
   if (i === 0 || i === T.length - 1) return 0;
@@ -120,6 +176,12 @@ const _q = new Quaternion();
 const _u = new Quaternion();
 const _f = new Quaternion();
 const _palm = new Vector3();
+const _goal = new Vector3();
+/** Furthest a wrist bends. */
+const WRIST = 80 * DEG;
+/** Ankle to the ball of her foot, and the height of the ball. */
+const BALL = 0.125;
+const BALL_UP = 0.02;
 
 /** Rotation: bend forward, turn left, lean left. */
 export function bodyTurn(bend: number, turn: number, lean: number, out: Quaternion): Quaternion {
@@ -147,6 +209,35 @@ export function readPalm(sk: Skeleton, side: Side): Palm {
   face.normalize();
   const center = at('middle').clone().multiplyScalar(0.72);
   return { center, face, fingers };
+}
+
+/** How a dagger lies in a closed hand, in the space of the hand bone. */
+export interface Grip {
+  /** From the pommel towards the point. */
+  axis: Vector3;
+  /** Side of the cutting edge. */
+  edge: Vector3;
+  center: Vector3;
+}
+
+export function readGrip(sk: Skeleton, side: Side): Grip {
+  const palm = readPalm(sk, side);
+  const at = (n: string) => sk.restPos[sk.index(`${n}_01_${side}`)];
+  const across = at('index').clone().sub(at('pinky')).normalize();
+  // Held in a fist, a blade leans a little towards the knuckles.
+  const axis = across.addScaledVector(palm.fingers, 0.32).normalize();
+  const edge = palm.fingers.clone().addScaledVector(axis, -palm.fingers.dot(axis)).normalize();
+  return { axis, edge, center: palm.center.clone().addScaledVector(palm.face, 0.026) };
+}
+
+/** Ankle position and rotation of a planted foot. The heel lifts around the ball of the foot. */
+export function footAt(x: number, z: number, yaw: number, heel: number, pos: Vector3, rot: Quaternion): void {
+  const p = heel * DEG;
+  const up = ANKLE - BALL_UP;
+  const back = BALL * Math.cos(p) - up * Math.sin(p);
+  const ahead = BALL - back;
+  pos.set(x + Math.sin(yaw * DEG) * ahead, BALL_UP + BALL * Math.sin(p) + up * Math.cos(p), z + Math.cos(yaw * DEG) * ahead);
+  rot.setFromAxisAngle(Y, yaw * DEG).multiply(_q.setFromAxisAngle(X, p));
 }
 
 /** Writes key pose channels onto the skeleton. Fingers, face and cloth stay as they are in `out`. */
@@ -210,6 +301,48 @@ export class Poser {
     out.rot[b[`hand_${side}`]].identity();
     upper.normalize();
   }
+
+  /**
+   * Bends the legs until the soles stand where the keys want them. `weight` is per foot: 0 keeps the
+   * leg angles of the pose, for kicks. Leaves `model` solved.
+   */
+  stand(ch: Float32Array, out: Pose, model: ModelSpace, weight: readonly [number, number]): void {
+    const { b } = this.sk;
+    model.solve(out);
+    for (const k of [0, 1] as const) {
+      if (weight[k] <= 0) continue;
+      const o = FOOT + k * 4;
+      const [thigh, calf, foot] = k === 0 ? [b.thigh_l, b.calf_l, b.foot_l] : [b.thigh_r, b.calf_r, b.foot_r];
+      footAt(ch[o], ch[o + 1], ch[o + 2], ch[o + 3], _goal, _f);
+      const was = _u.copy(model.rot[foot]);
+      this.target.position.copy(model.pos[foot]).lerp(_goal, weight[k]);
+      // Knees follow the toes.
+      this.target.pole = _palm.set(Math.sin(ch[o + 2] * DEG), 0.1, Math.cos(ch[o + 2] * DEG));
+      if (weight[k] < 0.6) this.target.pole = null;
+      solveLimb(this.sk, out, model, thigh, calf, foot, this.target);
+      setModelRotation(this.sk, out, model, foot, was.slerp(_f, weight[k]));
+    }
+  }
+
+  /** Turns the wrists until the blades point where the keys want them. Needs `model` solved. */
+  aimBlades(ch: Float32Array, out: Pose, model: ModelSpace, grips: readonly [Grip, Grip], weight = 1): void {
+    const { b } = this.sk;
+    for (const k of [0, 1] as const) {
+      const o = BLADE + k * 3;
+      _goal.set(ch[o], ch[o + 1], ch[o + 2]);
+      const strength = clamp(_goal.length() * 1.5, 0, 1) * weight;
+      if (strength < 0.01) continue;
+      const hand = k === 0 ? b.hand_l : b.hand_r;
+      _palm.copy(grips[k].axis).applyQuaternion(model.rot[hand]);
+      _q.setFromUnitVectors(_palm, _goal.normalize());
+      const angle = 2 * Math.acos(clamp(Math.abs(_q.w), 0, 1));
+      const share = angle > WRIST ? WRIST / angle : 1;
+      _f.identity().slerp(_q, strength * share).multiply(model.rot[hand]);
+      setModelRotation(this.sk, out, model, hand, _f);
+    }
+  }
+
+  private readonly target: LimbTarget = { position: new Vector3(), pole: null, hinge: X };
 
   private leg(side: Side, ch: Float32Array, o: number, out: Pose): void {
     const { b } = this.sk;

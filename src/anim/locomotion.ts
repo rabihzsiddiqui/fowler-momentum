@@ -91,7 +91,8 @@ export class Locomotion {
   }
 
   /** Clip position for the current phase, used to line other motions up with the run. */
-  evaluate(out: Pose, idle: 'Idle_Bolt' | 'Idle_Ember' | 'Idle_Ray' = 'Idle_Bolt'): void {
+  evaluate(out: Pose, idle: Pose | null = null): void {
+    const still = (p: Pose) => (idle ? p.copy(idle) : this.data.clips.Idle_Bolt.sample(this.idleTime, p));
     if (this.run > 0.001) {
       this.mix.begin();
       for (const n of RUNS) {
@@ -101,9 +102,9 @@ export class Locomotion {
         this.mix.add(g.clip.sample((this.phase + g.start) * g.clip.duration, this.scratch), w);
       }
       out.copy(this.mix.out);
-      if (this.run < 0.999) out.blend(this.data.clips[idle].sample(this.idleTime, this.idlePose), 1 - this.run);
+      if (this.run < 0.999) out.blend(still(this.idlePose), 1 - this.run);
     } else {
-      this.data.clips[idle].sample(this.idleTime, out);
+      still(out);
     }
   }
 

@@ -9,7 +9,9 @@ export const air: State = {
   tick(c, dt) {
     const { intent, vel } = c;
     c.ground.on = false;
+    const foe = c.fight.engaged(c);
 
+    if (c.fight.attackBuffer > 0 && c.fight.style === 'lock' && c.time > 0.05) return c.go('dive');
     if (c.jumpBuffer > 0) {
       if (!c.jumped && c.offGround < C.jump.coyote) {
         c.pos.y = Math.max(c.pos.y, c.peakY);
@@ -36,7 +38,8 @@ export const air: State = {
     fall(c, dt / 2);
     if (airLedge(c) || airWall(c)) return;
     c.steerAir(dt);
-    if (c.speed > 1) c.face(yawOf(vel.x, vel.z), dt, C.run.facingHalflife * 1.8);
+    if (foe) c.face(c.fight.bearing(c, foe), dt, C.lock.facing);
+    else if (c.speed > 1) c.face(yawOf(vel.x, vel.z), dt, C.run.facingHalflife * 1.8);
 
     c.move(dt);
     // Gravity in two halves around the move, so heights do not depend on the tick length.

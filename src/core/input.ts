@@ -23,7 +23,7 @@ export class Input {
     this.element = element;
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      if (['Space', 'Tab', 'ControlLeft', 'AltLeft'].includes(e.code)) e.preventDefault();
+      if (['Space', 'Tab', 'ControlLeft', 'AltLeft', 'KeyQ'].includes(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.held.add(e.code);
       this.pressed.add(e.code);
@@ -35,12 +35,12 @@ export class Input {
       if (document.pointerLockElement !== element) {
         // Not available in every embed. Dragging works as a fallback.
         try {
-          void (element.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {});
+          void (element.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => (this.free = true));
         } catch {
-          /* dragging still works */
+          this.free = true;
         }
         this.dragging = true;
-        return;
+        if (!this.free) return;
       }
       this.held.add(`Mouse${e.button}`);
       this.pressed.add(`Mouse${e.button}`);
@@ -56,12 +56,18 @@ export class Input {
     });
   }
   private dragging = false;
+  /** The page may not capture the mouse. Buttons then act at once and dragging turns the camera. */
+  private free = false;
+  /** Recent sideways camera movement, for flicking between targets. */
+  private swipe = 0;
+  private flickWait = 0;
 
   private look(dx: number, dy: number): void {
     if (dx === 0 && dy === 0) return;
     this.yaw -= dx;
     this.pitch = clamp(this.pitch + dy, -1.1, 1.35);
     this.lookIdle = 0;
+    this.swipe -= dx;
   }
 
   get locked(): boolean {
@@ -118,11 +124,26 @@ export class Input {
     intent.sprint = this.any('ShiftLeft', 'ShiftRight') || padDown(7) || padDown(10);
     intent.jumpHeld = this.any('Space') || padDown(0);
     intent.crouchHeld = this.any('KeyC', 'ControlLeft') || padDown(1);
-    intent.focus = this.any('Mouse2', 'KeyQ') || padDown(6);
+    intent.attackHeld = this.any('Mouse0', 'KeyF') || padDown(2);
+    intent.guardHeld = this.any('Mouse2', 'KeyG') || padDown(5);
+    intent.lockHeld = this.any('Mouse1', 'KeyQ') || padDown(6);
     if (this.hit('Space') || padHit(0)) intent.jump = true;
     if (this.hit('KeyC', 'ControlLeft') || padHit(1)) intent.crouch = true;
     if (this.hit('Mouse0', 'KeyF') || padHit(2)) intent.attack = true;
     if (this.hit('KeyE') || padHit(3)) intent.cast = true;
+    if (this.hit('Mouse1', 'KeyQ') || padHit(6)) intent.lock = true;
+    if (this.hit('Tab') || padHit(8)) intent.style = true;
+    // Left, up and right on the cross.
+    [14, 12, 15].forEach((button, i) => {
+      if (this.hit(`Digit${i + 1}`) || padHit(button)) intent.spell = i + 1;
+    });
+    this.flickWait = Math.max(0, this.flickWait - dt);
+    if (Math.abs(this.swipe) > C.lock.flick && this.flickWait === 0) {
+      intent.flick = Math.sign(this.swipe);
+      this.flickWait = 0.35;
+      this.swipe = 0;
+    }
+    this.swipe *= Math.exp(-dt * 9);
     this.pressed.clear();
   }
 }

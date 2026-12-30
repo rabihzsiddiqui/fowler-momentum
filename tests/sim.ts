@@ -3,18 +3,22 @@ import { TICK } from '../src/core/loop';
 import { buildPlayground } from '../src/level/playground';
 import { BoxCollider } from '../src/physics/colliders';
 import { CollisionWorld } from '../src/physics/world';
-import { Character } from '../src/sim/character';
+import type { Character } from '../src/sim/character';
+import { Battle } from '../src/sim/combat/battle';
+import { Foe, type FoeKind } from '../src/sim/combat/foe';
 import type { SimEvent } from '../src/sim/events';
 import { Quaternion } from 'three';
 
 /** A character without any rendering, driven by script. */
 export class Sim {
   readonly c: Character;
+  readonly battle: Battle;
   readonly log: SimEvent[] = [];
   t = 0;
 
   constructor(readonly world: CollisionWorld) {
-    this.c = new Character(world);
+    this.battle = new Battle(world);
+    this.c = this.battle.player;
   }
 
   static flat(...boxes: { at: [number, number, number]; size: [number, number, number]; yaw?: number }[]): Sim {
@@ -41,6 +45,28 @@ export class Sim {
     return this;
   }
 
+  foe(kind: FoeKind, x: number, z: number, yawDeg = 180): Foe {
+    const f = new Foe(kind, new Vector3(x, 0, z), (yawDeg * Math.PI) / 180);
+    this.battle.foes.push(f);
+    return f;
+  }
+
+  /** Taps attack every time the current strike allows the next one. */
+  attack(): this {
+    this.c.intent.attack = true;
+    return this;
+  }
+
+  lock(): this {
+    this.c.intent.lock = true;
+    return this.step(TICK);
+  }
+
+  /** Events of one type so far. */
+  all<T extends SimEvent['type']>(type: T): Extract<SimEvent, { type: T }>[] {
+    return this.log.filter((e): e is Extract<SimEvent, { type: T }> => e.type === type);
+  }
+
   move(yawDeg: number | null, sprint = false): this {
     const a = ((yawDeg ?? 0) * Math.PI) / 180;
     this.c.intent.move.set(Math.sin(a), 0, Math.cos(a)).multiplyScalar(yawDeg === null ? 0 : 1);
@@ -57,7 +83,7 @@ export class Sim {
   step(seconds: number, each?: (c: Character) => void): this {
     const n = Math.round(seconds / TICK);
     for (let i = 0; i < n; i++) {
-      this.c.tick(TICK);
+      this.battle.tick(TICK);
       this.t += TICK;
       this.log.push(...this.c.events);
       this.c.events.length = 0;

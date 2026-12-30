@@ -3,15 +3,19 @@ import { C } from '../config';
 import { DEG, Spring, approach, angleTo, clamp, lerp, saturate, yawOf } from '../core/math';
 import { type Collider, RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
+import type { Battle } from './combat/battle';
+import { Fight } from './combat/fight';
 import type { LandingKind, SimEvent } from './events';
 import { Intent } from './intent';
 import { jumpSpeed } from './jump';
 import { air } from './states/air';
+import { down, hurt, rise } from './states/down';
 import { ground } from './states/ground';
 import { hang } from './states/hang';
 import { roll } from './states/roll';
 import { slide } from './states/slide';
 import { squat } from './states/squat';
+import { charge, dive, dodge, guard, strike } from './states/strike';
 import { trick } from './states/tricks';
 import { type Wall, wall } from './states/wall';
 import type { Hang, Trick } from './trick';
@@ -22,13 +26,17 @@ export interface State {
   exit?(c: Character, to: StateId): void;
 }
 
-const STATES = { ground, squat, air, slide, roll, trick, hang, wall } satisfies Record<string, State>;
+const STATES = {
+  ground, squat, air, slide, roll, trick, hang, wall,
+  strike, charge, guard, dodge, dive, hurt, down, rise,
+} satisfies Record<string, State>;
 export type StateId = keyof typeof STATES;
 
 const _o = new Vector3();
 const _push = new Vector3();
 const _hit = new RayHit();
 const RING = 8;
+const LOW: ReadonlySet<StateId> = new Set<StateId>(['slide', 'roll', 'down']);
 
 /**
  * Kestrel's body: position, velocity, contact with the world and the movement state.
@@ -38,6 +46,7 @@ export class Character {
   readonly world: CollisionWorld;
   readonly intent = new Intent();
   readonly events: SimEvent[] = [];
+  readonly fight: Fight;
 
   /** Point on the ground between her feet. */
   readonly pos = new Vector3();
@@ -85,8 +94,9 @@ export class Character {
   readonly spawn = new Vector3();
   spawnYaw = 0;
 
-  constructor(world: CollisionWorld) {
+  constructor(world: CollisionWorld, battle: Battle | null = null) {
     this.world = world;
+    this.fight = new Fight(battle);
   }
 
   get yaw(): number {
@@ -97,7 +107,7 @@ export class Character {
   }
   /** Current capsule height. Low states shrink it. */
   get height(): number {
-    return this.state === 'slide' || this.state === 'roll' ? C.body.crouchHeight : C.body.height;
+    return LOW.has(this.state) ? C.body.crouchHeight : C.body.height;
   }
 
   teleport(at: Vector3, yaw: number): void {
@@ -112,6 +122,7 @@ export class Character {
     this.jumpBuffer = 0;
     this.crouchBuffer = this.wallGrace = this.steerLock = this.noGrab = 0;
     this.lastWall = null;
+    this.fight.reset();
     this.go('air');
     this.events.push({ type: 'respawn', at: at.clone() });
   }
@@ -133,6 +144,7 @@ export class Character {
     this.wallGrace = Math.max(0, this.wallGrace - dt);
     this.steerLock = Math.max(0, this.steerLock - dt);
     if (this.ground.on || this.state === 'hang') this.lastWall = null;
+    this.fight.tick(this, dt);
     (STATES[this.state] as State).tick(this, dt);
     this.intent.clearPresses();
     if (this.pos.y < -30) this.respawn();
@@ -332,7 +344,8 @@ export class Character {
     this.vel.x *= keep;
     this.vel.z *= keep;
     this.events.push({ type: 'land', impact, fall, kind });
-    if (kind === 'roll') this.go('roll');
+    if (kind === 'crash') this.go('down');
+    else if (kind === 'roll') this.go('roll');
     else if (kind === 'soft' && this.intent.crouchHeld && this.speed > C.slide.minSpeed) this.go('slide');
     else this.go('ground');
   }

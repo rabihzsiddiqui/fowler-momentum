@@ -1,0 +1,415 @@
+import { Vector3 } from 'three';
+import { afterEach, describe, expect, it } from 'vitest';
+import { C, resetConfig } from '../src/config';
+import { TICK } from '../src/core/loop';
+import { angleTo } from '../src/core/math';
+import { Sim } from './sim';
+
+afterEach(resetConfig);
+
+const flat = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** Kestrel at the origin, locked on to a dummy straight ahead (+z). */
+function duel(at = 1.6) {
+  const s = Sim.flat().place(0, 0, 0);
+  const d = s.foe('dummy', 0, at);
+  d.max = d.health = 1e6;
+  s.lock();
+  return { s, d };
+}
+
+/** Keeps pressing attack until `n` strikes have begun. `stick` is held relative to the target, like behind the lock-on camera. */
+function combo(s: Sim, n: number, stick: number | null = null): string[] {
+  const from = s.all('strike').length;
+  s.until(() => {
+    s.c.intent.attack = true;
+    const t = s.c.fight.target;
+    if (t && stick !== null) s.move(stick + (s.c.fight.bearing(s.c, t) * 180) / Math.PI);
+    return s.all('strike').length >= from + n;
+  }, 12);
+  return s.all('strike').slice(from).map((e) => `${e.strike.series}${e.strike.step}`);
+}
+
+describe('lock-on', () => {
+  it('locks the nearest opponent, faces it and lets go on a second press', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    s.foe('dummy', 6, 6);
+    const near = s.foe('dummy', -3, 2);
+    s.lock();
+    expect(s.c.fight.target).toBe(near);
+    s.step(0.5);
+    expect(Math.abs(angleTo(s.c.yaw, s.c.fight.bearing(s.c, near)))).toBeLessThan(0.02);
+    s.lock();
+    expect(s.c.fight.target).toBeNull();
+  });
+
+  it('strafes around the target without turning away', () => {
+    const { s, d } = duel(4);
+    // Always sideways as seen from her, which is a circle.
+    s.step(2, (c) => {
+      const b = c.fight.bearing(c, d);
+      c.intent.move.set(Math.cos(b), 0, -Math.sin(b));
+      if (s.t > 1) expect(Math.abs(angleTo(c.yaw, b))).toBeLessThan(0.25);
+    });
+    expect(s.c.speed).toBeCloseTo(C.lock.speed, 1);
+    expect(flat(s.c.pos, d.pos)).toBeGreaterThan(3.8);
+    expect(flat(s.c.pos, d.pos)).toBeLessThan(5);
+  });
+
+  it('switches with a flick and breaks on distance and on death', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    const mid = s.foe('dummy', 0, 4);
+    const left = s.foe('dummy', 3, 5);
+    s.lock();
+    expect(s.c.fight.target).toBe(mid);
+    s.c.intent.flick = 1;
+    s.step(TICK);
+    expect(s.c.fight.target).toBe(left);
+    s.c.intent.flick = -1;
+    s.step(TICK);
+    expect(s.c.fight.target).toBe(mid);
+
+    mid.health = 1;
+    s.place(0, 0, 2.6).lock();
+    combo(s, 1);
+    s.step(0.3);
+    expect(mid.dead).toBe(true);
+    expect(s.c.fight.target).toBeNull();
+
+    s.lock();
+    expect(s.c.fight.target).toBe(left);
+    left.pos.set(0, 0, 60);
+    left.home.set(0, 0, 60);
+    s.step(0.1);
+    expect(s.c.fight.target).toBeNull();
+  });
+
+  it('can be a hold instead of a toggle', () => {
+    C.lock.hold = true;
+    const s = Sim.flat().place(0, 0, 0);
+    s.foe('dummy', 0, 4);
+    s.c.intent.lockHeld = true;
+    s.lock().step(0.3);
+    expect(s.c.fight.target).not.toBeNull();
+    s.c.intent.lockHeld = false;
+    s.step(0.05);
+    expect(s.c.fight.target).toBeNull();
+  });
+});
+
+describe('dagger strikes', () => {
+  it('follows the held direction', () => {
+    for (const [yaw, series] of [[null, 'thrust'], [0, 'chop'], [90, 'left'], [-90, 'right'], [180, 'thrust']] as const) {
+      const { s } = duel();
+      s.move(yaw);
+      expect(combo(s, 3, yaw)).toEqual([`${series}0`, `${series}1`, `${series}2`]);
+    }
+  });
+
+  it('alternates into the partner series while attack keeps coming', () => {
+    const { s } = duel();
+    expect(combo(s, 7)).toEqual(['thrust0', 'thrust1', 'thrust2', 'chop0', 'chop1', 'chop2', 'thrust0']);
+    const b = duel().s.move(-90);
+    expect(combo(b, 7, -90).join(' ')).toBe('right0 right1 right2 left0 left1 left2 right0');
+  });
+
+  it('starts over after letting go', () => {
+    const { s } = duel();
+    combo(s, 2);
+    s.step(1.2);
+    expect(combo(s, 1)).toEqual(['thrust0']);
+  });
+
+  it('hits only in the active frames, once per strike', () => {
+    const { s, d } = duel();
+    s.attack();
+    const strike = s.until((c) => c.state === 'strike');
+    expect(strike).toBeLessThan(0.02);
+    const hit = s.until(() => s.all('hit').length > 0);
+    const st = s.all('strike')[0].strike;
+    expect(hit).toBeGreaterThanOrEqual(st.startup - 0.02);
+    expect(hit).toBeLessThanOrEqual(st.startup + st.active + 0.02);
+    s.step(0.6);
+    expect(s.all('hit')).toHaveLength(1);
+    expect(d.health).toBe(1e6 - C.thrust.damage);
+  });
+
+  it('steps up to the target and stops in front of it', () => {
+    const { s, d } = duel(2.4);
+    s.attack().step(0.5);
+    expect(flat(s.c.pos, d.pos)).toBeGreaterThan(d.radius + C.body.radius - 0.01);
+    expect(s.all('hit')).toHaveLength(1);
+  });
+
+  it('cannot dodge before the recovery', () => {
+    const { s } = duel();
+    s.attack().step(0.03);
+    s.c.intent.crouch = true;
+    s.step(0.03);
+    expect(s.c.state).toBe('strike');
+    const at = s.until((c) => c.state === 'dodge');
+    const st = s.all('strike')[0].strike;
+    expect(at + 0.06).toBeGreaterThanOrEqual(st.startup + st.active - 0.01);
+  });
+
+  it('knocks the target back smoothly and lets it recover', () => {
+    const { s, d } = duel();
+    combo(s, 3);
+    let last = d.pos.z;
+    let most = 0;
+    s.step(1, () => {
+      most = Math.max(most, Math.abs(d.pos.z - last));
+      last = d.pos.z;
+    });
+    expect(d.pos.z).toBeGreaterThan(2);
+    expect(most).toBeLessThan(0.12);
+    expect(['idle', 'stun', 'move', 'down', 'rise']).toContain(d.state);
+    s.step(8);
+    expect(flat(d.pos, d.home)).toBeLessThan(0.1);
+  });
+
+  it('charges while attack is held and knocks down on release', () => {
+    const { s, d } = duel();
+    s.c.intent.attackHeld = true;
+    s.attack();
+    s.until((c) => c.state === 'charge');
+    s.step(C.heavy.charge + 0.1);
+    expect(s.c.fight.charge).toBe(1);
+    const before = d.health;
+    s.c.intent.attackHeld = false;
+    s.until(() => s.all('hit').some((e) => e.weight === 'heavy'));
+    expect(before - d.health).toBeCloseTo(C.heavy.fullDamage);
+    expect(d.state).toBe('down');
+    s.until(() => d.state === 'idle', 6);
+  });
+});
+
+describe('light style', () => {
+  it('switches, closes the gap by itself and ends in a kick', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    const d = s.foe('dummy', 0.8, 4.2);
+    s.c.intent.style = true;
+    s.step(TICK);
+    expect(s.c.fight.style).toBe('light');
+    expect(combo(s, 3)).toEqual(['light0', 'light1', 'light2']);
+    s.step(0.4);
+    expect(s.all('hit')).toHaveLength(3);
+    expect(d.state).toBe('down');
+    // Lock-on belongs to the other style.
+    s.lock();
+    expect(s.c.fight.target).toBeNull();
+  });
+});
+
+describe('moving in a fight', () => {
+  it('hops sideways and flips back, untouchable for a moment', () => {
+    for (const [yaw, side] of [[90, 1], [-90, -1], [180, 0], [null, 0]] as const) {
+      const { s, d } = duel(2);
+      s.move(yaw);
+      s.c.intent.crouch = true;
+      s.step(0.08);
+      expect(s.c.state).toBe('dodge');
+      expect(s.c.fight.dodge).toBe(side);
+      expect(s.c.fight.struck(s.c, { damage: 20, knock: 5, from: d.pos, at: s.c.pos.clone() })).toBe('safe');
+      s.move(null).until((c) => c.state === 'ground');
+      if (side) expect(Math.abs(s.c.pos.x)).toBeGreaterThan(1.7);
+      else expect(s.c.pos.z).toBeLessThan(-2.6);
+      expect(Math.abs(angleTo(s.c.yaw, s.c.fight.bearing(s.c, d)))).toBeLessThan(0.2);
+    }
+  });
+
+  it('rolls when nothing is locked', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    s.c.intent.crouch = true;
+    s.step(0.03);
+    expect(s.c.state).toBe('roll');
+  });
+
+  it('dives out of a jump onto the target', () => {
+    const { s, d } = duel(3.6);
+    s.move(0).jump().step(0.3);
+    expect(s.c.state).toBe('air');
+    s.attack().move(null);
+    s.until((c) => c.state === 'dive');
+    s.until(() => s.all('hit').length > 0, 1.5);
+    expect(d.state).toBe('down');
+    expect(s.c.ground.on).toBe(true);
+    // Committed until the landing is over.
+    s.c.intent.move.set(1, 0, 0);
+    s.step(0.15);
+    expect(s.c.state).toBe('dive');
+    s.until((c) => c.state === 'ground', 1);
+  });
+});
+
+describe('guard', () => {
+  it('blocks from the front, lets a little through and does not cover her back', () => {
+    const { s, d } = duel(2);
+    s.c.intent.guardHeld = true;
+    s.step(0.1);
+    expect(s.c.state).toBe('guard');
+    const f = s.c.fight;
+    expect(f.struck(s.c, { damage: 20, knock: 5, from: d.pos, at: s.c.pos.clone() })).toBe('blocked');
+    expect(f.health).toBeCloseTo(C.kestrel.health - 20 * C.guard.chip);
+    expect(f.struck(s.c, { damage: 20, knock: 5, from: new Vector3(0, 0, -2), at: s.c.pos.clone() })).toBe('hurt');
+  });
+
+  it('breaks after enough damage and leaves her staggered', () => {
+    const { s, d } = duel(2);
+    s.c.intent.guardHeld = true;
+    s.step(0.1);
+    const blow = { damage: C.guard.strength * 0.6, knock: 3, from: d.pos, at: s.c.pos.clone() };
+    expect(s.c.fight.struck(s.c, blow)).toBe('blocked');
+    s.step(0.1);
+    expect(s.c.fight.struck(s.c, blow)).toBe('broken');
+    s.attack().step(C.guard.stagger * 0.8);
+    expect(s.c.state).toBe('hurt');
+    s.until((c) => c.state !== 'hurt', 1);
+  });
+
+  it('is no faster than a walk', () => {
+    const { s } = duel(8);
+    s.c.intent.guardHeld = true;
+    s.move(90).step(1);
+    expect(s.c.speed).toBeLessThanOrEqual(C.guard.speed + 0.01);
+  });
+});
+
+describe('spells', () => {
+  it('take time to arrive', () => {
+    const { s, d } = duel(10);
+    s.c.intent.spell = 1;
+    const hit = s.until(() => d.hit.count > 0, 2);
+    expect(hit).toBeGreaterThan(C.cast.release + 0.25);
+    expect(s.all('shot')[0].shot.kind).toBe('bolt');
+  });
+
+  it('lobs embers in an arc that ends on the target', () => {
+    const { s, d } = duel(9);
+    let top = 0;
+    s.c.intent.spell = 2;
+    s.until(() => {
+      for (const b of s.battle.shots) top = Math.max(top, b.pos.y);
+      return d.hit.count > 0;
+    }, 3);
+    expect(top).toBeGreaterThan(1.5);
+    s.step(0.6);
+    s.c.intent.spell = 3;
+    s.until(() => d.hit.count > 1, 1);
+  });
+
+  it('can be cast once per jump, and gravity keeps working', () => {
+    const plain = Sim.flat().place(0, 0, 0).jump();
+    const air = plain.until((c) => c.landing.since < 0.02 && c.state !== 'air', 3);
+    const { s } = duel(10);
+    s.jump().step(0.25);
+    s.c.intent.cast = true;
+    s.step(0.2);
+    s.c.intent.cast = true;
+    const rest = s.until((c) => c.landing.since < 0.02 && c.state !== 'air', 3);
+    expect(rest + 0.45).toBeCloseTo(air, 1);
+    expect(s.all('shot')).toHaveLength(1);
+  });
+
+  it('stops at walls', () => {
+    const s = Sim.flat({ at: [0, 0, 4], size: [6, 4, 0.5] }).place(0, 0, 0);
+    const d = s.foe('dummy', 0, 7);
+    s.c.intent.spell = 3;
+    s.step(1);
+    expect(s.all('burst')).toHaveLength(1);
+    expect(d.hit.count).toBe(0);
+  });
+});
+
+describe('opponents', () => {
+  it('the brute winds up in plain sight before every slam', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    const b = s.foe('brute', 0, 6);
+    s.until(() => b.state === 'windup', 12);
+    const hurt = s.until(() => s.all('hurt').length > 0, 3);
+    expect(hurt).toBeGreaterThan(C.brute.windup);
+    expect(s.c.fight.health).toBe(C.kestrel.health - C.brute.damage);
+    expect(s.c.state).toBe('down');
+    s.until((c) => c.state === 'ground', 5);
+  });
+
+  it('a side hop during the wind-up avoids the slam', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    const b = s.foe('brute', 0, 4);
+    s.lock();
+    s.until(() => b.state === 'windup' && b.warning > 0.8, 12);
+    s.move(90);
+    s.c.intent.crouch = true;
+    s.step(0.1).move(null).step(0.6);
+    expect(s.all('slam')).toHaveLength(1);
+    expect(s.all('hurt')).toHaveLength(0);
+  });
+
+  it('a jump clears the slam', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    const b = s.foe('brute', 0, 4);
+    s.until(() => b.state === 'windup' && b.warning > 0.85, 12);
+    s.jump().step(0.4);
+    expect(s.all('slam')).toHaveLength(1);
+    expect(s.all('hurt')).toHaveLength(0);
+  });
+
+  it('the caster keeps its distance and its orbs can be guarded', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    const f = s.foe('caster', 0, 3);
+    f.wait = 9;
+    s.step(2.5);
+    expect(flat(f.pos, s.c.pos)).toBeGreaterThan(C.caster.near - 0.8);
+    f.wait = 0;
+    s.lock();
+    s.c.intent.guardHeld = true;
+    s.until(() => s.all('guard').some((e) => e.what === 'hit'), 12);
+    expect(s.all('hurt')).toHaveLength(0);
+  });
+
+  it('an orb misses someone who keeps moving', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    const f = s.foe('caster', 0, 9);
+    s.until(() => f.state === 'recover', 12);
+    s.move(90).step(1.6);
+    expect(s.all('hurt')).toHaveLength(0);
+  });
+
+  it('she gets back up with full health after being beaten', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    s.c.fight.health = 5;
+    s.c.fight.struck(s.c, { damage: 30, knock: 4, from: new Vector3(0, 0, 3), at: new Vector3(0, 1, 0) });
+    expect(s.c.state).toBe('down');
+    s.until((c) => c.state === 'ground', 6);
+    expect(s.c.fight.health).toBe(C.kestrel.health);
+  });
+
+  it('nobody ends up inside of anybody', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    const foes = [s.foe('brute', 0, 3), s.foe('caster', 1, 6), s.foe('dummy', -1, 2)];
+    C.brute.aggression = 1;
+    C.caster.aggression = 1;
+    s.lock();
+    s.step(12, (c) => {
+      const k = Math.floor(s.t * 7);
+      c.intent.move.set(Math.sin(k), 0, Math.cos(k * 1.7));
+      if (k % 3 === 0) c.intent.attack = true;
+      for (const f of foes) {
+        if (f.state === 'down' || c.pos.y > 0.5 || c.state === 'down') continue;
+        expect(flat(f.pos, c.pos)).toBeGreaterThan(f.radius + C.body.radius - 0.05);
+      }
+    });
+  });
+});
+
+describe('big falls', () => {
+  it('drops her into a ragdoll unless she rolls', () => {
+    const s = Sim.flat().place(0, 14, 0);
+    s.until((c) => c.state === 'down', 4);
+    s.until((c) => c.state === 'ground', 5);
+    const r = Sim.flat().place(0, 14, 0);
+    r.until((c) => c.pos.y < 2, 4);
+    r.c.intent.crouch = true;
+    r.until((c) => c.state === 'roll', 1);
+  });
+});

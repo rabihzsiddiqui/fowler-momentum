@@ -1,0 +1,379 @@
+import { Vector3 } from 'three';
+import { C } from '../../config';
+import { DEG, angleTo, yawOf } from '../../core/math';
+import { RayHit } from '../../physics/colliders';
+import type { Character } from '../character';
+import type { Battle } from './battle';
+import type { Foe } from './foe';
+import { SPELLS, type SpellKind } from './shots';
+import { PARTNER, type Series, type Strike, makeHeavy, makeStrike } from './strikes';
+
+/** `lock`: twin daggers, lock-on, guard and heavies. `light`: quick bare-handed strikes that find their own target. */
+export type Style = 'light' | 'lock';
+
+export interface Blow {
+  damage: number;
+  knock: number;
+  /** Where it came from. */
+  from: Vector3;
+  at: Vector3;
+}
+
+export type Direction = 'none' | 'forward' | 'back' | 'left' | 'right';
+
+const _to = new Vector3();
+const _eye = new Vector3();
+const _hit = new RayHit();
+const SAFE_STATES = new Set(['down', 'rise']);
+
+/** Everything about fighting that outlives a single state. */
+export class Fight {
+  style: Style = 'lock';
+  target: Foe | null = null;
+
+  /** The strike being made while the state is `strike`. */
+  strike: Strike | null = null;
+  readonly struckIds = new Set<number>();
+  /** Series the stick asked for when the last strike began. */
+  private asked: Series | null = null;
+  attackBuffer = 0;
+  /** Seconds attack has been held. */
+  held = 0;
+  charge = 0;
+
+  spell: SpellKind = 'bolt';
+  cast: { spell: SpellKind; time: number; released: boolean; target: Foe | null } | null = null;
+  private castBuffer = 0;
+  private airCast = false;
+
+  /** Damage the ward can still take. */
+  guard = C.guard.strength;
+  sinceBlock = 99;
+  /** Side of the current dodge: 1 left, -1 right, 0 back. */
+  dodge: 1 | -1 | 0 = 0;
+  readonly dodgeDir = new Vector3();
+  /** Seconds since a dive touched down, or -1 while it is in the air. */
+  landed = -1;
+  /** Out of balance after the ward broke. Lasts longer than a normal hit. */
+  staggered = false;
+
+  health = C.kestrel.health;
+  sinceHurt = 99;
+  mercy = 0;
+  beaten = false;
+  /** Seconds in which nobody attacks, after she was beaten. */
+  truce = 0;
+  /** Seconds since she last did anything hostile. */
+  sinceFight = 99;
+
+  constructor(private readonly battle: Battle | null) {}
+
+  get foes(): readonly Foe[] {
+    return this.battle?.foes ?? [];
+  }
+
+  reset(): void {
+    this.target = this.strike = this.cast = this.asked = null;
+    this.attackBuffer = this.held = this.charge = this.castBuffer = this.mercy = this.truce = 0;
+    this.sinceFight = this.sinceHurt = this.sinceBlock = 99;
+    this.landed = -1;
+    this.airCast = this.beaten = this.staggered = false;
+    this.health = C.kestrel.health;
+    this.guard = C.guard.strength;
+  }
+
+  tick(c: Character, dt: number): void {
+    const { intent } = c;
+    this.sinceFight += dt;
+    this.sinceHurt += dt;
+    this.sinceBlock += dt;
+    this.mercy = Math.max(0, this.mercy - dt);
+    this.truce = Math.max(0, this.truce - dt);
+    this.attackBuffer = intent.attack ? C.combo.buffer : Math.max(0, this.attackBuffer - dt);
+    this.held = intent.attackHeld ? this.held + dt : 0;
+    if (intent.spell) this.spell = SPELLS[intent.spell - 1];
+    this.castBuffer = intent.cast || intent.spell ? 0.2 : Math.max(0, this.castBuffer - dt);
+    if (c.ground.on) this.airCast = false;
+    if (c.state !== 'strike' && this.asked && this.sinceFight > C.combo.forget) this.asked = null;
+
+    this.health = Math.min(C.kestrel.health, this.health);
+    if (!this.beaten && this.sinceHurt > C.kestrel.regenDelay) this.health = Math.min(C.kestrel.health, this.health + C.kestrel.regen * dt);
+    this.guard = Math.min(C.guard.strength, this.guard);
+    if (this.sinceBlock > C.guard.delay) this.guard = Math.min(C.guard.strength, this.guard + C.guard.recover * dt);
+
+    if (intent.style) {
+      this.style = this.style === 'lock' ? 'light' : 'lock';
+      this.unlock(c);
+      this.asked = null;
+      c.events.push({ type: 'style', style: this.style });
+    }
+    this.watch(c);
+    this.casting(c, dt);
+  }
+
+  // Lock-on
+
+  private watch(c: Character): void {
+    const { intent } = c;
+    if (this.style !== 'lock') return;
+    if (this.target) {
+      const gone = !this.target.up && this.target.dead;
+      const far = Math.hypot(this.target.pos.x - c.pos.x, this.target.pos.z - c.pos.z) > C.lock.breakRange;
+      const released = C.lock.hold ? !intent.lockHeld : intent.lock;
+      if (gone || far || released) this.unlock(c);
+      else if (intent.flick) this.switchTarget(c, intent.flick);
+    } else if (intent.lock) {
+      this.target = this.nearest(c, C.lock.range, intent.lookYaw, 180, 1.1);
+      if (this.target) c.events.push({ type: 'lock', on: true });
+    }
+  }
+
+  unlock(c: Character): void {
+    if (!this.target) return;
+    this.target = null;
+    c.events.push({ type: 'lock', on: false });
+  }
+
+  /** Closest opponent, counting those away from `yaw` as further off. */
+  nearest(c: Character, range: number, yaw: number, cone: number, bias: number): Foe | null {
+    let best: Foe | null = null;
+    let least = Infinity;
+    for (const f of this.foes) {
+      if (!f.up) continue;
+      _to.subVectors(f.pos, c.pos);
+      const d = Math.hypot(_to.x, _to.z);
+      if (d > range || Math.abs(_to.y) > 6) continue;
+      const off = Math.abs(angleTo(yaw, yawOf(_to.x, _to.z)));
+      if (off > cone * DEG) continue;
+      const score = d * (1 + (bias * off) / Math.PI);
+      if (score >= least || !this.sees(c, f)) continue;
+      least = score;
+      best = f;
+    }
+    return best;
+  }
+
+  private sees(c: Character, f: Foe): boolean {
+    _eye.copy(c.pos).setY(c.pos.y + 1.4);
+    _to.copy(f.pos).setY(f.pos.y + f.height * 0.8).sub(_eye);
+    const d = _to.length();
+    return d < 0.01 || !c.world.raycast(_eye, _to.multiplyScalar(1 / d), d, _hit);
+  }
+
+  /** The next opponent on the side of the flick, seen from her. */
+  private switchTarget(c: Character, side: number): void {
+    const from = this.bearing(c, this.target!);
+    let best: Foe | null = null;
+    let least = Infinity;
+    for (const f of this.foes) {
+      if (f === this.target || !f.up || Math.hypot(f.pos.x - c.pos.x, f.pos.z - c.pos.z) > C.lock.range) continue;
+      const off = angleTo(from, this.bearing(c, f)) * side;
+      if (off > 0.02 && off < least && this.sees(c, f)) {
+        least = off;
+        best = f;
+      }
+    }
+    if (!best) return;
+    this.target = best;
+    c.events.push({ type: 'lock', on: true });
+  }
+
+  bearing(c: Character, f: Foe): number {
+    return yawOf(f.pos.x - c.pos.x, f.pos.z - c.pos.z);
+  }
+
+  /** Locked on and not running off. Decides whether she strafes. */
+  engaged(c: Character): Foe | null {
+    return this.target && !(c.intent.sprint && c.intent.move.lengthSq() > 0.25) ? this.target : null;
+  }
+
+  /** Who a strike or spell is meant for: the locked target, else whoever is in front of where she is heading. */
+  aim(c: Character, range: number, cone = 75): Foe | null {
+    if (this.target) return this.target;
+    const { move } = c.intent;
+    return this.nearest(c, range, move.lengthSq() > 0.05 ? yawOf(move.x, move.z) : c.yaw, cone, 2.2);
+  }
+
+  /** Who she keeps in front of her while guarding or charging without a lock. */
+  threat(c: Character): Foe | null {
+    return this.target ?? this.nearest(c, 9, c.yaw, 180, 0.6);
+  }
+
+  /** The held direction as seen by the fighters: towards the target, away from it, or to one side. */
+  heading(c: Character, towards: number): Direction {
+    const { move } = c.intent;
+    if (move.lengthSq() < 0.09) return 'none';
+    const off = angleTo(towards, yawOf(move.x, move.z)) / DEG;
+    // Circling a target turns the view under a held stick, so a sideways series does not let go easily.
+    const loose = this.asked === 'left' || this.asked === 'right' ? 22 : 0;
+    if (Math.abs(off) < 50 - loose) return 'forward';
+    if (Math.abs(off) > 130 + loose) return 'back';
+    return off > 0 ? 'left' : 'right';
+  }
+
+  // Strikes
+
+  /** Picks the next strike of the combo and starts it. */
+  startStrike(c: Character): void {
+    const foe = this.style === 'light' ? this.aim(c, C.light.magnet) : this.aim(c, C.lock.assist);
+    const towards = foe ? this.bearing(c, foe) : c.intent.move.lengthSq() > 0.05 ? yawOf(c.intent.move.x, c.intent.move.z) : c.yaw;
+    const d = this.heading(c, towards);
+    const asked: Series = this.style === 'light' ? 'light' : d === 'forward' ? 'chop' : d === 'left' ? 'left' : d === 'right' ? 'right' : 'thrust';
+
+    let series = asked;
+    let step = 0;
+    const last = this.strike;
+    if (last && last.series !== 'heavy' && this.asked === asked) {
+      // The same direction goes on with the series, and over into its partner after the finisher.
+      series = last.finisher ? PARTNER[last.series] : last.series;
+      step = last.finisher ? 0 : last.step + 1;
+    }
+    this.asked = asked;
+    this.begin(c, makeStrike(series, step), foe);
+  }
+
+  startHeavy(c: Character): void {
+    const foe = this.aim(c, C.lock.assist);
+    const s = makeHeavy(this.charge);
+    this.charge = 0;
+    this.asked = null;
+    this.begin(c, s, foe);
+  }
+
+  /** What `strike` moves along. */
+  readonly path = { from: new Vector3(), to: new Vector3(), speed: new Vector3(), time: 0.1, yaw: 0 };
+
+  private begin(c: Character, s: Strike, foe: Foe | null): void {
+    this.attackBuffer = 0;
+    this.sinceFight = 0;
+    this.strike = s;
+    this.struckIds.clear();
+    const p = this.path;
+    p.from.copy(c.pos);
+    p.speed.copy(c.vel).setY(0);
+    if (foe) {
+      // Closes in, then moves around the target, so sideways cuts circle it.
+      _to.subVectors(c.pos, foe.pos).setY(0);
+      const d = Math.max(1e-3, _to.length());
+      const want = foe.radius + C.combo.spacing;
+      const most = s.series === 'light' ? C.light.magnet : C.combo.lunge;
+      const forward = Math.min(most, Math.max(-0.2, d - want));
+      const around = s.travel / Math.max(d - forward, 0.6);
+      _to.multiplyScalar((d - forward) / d);
+      // Her left is towards smaller angles around the target.
+      const cs = Math.cos(-around);
+      const sn = Math.sin(-around);
+      p.to.set(foe.pos.x + _to.x * cs + _to.z * sn, c.pos.y, foe.pos.z - _to.x * sn + _to.z * cs);
+      p.yaw = yawOf(foe.pos.x - p.to.x, foe.pos.z - p.to.z);
+    } else {
+      const yaw = c.intent.move.lengthSq() > 0.05 ? yawOf(c.intent.move.x, c.intent.move.z) : c.yaw;
+      const step = C.combo.step + c.speed * 0.05;
+      p.to.set(c.pos.x + Math.sin(yaw) * step + Math.cos(yaw) * s.travel, c.pos.y, c.pos.z + Math.cos(yaw) * step - Math.sin(yaw) * s.travel);
+      p.yaw = yaw;
+    }
+    // Long steps take the time they need, so she never flashes across the floor.
+    const far = Math.hypot(p.to.x - p.from.x, p.to.z - p.from.z);
+    s.startup = Math.max(s.startup, far / C.combo.dash - s.active * 0.5);
+    p.time = s.startup + s.active * 0.5;
+    c.events.push({ type: 'strike', strike: s });
+    c.go('strike');
+  }
+
+  sweep(): void {
+    this.battle?.sweep(this.strike!, this.struckIds);
+  }
+
+  crash(): void {
+    this.battle?.crash();
+  }
+
+  /** Dodging and letting go start the combo over. */
+  dropCombo(): void {
+    this.asked = null;
+    this.strike = null;
+  }
+
+  // Spells
+
+  private casting(c: Character, dt: number): void {
+    const free = c.state === 'ground' || c.state === 'squat' || c.state === 'air';
+    if (this.cast) {
+      this.cast.time += dt;
+      const t = this.cast.target;
+      if (!this.cast.released) {
+        if (!free) this.cast = null;
+        else {
+          // She turns into the throw when she is not running anywhere else.
+          if (t && (c.speed < 1 || !c.ground.on)) c.face(this.bearing(c, t), dt, 0.03);
+          if (this.cast.time >= C.cast.release) {
+            this.cast.released = true;
+            this.sinceFight = 0;
+            this.battle?.cast(this.cast.spell, t && t.up ? t : null);
+          }
+        }
+      } else if (this.cast.time >= C.cast.time) this.cast = null;
+    }
+    if (this.cast || this.castBuffer <= 0 || !free || (!c.ground.on && this.airCast)) return;
+    this.castBuffer = 0;
+    this.airCast = !c.ground.on;
+    this.cast = { spell: this.spell, time: 0, released: false, target: this.aim(c, C.cast.range, 50) };
+    c.events.push({ type: 'cast', spell: this.spell });
+  }
+
+  // Taking hits
+
+  /** True while nothing can touch her. */
+  safe(c: Character): boolean {
+    if (this.mercy > 0 || this.beaten || SAFE_STATES.has(c.state)) return true;
+    if (c.state === 'dodge' || c.state === 'roll') return c.time >= C.dodge.safeFrom && c.time <= C.dodge.safeFrom + C.dodge.safeFor;
+    return false;
+  }
+
+  struck(c: Character, b: Blow): 'safe' | 'blocked' | 'broken' | 'hurt' {
+    if (this.safe(c)) return 'safe';
+    const dir = new Vector3().subVectors(c.pos, b.from).setY(0);
+    if (dir.lengthSq() < 1e-6) dir.set(-Math.sin(c.yaw), 0, -Math.cos(c.yaw));
+    dir.normalize();
+    const frontal = Math.abs(angleTo(c.yaw, yawOf(-dir.x, -dir.z))) <= (C.guard.arc / 2) * DEG;
+    if (c.state === 'guard' && frontal) {
+      this.sinceBlock = this.sinceFight = 0;
+      this.guard -= b.damage;
+      this.health = Math.max(1, this.health - b.damage * C.guard.chip);
+      this.sinceHurt = 0;
+      c.vel.addScaledVector(dir, b.knock * 0.45);
+      if (this.guard > 0) {
+        c.events.push({ type: 'guard', what: 'hit', at: b.at });
+        return 'blocked';
+      }
+      this.guard = 0;
+      this.staggered = true;
+      c.vel.addScaledVector(dir, b.knock * 0.3);
+      c.events.push({ type: 'guard', what: 'break', at: b.at });
+      c.go('hurt');
+      return 'broken';
+    }
+
+    this.health = Math.max(0, this.health - b.damage);
+    this.sinceHurt = this.sinceFight = 0;
+    this.mercy = C.kestrel.mercy;
+    this.cast = null;
+    this.charge = 0;
+    this.dropCombo();
+    this.beaten = this.health <= 0;
+    const down = this.beaten || b.knock >= C.enemy.knockdown || !c.ground.on;
+    c.vel.set(dir.x * b.knock, 0, dir.z * b.knock);
+    c.events.push({ type: 'hurt', at: b.at, dir, power: b.knock, down });
+    if (down) c.vel.y = 2.2 + b.knock * 0.12;
+    c.go(down ? 'down' : 'hurt');
+    return 'hurt';
+  }
+
+  /** Back on her feet after she was beaten, with everything restored. */
+  recover(): void {
+    if (!this.beaten) return;
+    this.beaten = false;
+    this.health = C.kestrel.health;
+    this.guard = C.guard.strength;
+    this.truce = 3;
+  }
+}
