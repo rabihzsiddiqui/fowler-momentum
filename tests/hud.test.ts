@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetConfig } from '../src/config';
 import { marksOf } from '../src/render/hud/marks';
+import { PLACES } from '../src/render/hud/spellSelect';
 import { ORDER, WEAPONS } from '../src/render/hud/weapons';
+import { SPELLS } from '../src/sim/combat/shots';
 import { fakePad, hands } from './hands';
 import { Sim } from './sim';
 
@@ -63,6 +65,18 @@ describe('spell select', () => {
   });
 });
 
+it('shows the spells of 1 2 3 from left to right', () => {
+  const h = hands();
+  const s = Sim.flat().place(0, 0, 0);
+  const xs = ['Digit1', 'Digit2', 'Digit3'].map((code) => {
+    h.key('keydown', code);
+    h.play(s, 0.7);
+    return PLACES.keys.at[SPELLS.indexOf(s.c.fight.spell)][0];
+  });
+  expect(xs).toEqual([...xs].sort((a, b) => a - b));
+  expect(new Set(xs).size).toBe(3);
+});
+
 describe('weapon select', () => {
   it('has a button for each weapon on the glass', () => {
     const h = hands();
@@ -91,9 +105,10 @@ it('names the buttons that really do it', () => {
     h.play(s, 0.6);
   };
   // Left, up and right on the D-pad, then down, then View.
-  for (const [i, spell] of [[14, 'bolt'], [12, 'ember'], [15, 'ray']] as const) {
+  for (const [i, x, y] of [[14, -1, 0], [12, 0, -1], [15, 1, 0]] as const) {
     tap(i);
-    expect(s.c.fight.spell).toBe(spell);
+    // The spell is drawn on the side of the D-pad that was pressed.
+    expect(PLACES.pad.at[SPELLS.indexOf(s.c.fight.spell)].map(Math.sign)).toEqual([x, y]);
   }
   tap(13);
   expect(s.c.fight.arms).toBe('sword');

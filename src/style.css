@@ -121,7 +121,7 @@ body:has(.lil-gui.lil-root:not(.lil-closed)) .readout {
 .help {
   position: fixed;
   left: calc(14px + var(--left));
-  top: calc(96px + var(--top));
+  top: calc(110px + var(--top));
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 3px 12px;
@@ -260,7 +260,7 @@ body:has(.lil-gui.lil-root:not(.lil-closed)) .readout {
   & .readout {
     left: calc(152px + var(--left));
     right: auto;
-    top: calc(72px + var(--top));
+    top: calc(86px + var(--top));
   }
 }
 
@@ -437,7 +437,7 @@ body:has(.lil-gui.lil-root:not(.lil-closed)) .readout {
 .tools {
   position: absolute;
   left: calc(8px + var(--left));
-  top: calc(58px + var(--top));
+  top: calc(72px + var(--top));
   display: flex;
 }
 .tool {
