@@ -3,6 +3,7 @@ import { type StrikingBone, isLimb, strikingBone } from '../anim/strikes/stance'
 import type { Animator } from '../anim/animator';
 import { C } from '../config';
 import { DEG, clamp, damp, smoothstep } from '../core/math';
+import { RayHit } from '../physics/colliders';
 import type { Battle } from '../sim/combat/battle';
 import type { Foe, FoeKind } from '../sim/combat/foe';
 import type { Shot } from '../sim/combat/shots';
@@ -21,6 +22,9 @@ import { Flashes, HeldOrb, LIGHT, LockMark, Shocks, Spells, Ward } from './spell
 
 const FIRE = 0xff5a1f;
 const DUST = 0x5d6379;
+const VAPOUR = 0x56649c;
+/** The air her wings throw down stirs up dust this far below her (m). */
+const GUST = 3.2;
 
 /** What flies off each kind of opponent. */
 const CHIPS: Record<FoeKind, { dust: number; spark: number; spark2: number }> = {
@@ -33,6 +37,7 @@ const _a = new Vector3();
 const _b = new Vector3();
 const _d = new Vector3();
 const UP = new Vector3(0, 1, 0);
+const _hit = new RayHit();
 
 /** Light and dust for everything that happens. Reads the game, never changes it. */
 export class Effects {
@@ -153,6 +158,8 @@ export class Effects {
           dust.emit(_a.copy(e.at).addScaledVector(_d, 0.4 + Math.random() * 0.5).setY(e.at.y + 0.12), _d.multiplyScalar(2.5 + Math.random() * 3.5).setY(0.5 + Math.random()), DUST, 0.75 + Math.random() * 0.5, 0.5 + Math.random() * 0.45, 0, 3.2);
         }
         return;
+      case 'beat':
+        return this.gust(view);
       case 'land':
         if (e.impact > 8 || e.kind === 'hard' || e.kind === 'crash') this.puff(view.pos, Math.round(clamp(e.impact * 1.1, 6, 22)), 0.8 + e.impact * 0.1);
         return;
@@ -199,6 +206,28 @@ export class Effects {
       _d.set(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5).multiplyScalar(1.8).addScaledVector(normal, 0.8 + Math.random());
       this.dust.emit(at, _d, DUST, 0.24 + Math.random() * 0.25, 0.3 + Math.random() * 0.3, 0, 3.5);
     }
+  }
+
+  /** The air that her wings throw down when they lift her: a ring below her, vapour that shoots out, and dust off a floor that is near. */
+  private gust(view: View): void {
+    const much = C.impact.gust;
+    if (much <= 0) return;
+    const { pos, vel } = view;
+    _a.copy(pos).setY(pos.y + 0.12);
+    this.shocks.add(_a, BLUE, 2.3 * much, 0.32);
+    this.lights.flash(_b.copy(pos).setY(pos.y + 0.5), BLUE, { strength: 13 * much, reach: 8, seconds: 0.26 });
+    for (let i = 0; i < 22 * much; i++) {
+      const a = Math.random() * Math.PI * 2;
+      _d.set(Math.sin(a), 0, Math.cos(a));
+      _b.copy(_a).addScaledVector(_d, 0.35 + Math.random() * 0.25);
+      _d.multiplyScalar(5 + Math.random() * 5).setY(-2 - Math.random() * 4);
+      // It keeps some of her own way, or she would leave it behind at once.
+      _d.x += vel.x * 0.4;
+      _d.z += vel.z * 0.4;
+      this.dust.emit(_b, _d, VAPOUR, 0.12 + Math.random() * 0.2, 0.16 + Math.random() * 0.16, 0, 6);
+    }
+    const near = this.battle.world.down(_b.copy(pos).setY(pos.y + 0.3), GUST, _hit) ? 1 - _hit.distance / GUST : 0;
+    if (near > 0) this.puff(_hit.point, Math.round(20 * near * much), 1.4 + 2.2 * near);
   }
 
   private puff(at: Vector3, count: number, speed: number): void {

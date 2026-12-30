@@ -120,7 +120,7 @@ function flying(c: Character, s: Strike, dt: number): void {
   const over = c.time - s.startup - s.active;
   const heading = bend(c, dt, C.momentum.turn);
   drive(c, heading, dt);
-  const pull = () => (c.vel.y = Math.max(-C.gravity.terminal, c.vel.y - gravityAt(c.vel.y, false) * C.momentum.float * (dt / 2)));
+  const pull = () => (c.vel.y = Math.max(-C.gravity.terminal, c.vel.y - gravityAt(c.vel.y, 'none') * C.momentum.float * (dt / 2)));
   pull();
   if (r.foe) {
     // Thrown at the chest of the target. Gravity does the rest, the correction only makes up for a bend in her path.

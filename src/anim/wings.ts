@@ -16,6 +16,8 @@ interface Quill {
   width: number;
   /** Rows lie over each other: 0 for the long feathers, then the shorter ones that cover their roots. */
   row: number;
+  /** Its place in the row, from her back. */
+  nth: number;
   /** When its turn comes, from 0 for the first to 1 for the last. */
   order: number;
 }
@@ -29,23 +31,26 @@ const WIDE = 1.3;
 /** The feathers her cape turns into in Peak Fowler, laid out the same way along longer arms. */
 function quills(): Quill[] {
   const list: Quill[] = [];
-  const add = (row: number, count: number, from: number, to: number, shape: (t: number) => [turn: number, length: number, width: number]) => {
+  /** `close` above 1 puts more of them near her back. */
+  const add = (row: number, count: number, from: number, to: number, close: number, shape: (t: number) => [turn: number, length: number, width: number]) => {
     for (let i = 0; i < count; i++) {
-      const t = i / (count - 1);
+      const t = (i / (count - 1)) ** close;
       const at = lerp(from, to, t);
       const [turn, length, width] = shape(t);
       const order = saturate((at + 1) / 3.8 + row * 0.07);
-      for (const side of [1, -1] as const) list.push({ side, at, turn: turn * DEG, length: length * LONG, width: width * WIDE, row, order });
+      // One feather in every row lies over the place where the two wings meet.
+      for (const side of at > -1 ? ([1, -1] as const) : ([1] as const)) list.push({ side, at, turn: turn * DEG, length: length * LONG, width: width * WIDE, row, nth: i, order });
     }
   };
-  // The long feathers: over her back, along the arm, and the fingers of the wing.
-  add(0, 5, -0.9, 0.1, (t) => [lerp(-4, 5, t), lerp(0.62, 0.66, t), 0.15]);
-  add(0, 9, 0.3, 1.95, (t) => [lerp(6, 24, t), 0.64 + t * 0.05, 0.135]);
-  add(0, 8, 2.1, 2.95, (t) => [lerp(29, 80, t ** 1.1), 0.66 + Math.sin(t * Math.PI * 0.8) * 0.12, lerp(0.125, 0.095, t)]);
+  // The long feathers: a fan that opens from her spine to the arm and is short in the middle of her back, along the
+  // arm, and the fingers of the wing.
+  add(0, 11, -1, 0.85, 1, (t) => [lerp(0, 9, t), lerp(0.36, 0.65, smooth(Math.min(1, t * 1.25))), 0.15]);
+  add(0, 6, 1.02, 1.95, 1, (t) => [lerp(11, 24, t), 0.65 + t * 0.04, 0.135]);
+  add(0, 8, 2.1, 2.95, 1, (t) => [lerp(29, 80, t ** 1.1), 0.66 + Math.sin(t * Math.PI * 0.8) * 0.12, lerp(0.125, 0.095, t)]);
   // Two rows of shorter ones over their roots, and one of small ones along the front edge.
-  add(1, 15, -0.8, 2.85, (t) => [lerp(-2, 62, t ** 2.2), lerp(0.36, 0.33, t), 0.115]);
-  add(2, 14, -0.6, 2.75, (t) => [lerp(0, 58, t ** 2.4), 0.2, 0.095]);
-  add(3, 14, -0.15, 2.8, (t) => [lerp(4, 58, t ** 2.4), 0.1, 0.07]);
+  add(1, 20, -1, 2.85, 1.2, (t) => [lerp(0, 62, t ** 2.2), lerp(0.24, 0.35, smooth(Math.min(1, t * 3.5))) - 0.02 * t, 0.115]);
+  add(2, 19, -1, 2.75, 1.2, (t) => [lerp(0, 58, t ** 2.4), lerp(0.15, 0.2, Math.min(1, t * 3)), 0.095]);
+  add(3, 18, -1, 2.8, 1.1, (t) => [lerp(0, 58, t ** 2.4), 0.1, 0.07]);
   return list;
 }
 
@@ -54,13 +59,19 @@ const [RAISE, SWEEP, PITCH, STRETCH, OPEN, SIZE] = [0, 3, 4, 5, 6, 7];
 /** Hanging down her back, where the cape is. Three angles above the horizon come first: upper arm, forearm, hand. */
 const HANG = -74;
 const CLOSED = [HANG, HANG, HANG, 40, 8, 0.6, 0] as const;
+/** The beat is this far down after a third of its time. It starts hard and runs out. */
+const PUNCH = 0.62;
+/** How far the wings sink while she shoots up between them (°). */
+const SINK = 10;
 /** How the arm of an open wing is bent: up from the shoulder, then level, then down a little. */
 const ARCH = [13, 0, -11] as const;
 /** Upper arm, forearm and hand (m). */
 const BONES = [0.32, 0.4, 0.24] as const;
-/** Where the wings grow from, at rest: next to her spine, and behind her shoulder blade. For her left side. */
-const SPINE = new Vector3(0.02, 1.335, -0.115);
+/** Where the wings grow from, at rest: on her spine, and behind her shoulder blade. For her left side. */
+const SPINE = new Vector3(0, 1.335, -0.12);
 const BLADE = new Vector3(0.13, 1.4, -0.135);
+/** How far from her spine the feathers have turned from her back to the arm, along the wing. */
+const FAN = 1.9;
 /** Cloth past the tip of the arm, where the longest feathers are (m). */
 const BEYOND = 0.5;
 /** The wing never gets smaller than this next to a wall. */
@@ -124,6 +135,7 @@ const _way = new Vector3();
 const _face = new Vector3();
 const _hang = new Vector3();
 const _across = new Vector3();
+const _spine = new Vector3();
 const _size = new Vector3();
 
 /**
@@ -165,7 +177,7 @@ export class Wings {
     const most = this.quills.length + LOOSE;
     this.places = new Float32Array(most * 16);
     this.looks = new Float32Array(most * 3);
-    this.quills.forEach((q, i) => (this.looks[i * 3 + 2] = q.row === 1 ? 1 : 0));
+    this.quills.forEach((q, i) => (this.looks[i * 3 + 2] = q.row === 1 ? smoothstep(-0.2, 1, q.at) : 0));
     const joints = (): Joints => ({ now: Array.from({ length: 5 }, () => new Vector3()), before: Array.from({ length: 5 }, () => new Vector3()), room: 1 });
     this.joints = [joints(), joints()];
     this.shape.set(CLOSED);
@@ -213,14 +225,16 @@ export class Wings {
     }
     const { up, down, lag, twist } = C.wings;
     const T = this.beats();
-    const raise = [HANG, up, -down, -down - 4, HANG];
+    const [, a, b] = T;
+    const S = [0, a, lerp(a, b, 1 / 3), b, T[3], T[4]];
+    const raise = [HANG, up, lerp(up, -down, PUNCH), -down, -down - SINK, HANG];
     const open = track(T, [0, 1, 1, 1, 0], t);
     // The outer parts follow the shoulder, so the stroke runs through the wing like a whip.
-    for (const k of [0, 1, 2]) out[RAISE + k] = track(T, raise, t - k * lag) + ARCH[k] * open;
-    out[SWEEP] = track(T, [CLOSED[SWEEP], 20, -10, -4, CLOSED[SWEEP]], t);
+    for (const k of [0, 1, 2]) out[RAISE + k] = track(S, raise, t - k * lag) + ARCH[k] * open;
+    // After the beat they stay behind her, swept back by the air she shoots up through.
+    out[SWEEP] = track(T, [CLOSED[SWEEP], 14, 18, 34, CLOSED[SWEEP]], t);
     // On the way down the front edge leads, and the wing pushes the air behind her.
-    const [, a, b] = T;
-    out[PITCH] = track([0, a, lerp(a, b, 0.4), b, T[4]], [CLOSED[PITCH], twist * 0.4, twist, twist * 0.7, CLOSED[PITCH]], t);
+    out[PITCH] = track(S, [CLOSED[PITCH], twist * 0.4, twist, twist * 0.7, twist * 0.5, CLOSED[PITCH]], t);
     out[STRETCH] = track(T, [CLOSED[STRETCH], 1, 1, 0.97, CLOSED[STRETCH]], t);
     out[OPEN] = open;
     if (!this.again) return;
@@ -356,11 +370,19 @@ export class Wings {
       _root.lerpVectors(now[n], now[n + 1], t);
       _speed.lerpVectors(before[n], before[n + 1], t).sub(_root).multiplyScalar(-1 / LATELY);
       this.along(k, at, _out);
-      if (at < 0.5) _out.lerp(_v.copy(X).multiplyScalar(side).applyQuaternion(chest), saturate(0.5 - at)).normalize();
       // Low at her back they hang down. In the open wing they stand at right angles to it.
-      const raised = at < 0 ? 0 : smoothstep(-66, -20, shape[RAISE + Math.min(2, Math.floor(at))]);
+      const raised = smoothstep(-66, -20, shape[RAISE + clamp(Math.floor(at), 0, 2)]);
       _trail.copy(_down).multiplyScalar(Math.cos(pitch)).addScaledVector(_back, Math.sin(pitch) + 0.1 * (1 - raised));
+      _spine.copy(_trail).normalize();
       _trail.addScaledVector(_out, -_trail.dot(_out) * raised).normalize();
+      // From her spine to the elbow they turn from one to the other step by step, so that the fan has no gap.
+      const share = saturate((at + 1) / FAN);
+      if (share < 1) {
+        const angle = Math.acos(clamp(_spine.dot(_trail), -1, 1));
+        if (angle > 1e-3) _trail.multiplyScalar(Math.sin(share * angle)).addScaledVector(_spine, Math.sin((1 - share) * angle)).normalize();
+        if (at < 0.5) _out.lerp(_v.copy(X).multiplyScalar(side).applyQuaternion(chest), saturate(0.5 - at));
+        _out.addScaledVector(_trail, -_out.dot(_trail)).normalize();
+      }
       _way.copy(_trail).multiplyScalar(Math.cos(turn)).addScaledVector(_out, Math.sin(turn));
       // Before its turn it hangs where the cape did.
       _hang.copy(_down).addScaledVector(_back, 0.22).normalize();
@@ -376,7 +398,7 @@ export class Wings {
       _root.addScaledVector(_face, (0.012 + row * 0.013 - (at + 1) * 0.004) * size);
       // The small ones start at the front of the arm and wrap around it.
       if (row > 1) _root.addScaledVector(_way, -0.02 * (row - 1) * size);
-      _m.makeBasis(_across, _way, _face).multiply(_roll.makeRotationY(-side * 0.2));
+      _m.makeBasis(_across, _way, _face).multiply(_roll.makeRotationY(-side * 0.2 * smoothstep(-1, 0.6, at)));
       _size.set(width * lerp(0.4, 1, grown), length * lerp(0.3, 1, grown), length).multiplyScalar(mine > 0 ? size : 0);
       _m.scale(_size).setPosition(_root).toArray(places, i * 16);
       looks[i * 3] = clamp(against * 0.045 * outer * (row === 0 ? 1 : 0.5), -0.35, 0.5);

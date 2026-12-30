@@ -4,6 +4,7 @@ import { COLS, HALF, ROWS, SEWN } from '../src/anim/capeCut';
 import type { ModelSpace, Skeleton } from '../src/anim/skeleton';
 import { Wings, track } from '../src/anim/wings';
 import { C } from '../src/config';
+import { TICK } from '../src/core/loop';
 import { CollisionWorld } from '../src/physics/world';
 import { Sim } from './sim';
 
@@ -73,7 +74,8 @@ describe('Her wings', () => {
     const w = flap(120, (wings, shown, t) => {
       // The seam at her neck stays where it is all the time.
       for (const k of [0, 1]) for (let i = 0; i < SEWN * COLS * 3; i++) expect(shown[k * HALF * 3 + i]).toBe(rest[k * HALF * 3 + i]);
-      expect(furthest(shown, before)).toBeLessThan(0.36);
+      // They snap open, and the hem has almost three metres to go.
+      expect(furthest(shown, before)).toBeLessThan(0.5);
       if (t > whole() - 0.02) expect(furthest(shown, before)).toBeLessThan(0.03);
       before = shown.slice();
       if (t > whole()) {
@@ -121,21 +123,135 @@ describe('Her wings', () => {
     }, world, 0.5);
   });
 
-  it('are for the second jump only, which goes as high as before', () => {
+  it('are one fan without a gap, all the way across her back', () => {
+    flap(120, (w, _, t) => {
+      if (Math.abs(t - C.wings.open) > 0.03 && Math.abs(t - C.wings.open - C.wings.beat) > 0.03) return;
+      const tips = w.quills.flatMap(({ row, side, at, width }, i) => {
+        if (row !== 0 || at > 2) return [];
+        const p = w.places;
+        const tip = (n: number) => p[i * 16 + 12 + n] + p[i * 16 + 4 + n] * 0.75;
+        return [{ along: side * (at + 1), width: width * C.wings.size, at: new Vector3(tip(0), tip(1), tip(2)) }];
+      });
+      tips.sort((a, b) => a.along - b.along);
+      // Each one overlaps the next at three quarters of its length.
+      for (let i = 1; i < tips.length; i++) expect(tips[i].at.distanceTo(tips[i - 1].at)).toBeLessThan((tips[i].width + tips[i - 1].width) / 2);
+    }, new CollisionWorld(), 0.3);
+  });
+});
+
+/** In the air at a height and a vertical speed, with the second jump left. */
+function falling(y: number, vy: number, sim = Sim.flat()): Sim {
+  const s = sim.place(0, 20, 0);
+  s.c.airJumps = 1;
+  s.c.offGround = 1;
+  s.c.pos.y = y;
+  s.c.vel.set(0, vy, 0);
+  s.log.length = 0;
+  return s;
+}
+const of = (s: Sim, type: string) => s.log.filter((e) => e.type === type);
+
+describe('The second jump', () => {
+  it('is the only one with wings', () => {
     const s = Sim.flat().place(0, 0, 0);
-    const jumps = () => s.log.filter((e) => e.type === 'jump').map((e) => e.wings);
     s.c.intent.jump = s.c.intent.jumpHeld = true;
     s.step(0.4);
-    expect(jumps()).toEqual([false]);
-    const y = s.c.pos.y;
     s.c.intent.jump = true;
-    let top = 0;
-    for (let i = 0; i < 60; i++) {
-      s.step(1 / 120);
-      top = Math.max(top, s.c.pos.y);
+    s.step(0.2);
+    expect(s.log.flatMap((e) => (e.type === 'jump' ? [e.wings] : []))).toEqual([false, true]);
+    expect(of(s, 'beat')).toHaveLength(1);
+  });
+
+  it('catches her first, and the beat throws her up to its height', () => {
+    for (const vy of [3, 0, -6, -14]) {
+      const s = falling(12, vy);
+      s.c.intent.jump = s.c.intent.jumpHeld = true;
+      let low = 0;
+      s.step(C.wings.open - 0.01, (c) => void (low = c.vel.y));
+      expect(of(s, 'beat')).toHaveLength(0);
+      expect(Math.abs(low)).toBeLessThan(1);
+      let from = 0;
+      while (!of(s, 'beat').length) {
+        from = s.c.pos.y;
+        s.step(TICK);
+      }
+      expect(s.c.vel.y).toBeGreaterThan(10);
+      let top = 0;
+      s.step(0.5, (c) => void (top = Math.max(top, c.pos.y)));
+      expect(top - from).toBeGreaterThan(C.jump.airJumpHeight - 0.03);
+      expect(top - from).toBeLessThan(C.jump.airJumpHeight + 0.03);
+      // Even from a fast fall it takes her higher than she was.
+      expect(top).toBeGreaterThan(13);
     }
-    expect(jumps()).toEqual([false, true]);
-    expect(top - y).toBeGreaterThan(C.jump.airJumpHeight - 0.06);
-    expect(top - y).toBeLessThan(C.jump.airJumpHeight + 0.06);
+  });
+
+  it('has weight: it does not hang at the top and comes down as fast as it went up', () => {
+    const s = falling(12, 0);
+    s.c.intent.jump = s.c.intent.jumpHeld = true;
+    while (!of(s, 'beat').length) s.step(TICK);
+    let [up, down, slow] = [0, 0, 0];
+    while (s.c.pos.y > 12) {
+      s.step(TICK);
+      if (s.c.vel.y > 0) up += TICK;
+      else down += TICK;
+      if (Math.abs(s.c.vel.y) < C.gravity.hangSpeed) slow += TICK;
+    }
+    expect(up).toBeLessThan(0.28);
+    expect(down).toBeLessThan(0.28);
+    // The first jump spends more than 0.3 s that slowly.
+    expect(slow).toBeLessThan(0.13);
+  });
+
+  it('starts from the ground when she gets there before the beat', () => {
+    const s = falling(0.12, -9);
+    s.c.intent.jump = s.c.intent.jumpHeld = true;
+    s.step(0.1);
+    expect(of(s, 'land')).toHaveLength(0);
+    expect(of(s, 'beat')).toHaveLength(1);
+    expect(s.c.vel.y).toBeGreaterThan(5);
+  });
+
+  it('is lower when the button is let go', () => {
+    const top = (held: number) => {
+      const s = falling(12, 0);
+      s.c.intent.jump = s.c.intent.jumpHeld = true;
+      let most = 0;
+      s.step(held);
+      s.c.intent.jumpHeld = false;
+      s.step(0.6, (c) => void (most = Math.max(most, c.pos.y)));
+      return most - 12;
+    };
+    expect(top(0.02)).toBeLessThan(C.jump.airJumpHeight * 0.65);
+    expect(top(0.02)).toBeGreaterThan(0.5);
+  });
+
+  it('turns her to where the stick points, at the beat', () => {
+    const s = falling(12, 0);
+    s.c.vel.set(0, 0, 8);
+    s.c.intent.jump = s.c.intent.jumpHeld = true;
+    s.c.intent.move.set(1, 0, 0);
+    s.step(C.wings.open + 0.02);
+    expect(s.c.vel.x).toBeGreaterThan(7);
+    expect(Math.abs(s.c.vel.z)).toBeLessThan(0.5);
+  });
+
+  it('keeps an attack for after the beat, and forgets it when something else catches her', () => {
+    const s = falling(12, 0);
+    s.c.intent.jump = s.c.intent.jumpHeld = true;
+    s.step(0.02);
+    s.c.intent.attack = true;
+    s.step(C.wings.open);
+    expect(of(s, 'beat')).toHaveLength(1);
+    s.step(0.1);
+    expect(s.c.state).not.toBe('air');
+
+    const r = falling(12, 0);
+    r.c.intent.jump = true;
+    r.step(0.02);
+    expect(r.c.gather).toBeGreaterThan(0);
+    r.c.teleport(new Vector3(0, 5, 0), 0);
+    expect(r.c.gather).toBe(0);
+    r.step(0.1);
+    expect(of(r, 'beat')).toHaveLength(0);
   });
 });

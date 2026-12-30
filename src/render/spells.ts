@@ -346,6 +346,11 @@ export class Shocks {
   private readonly pool: { mesh: Mesh<PlaneGeometry, ShaderMaterial>; age: number; life: number; size: number }[] = [];
   private readonly plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
 
+  constructor() {
+    // A black one that nobody sees, so that the shader is made with the first picture and not in the middle of a jump.
+    this.add(new Vector3(), 0, 0, 0.5);
+  }
+
   add(at: Vector3, color: number, size: number, life: number): void {
     let f = this.pool.find((f) => f.age >= f.life);
     if (!f) {
@@ -368,6 +373,7 @@ export class Shocks {
       });
       f = { mesh: new Mesh(this.plane, material), age: 0, life: 1, size: 1 };
       f.mesh.renderOrder = 3;
+      f.mesh.frustumCulled = false;
       this.pool.push(f);
       this.object.add(f.mesh);
     }
