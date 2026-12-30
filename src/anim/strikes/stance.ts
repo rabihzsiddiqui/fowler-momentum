@@ -43,7 +43,7 @@ export const READY: Omit<Key, 't'> = {
 /** Same stance for bare hands: open palms, a little higher. */
 export const READY_HANDS: Omit<Key, 't'> = {
   ...READY,
-  armL: [62, 8, -24, 82, 20], armR: [38, 16, -20, 108, 20],
+  armL: [74, 34, -30, 66, 20], armR: [30, 34, -20, 112, 20],
   bladeL: [0, 0, 0], bladeR: [0, 0, 0],
 };
 
