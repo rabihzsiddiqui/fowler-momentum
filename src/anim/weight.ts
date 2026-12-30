@@ -200,8 +200,10 @@ export class Weight {
         const want = (k[0][c] - 2 * k[1][c] + k[2][c]) * RATE * RATE;
         let a = -w * w * off[c] - d * rate[c] - (1 - drive) * want;
         if (c === 1) {
-          // Hips: down only as fast as she falls, up as hard as her legs can push.
-          a = clamp(want + a, -g, 60) - want;
+          // Hips: down only as fast as she falls, up as hard as her legs can push. While she is still
+          // above her key, the end of a dip in the keys does not throw her up again.
+          const all = off[c] > 0 && want > 0 ? a + (1 - drive) * want : want + a;
+          a = clamp(all, -g, 60) - want;
         } else if (c === 3 || c === 6) a += hang * 0.6 * Math.sin(bend);
         else if (c === 5 || c === 8) a += hang * 0.6 * Math.sin(lean);
         else if (arm === 0 || arm === 1) {

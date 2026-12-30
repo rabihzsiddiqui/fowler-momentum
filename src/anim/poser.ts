@@ -88,6 +88,8 @@ export class Move {
   private readonly values: Float32Array[];
   /** The first key, or what took its place. */
   private readonly first = new Float32Array(CHANNELS);
+  /** Values of parts that are left out between the first key and the next that names them. They follow the first one. */
+  private readonly carried: { key: number; channel: number; after: number; u: number }[] = [];
   private moved = false;
   private arcs: Arc[] = [];
 
@@ -107,7 +109,11 @@ export class Move {
           if (before === undefined && after === undefined) v = STAND[part][n];
           else if (before === undefined) v = at(after!);
           else if (after === undefined || after === before) v = at(before);
-          else v = at(before) + ((k.t - keys[before].t) / (keys[after].t - keys[before].t)) * (at(after) - at(before));
+          else {
+            const u = (k.t - keys[before].t) / (keys[after].t - keys[before].t);
+            v = lerp(at(before), at(after), u);
+            if (before === 0) this.carried.push({ key: i, channel: c, after, u });
+          }
           this.values[i][c] = v;
         });
       }
@@ -127,6 +133,7 @@ export class Move {
     if (!from && !this.moved) return;
     this.moved = from !== null;
     this.first.set(from ?? this.values[0]);
+    for (const { key, channel: c, after, u } of this.carried) this.values[key][c] = lerp(this.first[c], this.values[after][c], u);
     this.trace();
   }
 

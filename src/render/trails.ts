@@ -79,7 +79,7 @@ export class Trails {
       for (const side of [LEFT, RIGHT] as const) {
         const weapon = weapons[side];
         const mine = s && !isLimb(s.hand) && (s.hand === 'both' || (s.hand === 'l') !== s.mirrored === (side === LEFT));
-        const light = weapon && (weapon.kind === 'sword' ? fighter.sword : fighter.daggers[side]) > 0.5 ? (mine ? hot : diving ? 0.8 * smoothstep(0.08, 0.14, view.time) : 0) : 0;
+        const light = weapon && (weapon.kind === 'sword' ? fighter.sword : fighter.daggers[side]) > 0.5 ? (mine ? hot : diving ? 0.8 * (weapon.kind === 'sword' ? fighter.slam : smoothstep(0.08, 0.14, view.time)) : 0) : 0;
         const straight = s && fighter.current?.series === 'thrust' ? 0.3 : 1;
         this.sweeps[side].life = this.stabs[side].life = life * (weapon?.kind === 'sword' ? 1.1 : 1);
         if (!weapon) {
@@ -157,9 +157,11 @@ export class Trails {
         const far = _v.length();
         // A blade that waits or drifts leaves no light, only one that cuts.
         track.speed += (far / each - track.speed) * (1 - Math.exp(-each / 0.008));
-        const bright = (strike ? light * glow(stageOf(strike, then)) : light) * smoothstep(4, 16, track.speed);
+        const stage = strike ? stageOf(strike, then) : 1;
+        const bright = (strike ? light * glow(stage) : light) * smoothstep(4, 16, track.speed);
         if (far < 0.012 && i < steps) continue;
-        band?.add(p, q, bright * share, age);
+        // A thrust that is pulled back is no blow any more.
+        band?.add(p, q, bright * (share < 1 ? share * (1 - smoothstep(1.05, 1.35, stage)) : 1), age);
         if (far > 1e-4 && far < 1.5) {
           _v.divideScalar(far);
           const along = band ? smoothstep(0.7, 0.95, Math.abs(_v.dot(_w.subVectors(q, p).normalize()))) : 1;

@@ -12,8 +12,8 @@ import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, DROP_AIR, DROP_LAND, DROP_ONTO, 
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import type { KestrelData } from './kestrel';
 import { ANKLE } from './locomotion';
-import { type Chain, type Cut, type Grip, type Move, Poser, bodyTurn, mirrorChannels, newChannels, readGrip, readPalm, sampleChain } from './poser';
-import { SWORD_CHARGE, SWORD_DIVE_AIR, SWORD_DIVE_LAND, SWORD_GUARD, SWORD_STANCE } from './swordMoves';
+import { type Chain, type Cut, FOOT, type Grip, type Move, Poser, bodyTurn, mirrorChannels, newChannels, readGrip, readPalm, sampleChain } from './poser';
+import { SWORD_CHARGE, SWORD_DIVE_AIR, SWORD_DIVE_LAND, SWORD_DIVE_STEPS, SWORD_GUARD, SWORD_STANCE } from './swordMoves';
 import { ModelSpace, Pose, type Skeleton, nlerp } from './skeleton';
 import { type StrikePose, strikePose } from './strikes';
 import { PUSH_OFF } from './strikes/rush';
@@ -45,10 +45,19 @@ const TOUCHDOWN: Mood = { drive: 0.3, tension: 0.95, pin: 0, arm: 2 };
 /** A leg that comes down hard, right to the spot. */
 const CHOPS: Mood = { drive: 1, tension: 1.6, pin: 40, arm: 2 };
 
+/** The sword comes over her head in the last moment of a dive (s), exactly like its keys want it. */
+const SLAM = 0.1;
+const SLAMMING: Mood = { drive: 1, tension: 1.6, pin: 40, arm: 2 };
+
 type Pair<T> = [T, T];
 const BOTH = [1, 1] as const;
 const NONE = [0, 0] as const;
 const noCuts = (): Pair<Cut> => [{ normal: new Vector3(), weight: 0 }, { normal: new Vector3(), weight: 0 }];
+
+/** The step a foot is on, if it is on one. */
+const stepOf = (steps: StrikePose['steps']['l'], stage: number) => steps?.find(([up, down]) => stage > up && stage < down);
+/** How high a foot is on its way through a step, 0 to 1. */
+const arch = ([up, down]: readonly [number, number], stage: number) => Math.sin((Math.PI * (stage - up)) / (down - up));
 
 /** Seconds into a strike as key time: 0 to 1 wind-up, 1 to 2 the blow, 2 to 3 recovery. Hips that run ahead look a little further. */
 export function stageOf(s: Strike, time: number): number {
@@ -63,9 +72,8 @@ const CHOP = 0.16;
 const ONTO = 1.2;
 /** From her feet to the shoulder her heel comes down on (m). */
 const SHOULDER = 0.54;
-/** Seconds until she meets the ground in a heel drop, `drop` metres below her. */
-function fallTime(time: number, drop: number): number {
-  const { delay, speed, pull, top } = C.heelDrop;
+/** Seconds until she meets the ground in a dive, `drop` metres below her. */
+function fallTime({ delay, speed, pull, top }: typeof C.dive | typeof C.heelDrop, time: number, drop: number): number {
   const v = Math.min(top, speed + pull * Math.max(0, time - delay));
   return Math.max(0, delay - time) + (Math.sqrt(v * v + 2 * pull * Math.max(0, drop)) - v) / Math.max(pull, 1);
 }
@@ -81,6 +89,7 @@ function heelTime(time: number, left: number): number {
 const _w = new Vector3();
 const _chest = new Quaternion();
 const _part = new Quaternion();
+const _spots = newChannels();
 const _goals = [new Quaternion(), new Quaternion(), new Quaternion()] as const;
 const SPREAD = [0.3, 0.65, 1] as const;
 /** The left hand holds a sword this far behind the right one (m). */
@@ -102,6 +111,8 @@ export class Fighter {
   readonly ankleY: Pair<number> = [ANKLE, ANKLE];
   /** How high the stepping feet are above their spots (m). */
   private readonly lifts: Pair<number> = [0, 0];
+  /** How far each step goes, from where the foot stood (m). */
+  private readonly strides: Pair<number> = [0, 0];
   /** 0 to 1: how much each dagger is there. They dissolve when a hand is needed for something else. */
   readonly daggers: Pair<number> = [0, 0];
   /** The same for the sword in her right hand. */
@@ -147,6 +158,8 @@ export class Fighter {
   private keyedNow = false;
   /** Length of this picture (s). */
   private dt = 0;
+  /** How far the sword of a dive is on its way down, 0 to 1. */
+  slam = 0;
   /** The plane each blade cuts in at the moment of the hit, and how much of a cut it is. */
   private readonly planes: Pair<Cut> = noCuts();
   private readonly cuts: Pair<Cut> = noCuts();
@@ -506,11 +519,11 @@ export class Fighter {
     this.swing = { hand: pose.hand, stage: now, mirrored };
     this.model.solve(written);
     if (mirrored && this.mark) this.mark.at.x *= -1;
-    if (this.contacts.lean(written, this.model, pose, now, this.mark, this.keys, REACH[s.arms], this.grips)) this.model.solve(written);
+    if (this.contacts.lean(written, pose, now, this.mark, REACH[s.arms])) this.model.solve(written);
     this.steps(pose, now);
     this.poser.stand(this.keys, written, this.model, this.free, this.lifts);
     this.contacts.meet(written, this.model, pose);
-    if (s.arms !== 'hands') this.poser.aimBlades(this.keys, written, this.model, this.grips, this.cutting(now, this.cuts));
+    if (s.arms !== 'hands') this.poser.aimBlades(this.keys, written, this.model, this.grips, this.cutting(pose, now, this.cuts));
     if (s.arms === 'sword') this.hold(written);
     if (!pose.spins) this.watch(written, C.chain.eyes);
     if (mirrored) {
@@ -533,13 +546,18 @@ export class Fighter {
     out.blend(this.written, w);
   }
 
-  /** Looks ahead to the hit, to know which way the edges have to face. */
+  /** Looks ahead to the hit, to know where it lands and which way the edges have to face. */
   private plan(s: Strike, pose: StrikePose): void {
     const { keys, written, base, model } = this.between;
     const h = 0.008;
     const at = s.startup + 0.15 * s.active;
+    this.want(s, s.startup, keys);
+    this.dress(s, s.startup, keys, written, base);
+    model.solve(written);
+    if (s.arms !== 'hands') this.poser.aimBlades(keys, written, model, this.grips);
+    this.contacts.plan(pose, model, keys, this.grips);
     for (const k of [0, 1] as const) this.planes[k].weight = 0;
-    if (s.arms === 'hands') return;
+    if (s.arms === 'hands' || pose.edge === null) return;
     const points = [-h, h].map((dt) => {
       this.want(s, at + dt, keys);
       this.dress(s, at + dt, keys, written, base);
@@ -561,8 +579,9 @@ export class Fighter {
     }
   }
 
-  private cutting(stage: number, out: Pair<Cut>): Pair<Cut> {
-    const w = smoothstep(0.15, 0.7, stage) * (1 - smoothstep(2.4, 2.95, stage));
+  private cutting(pose: StrikePose, stage: number, out: Pair<Cut>): Pair<Cut> {
+    const [on, off] = pose.edge ?? [0.15, 2.4];
+    const w = smoothstep(on, on + 0.55, stage) * (1 - smoothstep(off, off + 0.55, stage));
     for (const k of [0, 1] as const) {
       out[k].normal.copy(this.planes[k].normal);
       out[k].weight = this.planes[k].weight * w;
@@ -592,9 +611,9 @@ export class Fighter {
   private balance(pose: StrikePose, stage: number, keys: Float32Array): void {
     if (pose.free) return;
     for (const k of [0, 1] as const) {
-      const step = (k === 0 ? pose.steps.l : pose.steps.r)?.find(([up, down]) => stage > up && stage < down);
+      const step = stepOf(k === 0 ? pose.steps.l : pose.steps.r, stage);
       if (!step) continue;
-      const w = Math.sin((Math.PI * (stage - step[0])) / (step[1] - step[0])) * C.weight.balance;
+      const w = arch(step, stage) * C.weight.balance;
       keys[0] += (keys[36 - k * 4] - keys[0]) * 0.3 * w;
       keys[5] += (k === 0 ? 4 : -4) * w;
       keys[8] -= (k === 0 ? 3 : -3) * w;
@@ -633,7 +652,7 @@ export class Fighter {
     this.weight.at(t, keys);
     this.dress(s, t, keys, written, base);
     model.solve(written);
-    if (s.arms !== 'hands') this.poser.aimBlades(keys, written, model, this.grips, this.cutting(stageOf(s, t), this.between.cuts));
+    if (s.arms !== 'hands') this.poser.aimBlades(keys, written, model, this.grips, this.cutting(strikePose(s), stageOf(s, t), this.between.cuts));
     const mirrored = this.mirrored(s);
     const at = mirrored ? this.sk.mirror[bone] : bone;
     for (const [from, out] of [[a, outA], [b, outB]] as const) {
@@ -659,13 +678,18 @@ export class Fighter {
   /** Works out which feet stand, and lifts the ones that step. */
   private steps(pose: StrikePose, stage: number): void {
     for (const k of [0, 1] as const) {
-      const windows = k === 0 ? pose.steps.l : pose.steps.r;
-      const step = windows?.find(([up, down]) => stage > up && stage < down);
+      const step = stepOf(k === 0 ? pose.steps.l : pose.steps.r, stage);
       const free = k === 0 ? pose.free?.l : pose.free?.r;
       // Her weight comes down on a foot that lands.
       if (!step && !this.contact[k] && stage > 0.1) this.weight.sink(C.weight.step * (pose.hop ? 1 + pose.hop * 6 : 1));
+      if (step && this.contact[k]) {
+        const o = FOOT + k * 4;
+        const to = pose.move.sample(step[1], _spots);
+        this.strides[k] = Math.hypot(to[o] - this.keys[o], to[o + 1] - this.keys[o + 1]);
+      }
       this.contact[k] = !step;
-      this.lifts[k] = step ? C.chain.lift * Math.sin((Math.PI * (stage - step[0])) / (step[1] - step[0])) : 0;
+      // A long step goes higher than a short one.
+      this.lifts[k] = step ? C.chain.lift * clamp(this.strides[k] / 0.35, 1, 2.2) * arch(step, stage) : 0;
       this.free[k] = free ? 1 - smoothstep(free[0], free[0] + 0.5, stage) * (1 - smoothstep(free[1] - 0.35, free[1], stage)) : 1;
     }
     if (C.weight.pivot > 0) this.poser.pivot(this.keys, this.model, C.weight.pivot, this.lifts);
@@ -676,10 +700,10 @@ export class Fighter {
   }
 
   /**
-   * Any other move that is made of keys. `stand` pins each foot to its spot in the keys, 0 to 1,
-   * `drop` is the speed she comes down with when it begins.
+   * Any other move that is made of keys. `stand` pins each foot to its spot in the keys, 0 to 1, but for the
+   * `steps` it takes. `drop` is the speed she comes down with when it begins.
    */
-  keyed(move: Move, t: number, armed: boolean, stand: readonly [number, number], mirrored: boolean, out: Pose, mood: Mood | null = null, drop = 0): void {
+  keyed(move: Move, t: number, armed: boolean, stand: readonly [number, number], mirrored: boolean, out: Pose, mood: Mood | null = null, drop = 0, steps?: StrikePose['steps']): void {
     const { written } = this;
     this.data.clips.Idle_Bolt.sample(this.breath, written);
     if (mood) {
@@ -704,11 +728,13 @@ export class Fighter {
     this.current = null;
     this.poser.write(this.keys, written);
     for (const k of [0, 1] as const) {
-      this.contact[k] = stand[k] >= 1;
+      const step = stepOf(k === 0 ? steps?.l : steps?.r, t);
+      this.contact[k] = stand[k] >= 1 && !step;
+      this.lifts[k] = step ? C.chain.lift * arch(step, t) : 0;
       const heel = this.keys[35 + k * 4] * DEG;
-      this.ankleY[k] = 0.02 + 0.125 * Math.sin(heel) + (ANKLE - 0.02) * Math.cos(heel);
+      this.ankleY[k] = 0.02 + 0.125 * Math.sin(heel) + (ANKLE - 0.02) * Math.cos(heel) + this.lifts[k];
     }
-    this.poser.stand(this.keys, written, this.model, stand);
+    this.poser.stand(this.keys, written, this.model, stand, this.lifts);
     if (armed) this.poser.aimBlades(this.keys, written, this.model, this.grips);
     if (armed && this.sword > 0.5 && !mirrored) this.hold(written);
     if (mirrored) out.mirrorFrom(written, this.sk);
@@ -727,9 +753,25 @@ export class Fighter {
     const { landed, arms } = c.fight;
     if (arms === 'hands') return this.heelDrop(c, view, drop, out);
     const { delay, recovery } = C.dive;
-    const [air, land] = arms === 'sword' ? [SWORD_DIVE_AIR, SWORD_DIVE_LAND] : [DIVE_AIR, DIVE_LAND];
-    if (landed >= 0) this.keyed(land, landed / Math.max(recovery, 1e-3), true, BOTH, false, out, TOUCHDOWN, C.weight.fall);
-    else this.keyed(air, smoothstep(delay * 0.4, delay + 0.06, view.time), true, NONE, false, out, LEAP);
+    const sword = arms === 'sword';
+    if (landed >= 0) {
+      this.keyed(sword ? SWORD_DIVE_LAND : DIVE_LAND, landed / Math.max(recovery, 1e-3), true, BOTH, false, out, TOUCHDOWN, C.weight.fall, sword ? SWORD_DIVE_STEPS : undefined);
+    } else if (sword) this.plunge(view, drop, out);
+    else {
+      // 0 to 1 while she hangs in the air, up to 2 on the way down
+      const fall = saturate((view.time - delay - 0.06) / 0.16);
+      this.keyed(DIVE_AIR, smoothstep(delay * 0.4, delay + 0.06, view.time) + fall, true, NONE, false, out, LEAP);
+    }
+  }
+
+  /** The sword hangs behind her for as long as she falls, and is down when she is. */
+  private plunge(view: View, drop: number, out: Pose): void {
+    const { delay } = C.dive;
+    const left = fallTime(C.dive, view.time, drop) - 1 / 60;
+    const hang = 0.5 * smoothstep(0, delay, view.time) + 0.12 * saturate((view.time - delay) / 0.4);
+    this.slam = saturate(1 - left / SLAM);
+    const before = this.played?.move === SWORD_DIVE_AIR ? this.played.u : 0;
+    this.keyed(SWORD_DIVE_AIR, Math.max(lerp(hang, 1, this.slam ** 1.5), before), true, NONE, false, out, left < SLAM ? SLAMMING : LEAP);
   }
 
   private heelDrop(c: Character, view: View, drop: number, out: Pose): void {
@@ -742,7 +784,7 @@ export class Fighter {
       out.pos[this.sk.b.pelvis].z += this.ahead * (1 - smoothstep(0.2, 1, t));
       return;
     }
-    const left = fallTime(view.time, drop);
+    const left = fallTime(C.heelDrop, view.time, drop);
     const foe = c.fight.aim(c, 7);
     const far = foe ? Math.hypot(foe.pos.x - view.pos.x, foe.pos.z - view.pos.z) - view.speed * left : Infinity;
     // Too late to change her mind once the leg comes down.

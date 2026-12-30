@@ -38,6 +38,8 @@ export interface StrikePose {
   hand: 'l' | 'r' | 'both' | Limb;
   /** Turns all the way around. The slider for the twist leaves it alone. */
   spins?: boolean;
+  /** When the edge of a blade starts to turn into the way of the cut, and when it lets go. Null for a thrust. */
+  edge?: Window | null;
   /** Height of a hop, and when she is off the ground for it. */
   hop?: number;
   air?: Window;

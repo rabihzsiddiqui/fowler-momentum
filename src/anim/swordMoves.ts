@@ -37,79 +37,102 @@ const CHARGE: Key[] = [
 export const SWORD_CHARGE = new Move(CHARGE);
 
 /**
- * High in the air with the sword over her head in both hands, then down blade first. 1 is the hit.
- * The fall throws her arms up and together (body.ts), so the last keys hold them lower and further apart.
+ * Up to 0.5 she throws the sword back over her head and bends like a bow. In a long fall she drifts on to 0.62.
+ * From there it all comes down in the last moment, 1 is the hit (fighter.ts, plunge).
  */
 const DIVE_AIR: Key[] = [
   {
     t: 0,
-    pelvis: [0, 0.94, 0], turn: [-8, -16, 0], spine: [-12, -10, 0], head: [35, 26, 0],
-    armL: [94, 38, -60, 100, 20], armR: [89, 0, -1, 94, 0],
-    bladeL: [0, 0, 0], bladeR: [-0.1, 0.06, -1],
-    legL: [56, 6, 0, 96, 25], legR: [6, 6, 0, 84, 40],
+    pelvis: [0, 0.94, 0], turn: [2, -30, 0], spine: [4, -14, 0], head: [24, 42, 0],
+    armL: [10, 52, 36, 121, 44], armR: [69, 21, -36, 95, 0],
+    bladeL: [0, 0, 0], bladeR: [-0.25, 0.85, 0.3],
+    legL: [56, 6, 0, 92, 25], legR: [6, 6, 0, 60, 40],
   },
   {
-    t: 0.26,
-    pelvis: [0, 0.94, 0], turn: [-16, -12, 0], spine: [-20, -8, 0], head: [50, 23, 3],
-    armL: [101, 10, -61, 48, 18], armR: [102, -9, -4, 35, 0],
-    bladeL: [-0.28, 0.51, -0.81], bladeR: [-0.28, 0.5, -0.8],
-    legL: [40, 6, 0, 92, 30], legR: [-20, 6, 0, 78, 45],
+    t: 0.24,
+    pelvis: [0, 0.94, 0], turn: [-8, -20, 0], spine: [-14, -12, 0], head: [45, 32, 0],
+    armL: [99, 24, -40, 83, 53], armR: [112, -2, -23, 52, 0],
+    bladeL: [0.04, 0.53, -0.85], bladeR: [0.04, 0.53, -0.85],
+    legL: [66, 6, 0, 104, 30], legR: [-6, 6, 0, 92, 45],
   },
   {
     t: 0.5,
-    pelvis: [0, 0.93, 0.01], turn: [-8, -8, 0], spine: [-13, -4, 0], head: [45, 12, 0],
-    armL: [100, 8, -61, 65, 13], armR: [110, 7, -50, 40, 0],
-    bladeL: [-0.36, 0.93, -0.06], bladeR: [-0.36, 0.93, -0.06],
-    legL: [48, 6, 0, 86, 22], legR: [-22, 6, 0, 68, 45],
+    pelvis: [0, 0.93, 0], turn: [-16, -8, 0], spine: [-24, -4, 0], head: [53, 15, 3],
+    armL: [101, 5, -28, 62, 60], armR: [106, -5, -10, 53, 0],
+    bladeL: [0.09, -0.5, -0.86], bladeR: [0.09, -0.5, -0.86],
+    legL: [32, 6, 0, 106, 40], legR: [-22, 6, 0, 106, 50],
   },
   {
-    t: 0.72,
-    pelvis: [0, 0.9, 0.03], turn: [3, -3, 0], spine: [-4, 0, 0], head: [26, 3, 0],
-    armL: [106, 13, -60, 89, -15], armR: [108, 31, -59, 72, -22],
-    bladeL: [0.16, 0.54, 0.74], bladeR: [-0.46, 0.48, 0.69],
-    legL: [60, 6, 0, 80, 12], legR: [-21, 6, 0, 52, 45],
+    t: 0.62,
+    pelvis: [0, 0.93, 0], turn: [-20, -6, 0], spine: [-28, -2, 0], head: [56, 12, 4],
+    armL: [100, 4, -27, 58, 62], armR: [102, -2, -15, 54, 0],
+    bladeL: [0.09, -0.67, -0.74], bladeR: [0.09, -0.67, -0.74],
+    legL: [18, 6, 0, 112, 45], legR: [-28, 6, 0, 114, 50],
   },
   {
-    t: 0.9,
-    pelvis: [0, 0.84, 0.06], turn: [15, 2, 0], spine: [4, 5, 0], head: [7, -7, 0],
-    armL: [112, -2, -60, 80, -36], armR: [96, 54, -55, 84, -50],
-    bladeL: [0.1, 0, 0.96], bladeR: [-0.31, -0.27, 0.91],
-    legL: [71, 6, 0, 74, 4], legR: [-17, 6, 0, 34, 45],
+    t: 0.82,
+    pelvis: [0, 0.92, 0.04], turn: [0, 0, 0], spine: [-10, 0, 0], head: [37, 0, 0],
+    armL: [107, 14, -53, 59, 48], armR: [133, -10, -15, 0, 0],
+    bladeL: [-0.02, 0.93, -0.38], bladeR: [-0.02, 0.93, -0.38],
+    legL: [80, 6, 0, 76, 10], legR: [-10, 6, 0, 56, 40],
   },
   {
     t: 1,
-    pelvis: [0, 0.8, 0.08], turn: [22, 4, 0], spine: [8, 8, 0], head: [-5, -13, 0],
-    armL: [109, -23, -60, 62, -40], armR: [82, 64, -44, 81, -70],
-    bladeL: [0.12, -0.45, 0.86], bladeR: [-0.11, -0.71, 0.69],
-    legL: [76, 6, 0, 70, 0], legR: [-14, 6, 0, 24, 45],
+    pelvis: [0.01, 0.86, 0.08], turn: [18, 2, 0], spine: [8, 2, 0], head: [2, -4, 0],
+    armL: [81, -3, -59, 40, 33], armR: [105, -3, -15, 0, 0],
+    bladeL: [-0.09, 0.24, 0.97], bladeR: [-0.09, 0.24, 0.97],
+    legL: [74, 6, 0, 66, 0], legR: [-14, 6, 0, 30, 45],
   },
 ];
 export const SWORD_DIVE_AIR = new Move(DIVE_AIR);
 
-/** 0 is the touchdown: deep, the point just above the floor. 1 is back in her stance. */
+/** 0 is the touchdown. She sinks in with the blade, comes up again and lets it roll over her right side. 1 is her stance. */
 const DIVE_LAND: Key[] = [
   {
     t: 0,
-    pelvis: [0.02, 0.8, 0.08], turn: [10, 8, 0], spine: [4, 8, 0], head: [-39, -17, 0],
-    armL: [73, -37, -31, 14, 20], armR: [95, 14, -35, 11, 0],
-    footL: [0.13, 0.42, 8, 0], footR: [-0.17, -0.34, -30, 36],
-    bladeL: [0.06, 0.02, 0.98], bladeR: [0.06, 0.02, 0.98],
+    pelvis: [0.02, 0.8, 0.1], turn: [20, 2, 0], spine: [10, 2, 0], head: [-33, -6, 0],
+    armL: [87, 10, -60, 71, -2], armR: [106, 2, -60, 11, -2],
+    footL: [0.13, 0.46, 8, 0], footR: [-0.18, -0.36, -30, 36],
+    bladeL: [-0.09, 0.24, 0.97], bladeR: [-0.09, 0.24, 0.97],
     legL: [60, 8, 0, 70, 0], legR: [0, 8, 0, 50, 30],
   },
   {
-    t: 0.32,
-    pelvis: [0.02, 0.7, 0.1], turn: [15, 10, 0], spine: [7, 8, 0], head: [-37, -21, 0],
-    armL: [67, -40, -28, 14, 20], armR: [79, 35, -54, 51, 18],
-    footL: [0.13, 0.42, 8, 0], footR: [-0.17, -0.34, -30, 36],
-    bladeL: [0.05, -0.36, 0.92], bladeR: [-0.59, -0.33, 0.72],
+    t: 0.16,
+    pelvis: [0.02, 0.72, 0.14], turn: [18, 0, 0], spine: [9, 0, 0], head: [-34, -1, 0],
+    armL: [79, 22, -60, 73, -1], armR: [95, 8, -60, 39, -2],
+    footL: [0.13, 0.46, 8, 0], footR: [-0.18, -0.36, -30, 44],
+    bladeL: [-0.09, 0.37, 0.92], bladeR: [-0.09, 0.37, 0.92],
   },
   {
-    t: 0.62,
-    pelvis: [0.02, 0.72, 0.08], turn: [13, 0, 0], spine: [7, 6, 0], head: [-23, -7, 0],
-    armL: [-50, 49, 49, 93, 20], armR: [68, 37, -59, 59, 27],
-    footL: [0.12, 0.38, 8, 0], footR: [-0.17, -0.31, -34, 28],
-    bladeL: [0, 0, 0], bladeR: [-0.49, -0.27, 0.83],
+    t: 0.34,
+    pelvis: [0.01, 0.7, 0.12], turn: [16, -4, 0], spine: [8, -4, 0], head: [-31, 9, 0],
+    armL: [51, 28, -42, 94, -2], armR: [80, 9, -60, 55, -7],
+    footL: [0.13, 0.46, 8, 0], footR: [-0.18, -0.36, -30, 46],
+    bladeL: [-0.08, 0.07, 0.99], bladeR: [-0.08, 0.07, 0.99],
+  },
+  {
+    t: 0.52,
+    pelvis: [-0.01, 0.72, 0.06], turn: [12, -18, 0], spine: [8, -10, 0], head: [-24, 32, 0],
+    armL: [-54, 42, 46, 72, 4], armR: [58, 27, -60, 66, -13],
+    bladeL: [0, 0, 0], bladeR: [-0.52, -0.24, 0.8],
+  },
+  { t: 0.62, footR: [-0.16, -0.26, -42, 14] },
+  {
+    t: 0.7,
+    pelvis: [-0.02, 0.86, 0.02], turn: [4, -36, 0], spine: [2, -4, 0], head: [-3, 42, 0],
+    armL: [-24, 40, 36, 59, 8], armR: [52, 37, -60, 47, -6],
+    footL: [0.12, 0.42, 7, 6],
+    bladeL: [0, 0, 0], bladeR: [-0.6, 0.14, 0.72],
+  },
+  {
+    t: 0.86,
+    pelvis: [0, 0.82, 0.02], turn: [6, -34, 0], spine: [5, 2, 0], head: [-9, 34, 0],
+    armL: [24, 40, 2, 31, 14], armR: [49, 45, -46, 83, -3],
+    footL: [0.1, 0.25, 6, 2],
+    bladeL: [0, 0, 0], bladeR: [0, 0.55, 0.84],
   },
   { t: 1, ...SWORD_READY },
 ];
 export const SWORD_DIVE_LAND = new Move(DIVE_LAND);
+/** She pulls her feet in again, one after the other. */
+export const SWORD_DIVE_STEPS = { r: [[0.36, 0.62]], l: [[0.64, 0.88]] } as const;
