@@ -18,11 +18,14 @@ export const air: State = {
         c.launch(C.jump.height, false);
       } else if (c.wallGrace > 0 && c.lastWall) {
         wallJump(c, c.lastWall.normal, c.lastWall.side);
-      } else if (c.airJumps > 0 && c.time > 0.08 && !wallAhead(c)) {
+      } else if (wallAhead(c)) {
+        // The press waits until she is there.
+        c.jumpBuffer = Math.max(c.jumpBuffer, dt * 1.5);
+      } else if (c.airJumps > 0 && c.time > 0.08) {
         c.airJumps--;
-        // A second jump also lets her change direction.
+        // A second jump also lets her change direction, but not back to the wall she just left.
         const speed = c.speed;
-        if (intent.move.lengthSq() > 0.05) {
+        if (intent.move.lengthSq() > 0.05 && !c.lastWall?.held) {
           vel.x = intent.move.x * Math.max(speed, C.run.speed * 0.6);
           vel.z = intent.move.z * Math.max(speed, C.run.speed * 0.6);
         }

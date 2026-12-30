@@ -31,6 +31,8 @@ export interface CameraSubject {
   low: boolean;
   /** Extra roll in radians, for wall runs. */
   roll: number;
+  /** Normal of the wall she jumped off last while she is still in the air, or null. */
+  bounce: Vector3 | null;
   /** Feet of the locked opponent, or null. */
   target: Vector3 | null;
   /** 0 to 1 while she winds up something heavy: the camera backs off a little. */
@@ -68,6 +70,10 @@ export class FollowCamera {
   private under = 0;
   private longest = 0;
   private lowest = 1;
+  /** Yaw along the two walls she jumps between, or null. */
+  private lane: number | null = null;
+  /** Seconds it has been turning that way. */
+  private laneTime = 0;
   private fov = 62;
   /** The view of the last frame, and how fast it turns (rad/s). */
   private yaw = 0;
@@ -124,11 +130,19 @@ export class FollowCamera {
 
     this.frame(subject, input, dt);
 
-    // Swings behind her when she steers sideways and the player leaves the camera alone.
-    if (!subject.target && cfg.autoAlign > 0 && subject.speed > 2 && input.lookIdle > cfg.autoWait) {
-      const off = angleTo(input.yaw, yawOf(subject.vel.x, subject.vel.z));
-      const share = Math.min(1, subject.speed / 8) * smoothstep(cfg.autoWait, cfg.autoWait + 0.8, input.lookIdle);
-      if (Math.abs(off) < 150 * DEG) input.yaw += off * damp(cfg.autoAlign, dt) * share;
+    if (!subject.bounce) this.lane = null;
+    else this.lane ??= this.alongWalls(subject.pos, subject.bounce, input.yaw, world);
+    this.laneTime = this.lane === null || input.lookIdle <= cfg.wallWait ? 0 : this.laneTime + dt;
+    if (!subject.target && cfg.autoAlign > 0) {
+      if (this.lane !== null) {
+        // Between two walls it looks along them. Both stay in the picture and the keys keep their direction.
+        input.yaw += angleTo(input.yaw, this.lane) * damp(cfg.wallAlign, dt) * smoothstep(0, 0.4, this.laneTime);
+      } else if (!subject.bounce && subject.speed > 2 && input.lookIdle > cfg.autoWait) {
+        // Swings behind her when she steers sideways and the player leaves the camera alone.
+        const off = angleTo(input.yaw, yawOf(subject.vel.x, subject.vel.z));
+        const share = Math.min(1, subject.speed / 8) * smoothstep(cfg.autoWait, cfg.autoWait + 0.8, input.lookIdle);
+        if (Math.abs(off) < 150 * DEG) input.yaw += off * damp(cfg.autoAlign, dt) * share;
+      }
     }
 
     const fast = invLerp(C.run.speed * 0.95, C.sprint.speed, subject.speed);
@@ -254,6 +268,19 @@ export class FollowCamera {
       from = next;
     }
     return Math.max(0.12, soon);
+  }
+
+  /** She jumped off a wall with normal `n`. When there is another one across: the yaw along the two that is closer to the view, or has more room behind it. */
+  private alongWalls(pos: Vector3, n: Vector3, yaw: number, world: CollisionWorld): number | null {
+    _focus.copy(pos).setY(pos.y + 1);
+    if (!world.sphereCast(_focus, n, 0.2, 9, _hit) || !_hit.collider?.surface.wallRun) return null;
+    const cost = (s: number) => {
+      _dir.set(n.z * s, 0, -n.x * s);
+      const room = world.sphereCast(_focus, _dir, 0.2, 12, _hit) ? _hit.distance : 12;
+      return Math.abs(angleTo(yaw, yawOf(-_dir.x, -_dir.z))) - room * 0.08;
+    };
+    const s = cost(1) < cost(-1) ? 1 : -1;
+    return yawOf(-n.z * s, n.x * s);
   }
 
   /** Turns towards the locked opponent, past the shoulder that is nearer to the current view. */

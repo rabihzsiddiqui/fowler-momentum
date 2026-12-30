@@ -217,7 +217,7 @@ export class Game {
     const heavy = player.state === 'charge' ? player.fight.charge : player.state === 'strike' && player.fight.strike?.series === 'heavy' ? 1 : 0;
     // A blow freezes the fighters, the camera keeps breathing.
     const low = player.height < C.body.height;
-    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, target: player.fight.target?.pos ?? null, heavy }, this.input, this.world, real);
+    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, bounce: player.lastWall?.how === 'jumped' ? player.lastWall.normal : null, target: player.fight.target?.pos ?? null, heavy }, this.input, this.world, real);
     this.follow.camera.updateMatrixWorld();
     this.effects.update(view, this.follow.camera, this.stage.renderer.domElement.height, alpha, dt, real);
     this.gates.update(this.follow.camera.position, real);

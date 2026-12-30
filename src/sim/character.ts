@@ -26,6 +26,16 @@ export interface State {
   exit?(c: Character, to: StateId): void;
 }
 
+export interface LastWall {
+  collider: Collider;
+  normal: Vector3;
+  side: 1 | -1;
+  /** A wall she only touched can still be used later. */
+  how: 'touched' | 'dropped' | 'jumped';
+  /** The key she jumped with still points at it. It does not count until the player lets it go. */
+  held: boolean;
+}
+
 const STATES = {
   ground, squat, air, slide, roll, trick, hang, wall,
   strike, charge, guard, dodge, dive, hurt, down, rise,
@@ -74,7 +84,7 @@ export class Character {
   hang: Hang | null = null;
   wall: Wall | null = null;
   /** The wall she left last. It cannot be used again before she touches something else. */
-  lastWall: { collider: Collider; normal: Vector3; side: 1 | -1 } | null = null;
+  lastWall: LastWall | null = null;
   /** Seconds in which a wall jump still works after leaving the wall. */
   wallGrace = 0;
   /** Seconds until air steering is back in full after a wall jump. */
@@ -201,6 +211,11 @@ export class Character {
   /** In the air she can bend her path and brake, and keeps any speed she took off with. */
   steerAir(dt: number): void {
     const wish = this.intent.move;
+    const last = this.lastWall;
+    if (last?.held) {
+      if (wish.dot(last.normal) < -0.1) return;
+      last.held = false;
+    }
     const want = Math.min(1, wish.length());
     // Right after a wall jump the push decides, then control fades back in.
     dt *= (1 - this.steerLock / Math.max(C.wallJump.steerLock, 1e-3)) ** 2;
