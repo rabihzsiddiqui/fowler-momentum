@@ -79,6 +79,7 @@ Each drawn frame goes through these steps in `src/anim/animator.ts`:
 5. Planted hands and feet for tricks, with the body moved until the arms reach
 6. Skirt: baked movement plus trailing, hanging, leg contact and solid geometry. It keeps the drawn cloth itself off her legs, steps and slopes, not only its bones
 7. Cape: real cloth (`src/anim/cape.ts`), sewn to her suit around the collar, that slides over her body, the skirt, the ground and walls
+8. Wings: on the second jump the cloth is drawn as two wings for a moment (`src/anim/wings.ts`, `src/anim/wingMesh.ts`)
 
 Tricks have no baked clip. They are key poses in `src/anim/moves.ts`, written in body language (bend, turn, lean, lift, elbow) and mirrored for the other side. The simulation fixes the contact points when a trick starts, and hands and feet are pinned to them.
 
@@ -332,3 +333,16 @@ The gilding, type and spells of Peak Fowler, laid out for a game seen from behin
 - The list of controls is on the left for 25 s at the start, then H brings it back.
 - The numbers for tuning now show while the tuning panel is open. `View and time` can keep them on while playing, and can hide the HUD. Size and timing are under `HUD`.
 - The typefaces are Grenze and Grenze Gotisch (SIL Open Font License, `src/fonts/LICENSE.txt`).
+
+### Wings on the second jump
+
+Rabih's request: a jump up similar to Bayonetta's, where the cape briefly turns into wings that flap once and turn back. The wings are hers from Peak Fowler.
+
+- **The wings.** The feathers, their layout and their colours are the ones her cape turns into in Peak Fowler: long violet ones, rows of royal blue over their roots. The thin gold line comes from her bird. They grow from her shoulder blades instead of her arms, because her hands hold weapons.
+- **The flap** takes about 0.6 s. The cape lifts and dissolves into feathers, the wings beat down once with the front edge leading, then sink to where the cape hangs and turn back into it. A few feathers come off.
+- **The leap** (`SOAR` in `src/anim/moves.ts`) lies over the baked `Double_Jump`: arms thrown up with her legs together, stretched to her toes in the beat, then one turn with a leg drawn up behind her. The baked clip takes over for the fall.
+- **Only the look changed.** Height, timing and steering of the second jump are the same. The spring off a flying kick has no wings, so the jump event says `wings`.
+- **The cloth never stops.** The cape is calculated all the time as if she had no wings and did not turn, and only its picture is moved. So the cape that comes back is where it would have been anyway.
+- An attack, a wall, a ledge or a landing folds the wings in 0.16 s. Next to a wall a wing only gets as long as the space it has.
+- New group in the panel: `wings`. Size, timing, angles, light, loose feathers, and the turn, which 0 switches off.
+- `tests/wings.test.ts` checks that they beat once, close from any moment, end as exactly the cape that was there, look the same at every frame rate, and leave the jump as high as it was.

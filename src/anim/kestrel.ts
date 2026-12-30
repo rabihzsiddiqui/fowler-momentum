@@ -7,6 +7,8 @@ import { CapeMesh } from './capeMesh';
 import { CLIPS, Clip, type ClipName, type Gait, readGait } from './clips';
 import { type BoneHull, readHull } from './hull';
 import { MORPHS, type Pose, Skeleton } from './skeleton';
+import { WingMesh } from './wingMesh';
+import type { Wings } from './wings';
 
 export type RunName = 'Run_Forward' | 'Run_Back' | 'Run_Left' | 'Run_Right';
 
@@ -50,8 +52,9 @@ export class Rig {
   readonly bones: Bone[];
   private readonly faces: { influences: number[]; order: number[] }[] = [];
   private readonly cape: CapeMesh;
+  private readonly feathers: WingMesh;
 
-  constructor(data: KestrelData, cape: Cape) {
+  constructor(data: KestrelData, cape: Cape, private readonly wings: Wings) {
     const model = clone(data.scene);
     // The cape of the model is baked into its clips. The real one takes its place and its cloth.
     const old = model.getObjectByName('Cape') as Mesh;
@@ -73,7 +76,8 @@ export class Rig {
       cloth: old.material as MeshStandardMaterial,
       gold: gold.material as MeshStandardMaterial,
     });
-    this.object.add(model, this.cape.object);
+    this.feathers = new WingMesh(wings, gold.material as MeshStandardMaterial);
+    this.object.add(model, this.cape.object, this.feathers.object);
   }
 
   apply(pose: Pose): void {
@@ -83,6 +87,7 @@ export class Rig {
       this.bones[i].scale.copy(pose.scl[i]);
     }
     for (const f of this.faces) f.order.forEach((slot, m) => slot >= 0 && (f.influences[slot] = Math.min(1, Math.max(0, pose.face[m]))));
-    this.cape.update(this.object.quaternion);
+    this.cape.update(this.object.quaternion, this.wings.melt);
+    this.feathers.update();
   }
 }

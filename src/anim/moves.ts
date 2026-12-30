@@ -188,6 +188,38 @@ export const SPRING = new Move([
   },
 ]);
 
+/**
+ * The second jump, in seconds. Arms go up with the wings and her legs swing forward together, the beat pulls her
+ * straight from her fingers to her toes, and she arches into a turn with one leg drawn up behind her.
+ */
+export const SOAR = new Move([
+  {
+    t: 0,
+    pelvis: [0, 0.92, 0], turn: [6, 0, 0], spine: [14, 0, 0], head: [6, 0, 0],
+    armL: [60, 40, 0, 70, 0], armR: [60, 40, 0, 70, 0], legL: [40, 2, 0, 60, 20], legR: [34, 2, 0, 60, 20],
+  },
+  {
+    t: 0.1,
+    pelvis: [0, 0.95, 0], turn: [-12, 0, 0], spine: [-6, 0, 0], head: [-14, 0, 0],
+    armL: [150, 34, 0, 18, 0], armR: [146, 36, 0, 18, 0], legL: [40, 1, 0, 26, 40], legR: [36, 1, 0, 30, 40],
+  },
+  {
+    t: 0.26,
+    pelvis: [0, 0.96, 0], turn: [2, 0, 0], spine: [-14, 0, 0], head: [-16, 0, 0],
+    armL: [168, 12, 0, 8, 0], armR: [40, 78, 0, 14, 0], legL: [-6, 0, 0, 4, 52], legR: [-2, 0, 0, 10, 50],
+  },
+  {
+    t: 0.44,
+    pelvis: [0, 0.96, 0], turn: [2, 0, 0], spine: [-18, 0, 0], head: [-14, 0, 0],
+    armL: [160, 24, 0, 30, 0], armR: [30, 60, 0, 50, 0], legL: [-8, 0, 0, 4, 52], legR: [-16, 4, 0, 74, 46],
+  },
+  {
+    t: 0.66,
+    pelvis: [0, 0.96, 0], turn: [6, 0, 0], spine: [-4, 0, 0], head: [2, 0, 0],
+    armL: [60, 76, 0, 26, 0], armR: [10, 72, 0, 30, 0], legL: [16, 3, 0, 24, 36], legR: [-10, 5, 0, 54, 40],
+  },
+]);
+
 /** Down on the hip, front leg out, back leg folded under. */
 export const SLIDE = new Move([
   {
