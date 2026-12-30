@@ -47,12 +47,12 @@ export const READY_HANDS: Omit<Key, 't'> = {
   bladeL: [0, 0, 0], bladeR: [0, 0, 0],
 };
 
-/** Sword in the right hand, its point at the enemy. The left hand is free and helps her balance. */
+/** Sword arm forward, the point at the enemy's eyes, the left hand open beside her hip. */
 export const SWORD_READY: Omit<Key, 't'> = {
-  pelvis: [0, 0.88, 0], turn: [6, -30, 0], spine: [8, 4, 0], head: [-10, 26, 0],
-  armL: [46, 30, -20, 64, 20], armR: [28, 22, -8, 74, 0],
+  pelvis: [0, 0.88, 0.01], turn: [4, -32, 0], spine: [4, 5, 0], head: [-2, 28, 0],
+  armL: [-26, 28, -25, 16, 20], armR: [38, 29, -34, 71, 0],
   footL: [0.1, 0.24, 6, 0], footR: [-0.16, -0.24, -44, 8],
-  bladeL: [0, 0, 0], bladeR: [0.22, 0.5, 0.84],
+  bladeL: [0, 0, 0], bladeR: [0.18, 0.35, 0.92],
   legL: [30, 6, 4, 42, 0], legR: [4, 10, 24, 34, 8],
 };
 

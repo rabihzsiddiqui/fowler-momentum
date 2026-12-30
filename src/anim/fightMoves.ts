@@ -17,51 +17,66 @@ export const GUARD = new Move([
   },
 ]);
 
-/** Gathering light: coiled low, both daggers drawn back. Time is the charge. */
+/** Gathering light: she sinks and spreads both daggers behind her like wings. Time is the charge, 1 is where the crossed slash begins. */
 export const CHARGE = new Move([
   {
     t: 0,
-    ...READY,
-    pelvis: [0, 0.84, -0.03], turn: [8, -34, 0], spine: [8, -8, 0], head: [-10, 40, 0],
-    armL: [40, 34, -20, 84, 0], armR: [-18, 38, 0, 70, 0], bladeL: [0.25, 0.5, 0.8], bladeR: [-0.35, 0.2, 0.9],
+    pelvis: [0, 0.83, -0.03], turn: [12, -22, 0], spine: [8, -4, 0], head: [-14, 30, 0],
+    armL: [-43, 52, -17, 14, 12], armR: [-34, 51, 35, 60, 0],
+    footL: [0.14, 0.3, 8, 0], footR: [-0.2, -0.26, -46, 8],
+    bladeL: [0.66, 0.5, 0.5], bladeR: [-0.8, 0.4, 0.3],
+    legL: [30, 6, 4, 42, 0], legR: [4, 10, 24, 34, 8],
   },
   {
     t: 1,
-    ...READY,
-    pelvis: [-0.02, 0.76, -0.06], turn: [16, -46, 0], spine: [12, -14, 0], head: [-18, 58, 0],
-    armL: [26, 52, -10, 66, 0], armR: [-38, 50, 0, 48, 0], bladeL: [0.7, 0.25, 0.65], bladeR: [-0.75, 0.1, -0.65],
-    footL: [0.14, 0.3, 8, 0], footR: [-0.2, -0.28, -48, 6],
+    pelvis: [0, 0.68, -0.06], turn: [22, -16, 0], spine: [12, -4, 0], head: [-36, 27, 0],
+    armL: [-39, 29, 11, 1, -2], armR: [-22, 52, 37, 2, 0],
+    footL: [0.2, 0.38, 10, 0], footR: [-0.26, -0.34, -48, 16],
+    bladeL: [0.86, 0.24, -0.45], bladeR: [-0.86, 0.24, -0.45],
+    legL: [30, 6, 4, 42, 0], legR: [4, 10, 24, 34, 8],
   },
 ]);
 
-/** The dive. 0 to 1 gathers above the target, then holds. */
+/** The dive: arched back with spread arms, then folded over both points. 0 to 1 gathers above the target, then holds. */
 export const DIVE_AIR = new Move([
   {
     t: 0,
-    pelvis: [0, 0.94, 0], turn: [-6, 0, 0], spine: [-10, 0, 0], head: [6, 0, 0],
-    armL: [150, 24, 0, 84, 0], armR: [150, 24, 0, 84, 0], legL: [78, 6, 0, 104, 25], legR: [48, 6, 0, 108, 30],
-    bladeL: [-0.2, 0.8, -0.5], bladeR: [0.2, 0.8, -0.5],
+    pelvis: [0, 0.94, 0], turn: [-14, 0, 0], spine: [-18, 0, 0], head: [52, 0, 0],
+    armL: [145, 21, -20, 0, 10], armR: [145, 21, -6, 0, 0],
+    bladeL: [0.35, 0.72, -0.6], bladeR: [-0.35, 0.72, -0.6],
+    legL: [64, 8, 0, 108, 30], legR: [14, 8, 0, 108, 40],
   },
   {
     t: 1,
-    pelvis: [0, 0.94, 0], turn: [46, 0, 0], spine: [10, 0, 0], head: [-34, 0, 0],
-    armL: [116, -4, -10, 12, 0], armR: [116, -4, -10, 12, 0], legL: [44, 6, 0, 88, 35], legR: [12, 6, 0, 82, 40],
-    bladeL: [-0.08, -0.75, 0.65], bladeR: [0.08, -0.75, 0.65],
+    pelvis: [0, 0.68, 0], turn: [36, 0, 0], spine: [14, 0, 0], head: [-26, 0, 0],
+    armL: [119, 60, -20, 0, 10], armR: [119, 60, -6, 0, 0],
+    bladeL: [0.55, -0.6, 0.58], bladeR: [-0.55, -0.6, 0.58],
+    legL: [96, 12, 0, 92, -26], legR: [20, 14, 10, 66, 24],
   },
 ]);
-/** 0 is the touchdown, 1 back in her stance. */
+/** Both daggers down in front of her, one knee low, then torn out to the sides. 0 is the touchdown, 1 back in her stance. */
 export const DIVE_LAND = new Move([
   {
     t: 0,
-    pelvis: [0, 0.5, 0.02], turn: [44, 0, 0], spine: [28, 0, 0], head: [-46, 0, 0],
-    armL: [62, 0, -10, 18, 0], armR: [62, 0, -10, 18, 0], footL: [0.15, 0.26, 10, 0], footR: [-0.17, -0.2, -20, 40],
-    bladeL: [-0.1, -0.85, 0.5], bladeR: [0.1, -0.85, 0.5], legL: [86, 8, 0, 112, 0], legR: [60, 8, 0, 120, 30],
+    pelvis: [0, 0.7, 0.04], turn: [28, 0, 0], spine: [12, 0, 0], head: [-45, 0, 0],
+    armL: [87, 55, -20, 0, 10], armR: [86, 55, -6, 0, 0],
+    footL: [0.22, 0.4, 12, 0], footR: [-0.3, -0.36, -40, 44],
+    bladeL: [0.62, -0.58, 0.5], bladeR: [-0.62, -0.58, 0.5],
+    legL: [86, 8, 0, 112, 0], legR: [60, 8, 0, 120, 30],
   },
   {
-    t: 0.45,
-    pelvis: [0, 0.52, 0], turn: [38, 0, 0], spine: [26, 0, 0], head: [-44, 0, 0],
-    armL: [56, 4, -10, 24, 0], armR: [56, 4, -10, 24, 0], bladeL: [-0.15, -0.8, 0.6], bladeR: [0.15, -0.8, 0.6],
-    footL: [0.15, 0.26, 10, 0], footR: [-0.17, -0.2, -24, 36],
+    t: 0.42,
+    pelvis: [0, 0.62, 0.05], turn: [24, 0, 0], spine: [8, 0, 0], head: [-39, 0, 0],
+    armL: [46, 73, -20, -1, 10], armR: [46, 73, -6, 0, 0],
+    footL: [0.22, 0.4, 12, 0], footR: [-0.3, -0.36, -40, 44],
+    bladeL: [0.92, -0.26, 0.2], bladeR: [-0.92, -0.26, 0.2],
+  },
+  {
+    t: 0.68,
+    pelvis: [0, 0.7, 0.03], turn: [16, -8, 0], spine: [6, 2, 0], head: [-24, 7, 0],
+    armL: [10, 67, 32, 48, 10], armR: [-23, 60, 39, 47, 0],
+    footL: [0.18, 0.34, 10, 0], footR: [-0.24, -0.3, -40, 26],
+    bladeL: [0.5, 0.3, 0.8], bladeR: [-0.6, 0.1, 0.8],
   },
   { t: 1, ...READY },
 ]);

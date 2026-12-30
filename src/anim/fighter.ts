@@ -8,7 +8,7 @@ import type { View } from '../sim/view';
 import { add } from './body';
 import { type CastPose, CASTS } from './casts';
 import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
-import { setModelRotation } from './ik';
+import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import type { KestrelData } from './kestrel';
 import { ANKLE } from './locomotion';
 import { type Chain, type Cut, type Grip, type Move, Poser, bodyTurn, mirrorChannels, newChannels, readGrip, readPalm, sampleChain } from './poser';
@@ -49,6 +49,8 @@ const _chest = new Quaternion();
 const _part = new Quaternion();
 const _goals = [new Quaternion(), new Quaternion(), new Quaternion()] as const;
 const SPREAD = [0.3, 0.65, 1] as const;
+/** The left hand holds a sword this far behind the right one (m). */
+const SECOND_HAND = 0.1;
 
 /** Reads a clip time off its table. */
 function clock(table: CastPose['clock'], t: number): number {
@@ -70,6 +72,8 @@ export class Fighter {
   readonly daggers: Pair<number> = [0, 0];
   /** The same for the sword in her right hand. */
   sword = 0;
+  /** 0 to 1: the left hand is on the grip of the sword as well. */
+  private both = 0;
   /** 0 to 1: how far each empty hand is closed. */
   readonly fists: Pair<number> = [0, 0];
   /** 0 to 1: light gathered in the blades. */
@@ -96,6 +100,7 @@ export class Fighter {
   private readonly planes: Pair<Cut> = noCuts();
   private readonly cuts: Pair<Cut> = noCuts();
   current: Strike | null = null;
+  private readonly second: LimbTarget = { position: new Vector3(), pole: null, hinge: new Vector3(0, 1, 0) };
   private readonly fist: { bone: number; rot: Quaternion }[][];
   private readonly bare: { bone: number; rot: Quaternion }[][];
   private readonly upper: { bone: number; spine: boolean }[] = [];
@@ -198,6 +203,7 @@ export class Fighter {
     const alert = f.target || f.sinceFight < 2.2 || this.spell || c.state === 'guard' || c.state === 'charge';
     this.ready.update(alert && c.ground.on ? 1 : 0, alert ? 0.05 : 0.16, dt);
 
+    this.both = 0;
     let changed = false;
     if (this.spell) {
       const wait = Math.max(C.cast.release, 1e-3);
@@ -376,9 +382,21 @@ export class Fighter {
   grip(out: Pose): void {
     for (const k of [0, 1] as const) {
       if (this.fists[k] > 0.01) for (const f of this.bare[k]) nlerp(out.rot[f.bone], f.rot, this.fists[k]);
-      const w = smoothstep(0.1, 0.8, k === 1 ? Math.max(this.daggers[1], this.sword) : this.daggers[0]);
+      const w = smoothstep(0.1, 0.8, k === 1 ? Math.max(this.daggers[1], this.sword) : Math.max(this.daggers[0], this.both * this.sword));
       if (w > 0) for (const f of this.fist[k]) nlerp(out.rot[f.bone], f.rot, w);
     }
+  }
+
+  /** The key poses bring her left hand to the sword. The last bit is done here, so it really holds the grip. */
+  private hold(written: Pose): void {
+    const { model, sk } = this;
+    model.solve(written);
+    const goal = this.second.position.copy(this.grips[1].axis).applyQuaternion(model.rot[sk.b.hand_r]).multiplyScalar(-SECOND_HAND).add(model.pos[sk.b.hand_r]);
+    const hand = model.pos[sk.b.hand_l];
+    this.both = 1 - smoothstep(0.08, 0.2, goal.distanceTo(hand));
+    if (this.both <= 0) return;
+    goal.lerpVectors(hand, goal, this.both);
+    solveLimb(sk, written, model, sk.b.upperarm_l, sk.b.lowerarm_l, sk.b.hand_l, this.second);
   }
 
   // Full body poses
@@ -405,6 +423,7 @@ export class Fighter {
     this.steps(pose, now);
     this.poser.stand(this.keys, written, this.model, this.free, this.lifts);
     if (s.arms !== 'hands') this.poser.aimBlades(this.keys, written, this.model, this.grips, this.cutting(now, this.cuts));
+    if (s.arms === 'sword') this.hold(written);
     if (!pose.spins) this.watch(written, C.chain.eyes);
     if (mirrored) {
       out.mirrorFrom(written, this.sk);
@@ -545,6 +564,7 @@ export class Fighter {
     if (stand) this.poser.stand(this.keys, written, this.model, [1, 1]);
     else this.model.solve(written);
     if (armed) this.poser.aimBlades(this.keys, written, this.model, this.grips);
+    if (armed && this.sword > 0.5 && !mirrored) this.hold(written);
     if (mirrored) out.mirrorFrom(written, this.sk);
     else out.copy(written);
   }

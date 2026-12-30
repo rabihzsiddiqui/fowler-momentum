@@ -85,6 +85,7 @@ export class Animator {
   private readonly floor: [number, number] = [0, 0];
   private readonly stands: [boolean, boolean] = [false, false];
   private wasPlanted = false;
+  private wasGrounded = false;
   private readonly ankles: [Vector3, Vector3] = [new Vector3(), new Vector3()];
   private readonly soles: [Quaternion, Quaternion] = [new Quaternion(), new Quaternion()];
   /** How far stride warping moved each ankle. Fades when another source takes over. */
@@ -553,7 +554,9 @@ export class Animator {
   private place(view: View, grounded: boolean, dt: number, c: Character): void {
     // The simulation climbs a step in one tick. Hide everything the slope does not explain.
     const expected = grounded ? c.grade() * view.speed * dt : 0;
-    if (grounded) this.stepOffset -= view.pos.y - this.lastY - expected;
+    // The last bit of a fall is no step.
+    if (grounded && this.wasGrounded) this.stepOffset -= view.pos.y - this.lastY - expected;
+    this.wasGrounded = grounded;
     this.lastY = view.pos.y;
     this.stepOffset *= 1 - damp(C.feet.stepSmooth, dt);
     if (Math.abs(this.stepOffset) > 0.6) this.stepOffset = 0.6 * Math.sign(this.stepOffset);

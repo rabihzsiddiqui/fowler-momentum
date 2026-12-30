@@ -78,7 +78,7 @@ export class Trails {
       for (const side of [LEFT, RIGHT] as const) {
         const weapon = weapons[side];
         const mine = s && s.hand !== 'foot' && (s.hand === 'both' || (s.hand === 'l') !== s.mirrored === (side === LEFT));
-        const light = weapon && (weapon.kind === 'sword' ? fighter.sword : fighter.daggers[side]) > 0.5 ? (mine ? hot : diving ? 0.8 : 0) : 0;
+        const light = weapon && (weapon.kind === 'sword' ? fighter.sword : fighter.daggers[side]) > 0.5 ? (mine ? hot : diving ? 0.8 * smoothstep(0.08, 0.14, view.time) : 0) : 0;
         const straight = s && fighter.current?.series === 'thrust' ? 0.3 : 1;
         this.sweeps[side].life = this.stabs[side].life = life * (weapon?.kind === 'sword' ? 1.1 : 1);
         if (!weapon) {
@@ -126,7 +126,7 @@ export class Trails {
       track.speed = 0;
       band?.cut();
       line.cut();
-      band?.add(base, tip, 0);
+      track.along = 0;
     }
     if (light > 0.01) {
       const steps = near ? clamp(Math.ceil(tip.distanceTo(track.tip) / PIECE), 1, MOST) : 1;

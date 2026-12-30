@@ -59,6 +59,7 @@ export class Ribbon {
   readonly object: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly samples: Sample[] = [];
   private readonly spare: Sample[] = [];
+  private parted = false;
   private readonly pos: Float32Array;
   private readonly look: Float32Array;
 
@@ -111,6 +112,8 @@ export class Ribbon {
 
   /** Adds a place of the edge, from its base to its tip. `age` is how long ago it was there. */
   add(a: Vector3, b: Vector3, light = 1, age = 0): void {
+    // The first place of a new swing is dark, so nothing joins it to the last one.
+    if (this.parted) (this.parted = false), this.add(a, b, 0, age);
     const s = this.spare.pop() ?? { a: new Vector3(), b: new Vector3(), age: 0, light: 1 };
     s.a.copy(a);
     s.b.copy(b);
@@ -124,6 +127,7 @@ export class Ribbon {
   cut(): void {
     const last = this.samples[this.samples.length - 1];
     if (last) last.light = 0;
+    this.parted = true;
   }
 
   /** Adds a point of a thin tail that always shows its full width to the camera. */
