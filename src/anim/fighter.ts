@@ -17,7 +17,7 @@ import { type Chain, type Cut, FOOT, type Grip, type Move, Poser, bodyTurn, mirr
 import { SWORD_CHARGE, SWORD_DIVE_AIR, SWORD_DIVE_LAND, SWORD_DIVE_STEPS, SWORD_GUARD, SWORD_STANCE } from './swordMoves';
 import { ModelSpace, Pose, type Skeleton, nlerp } from './skeleton';
 import { type StrikePose, strikePose } from './strikes';
-import { FUSE } from './strikes/fuse';
+import { AIR, JOIN, JOIN_MOVING, PART, PART_STEPS } from './strikes/fuse';
 import { PUSH_OFF } from './strikes/rush';
 import { READY } from './strikes/stance';
 import { type Mood, Weight, strikeMood } from './weight';
@@ -45,6 +45,8 @@ const REST_TURN = -24;
 
 /** Muscles in a leap, and when she comes down on the floor. */
 const LEAP: Mood = { drive: 0.55, tension: 1, pin: 0, arm: 2 };
+/** Arms that fling two blades around. */
+const LOOSE: Mood = { drive: 0.8, tension: 1.3, pin: 0, arm: 2 };
 const TOUCHDOWN: Mood = { drive: 0.3, tension: 0.95, pin: 0, arm: 2 };
 /** A leg that comes down hard, right to the spot. */
 const CHOPS: Mood = { drive: 1, tension: 1.6, pin: 40, arm: 2 };
@@ -121,6 +123,11 @@ export class Fighter {
   readonly daggers: Pair<number> = [0, 0];
   /** The two daggers are the sword, taken apart. */
   readonly fusion = new Fusion();
+  /** Weight of her arms while they do that on the run, and which movement it is in. */
+  private readonly flow = new Weight();
+  private flowing: Move | null = null;
+  private flowTime = 0;
+  private flowAt = 0;
   /** 0 to 1: how much there is of what she holds, dagger or sword, and how much her arms are busy joining it. */
   private readonly drawn: Pair<number> = [0, 0];
   private joining = 0;
@@ -290,7 +297,7 @@ export class Fighter {
       this.mark.radius = f.mark.radius;
       this.mark.height = f.mark.height;
     }
-    const alert = f.target || f.sinceFight < 2.2 || this.spell || c.state === 'guard' || c.state === 'charge';
+    const alert = f.target || f.sinceFight < 2.2 || this.fusion.moving || this.spell || c.state === 'guard' || c.state === 'charge';
     this.ready.update(alert && c.ground.on ? 1 : 0, alert ? 0.05 : 0.16, dt);
 
     this.both = 0;
@@ -408,18 +415,39 @@ export class Fighter {
     if (this.spell) this.throwSpell(this.spell, c.fight.arms === 'daggers', out);
   }
 
-  /** Two daggers become one sword in her hands, or the other way round, whatever her legs are doing. */
+  /** Two daggers become one sword in her hands, or the other way round, while her legs run or jump. */
   private join(out: Pose): void {
-    const w = this.fusion.arms * this.joining;
-    if (w < 0.01) return;
-    const { written, model } = this;
+    const { fusion, flow, written, model } = this;
+    const w = fusion.arms * this.joining;
+    if (w < 0.01) {
+      this.flowing = null;
+      return;
+    }
+    const move = fusion.joins ? JOIN_MOVING : PART;
+    if (move !== this.flowing || fusion.time < this.flowAt) {
+      flow.begin(0, this.flowing !== null);
+      this.flowing = move;
+      this.flowTime = 0;
+      this.flowAt = fusion.time;
+    }
+    const [u0, t0] = [this.flowAt, this.flowTime];
+    const speed = (fusion.time - u0) / Math.max(this.dt, 1e-5);
+    this.flowTime += this.dt;
+    this.flowAt = fusion.time;
+    flow.run(this.flowTime, (at, keys) => move.sample(u0 + (at - t0) * speed, keys), (_, m) => Object.assign(m, LOOSE), this.keys);
     written.copy(out);
-    FUSE.sample(this.fusion.at, this.keys);
     this.poser.write(this.keys, written);
     model.solve(written);
     this.poser.aimBlades(this.keys, written, model, this.grips);
-    this.fusion.guide(this.sk, written, model, this.grips);
-    for (const u of this.upper) nlerp(out.rot[u.bone], written.rot[u.bone], u.spine ? w * 0.7 : w);
+    if (fusion.one) this.hold(written);
+    for (const u of this.upper) nlerp(out.rot[u.bone], written.rot[u.bone], u.spine ? w * 0.9 : w);
+  }
+
+  /** The same with her whole body, for when she stands still. */
+  fuse(out: Pose): void {
+    const { time, joins } = this.fusion;
+    const stand = joins ? 1 - smoothstep(AIR[0] - 0.05, AIR[0], time) * (1 - smoothstep(AIR[1] - 0.06, AIR[1], time)) : 1;
+    this.keyed(joins ? JOIN : PART, time, true, [stand, stand], false, out, LOOSE, 0, joins ? undefined : PART_STEPS);
   }
 
   /** 0 to 1 until the spell leaves, 1 to 2 the recoil, 2 to 3 the way back. */
