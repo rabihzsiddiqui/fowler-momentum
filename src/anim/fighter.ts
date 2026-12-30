@@ -561,9 +561,12 @@ export class Fighter {
       if (this.chained) {
         this.from.set(this.keys);
         if (flip) mirrorChannels(this.from);
-        const turns = 360 * Math.round((this.from[4] - REST_TURN) / 360);
-        this.from[4] -= turns;
-        this.weight.unwind(4, turns);
+        // Hips and feet go on from a full turn without spinning back.
+        for (const c of [4, FOOT + 2, FOOT + 6]) {
+          const turns = 360 * Math.round((this.from[c] - (c === 4 ? REST_TURN : 0)) / 360);
+          this.from[c] -= turns;
+          this.weight.unwind(c, turns);
+        }
       }
       this.current = s;
       this.played = null;
