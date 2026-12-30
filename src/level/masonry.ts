@@ -63,7 +63,7 @@ export class Chunk {
     else for (let i = 0; i < pos.count; i++) this.index.push(first + i);
   }
 
-  geometry(light?: (p: Vector3, n: Vector3, out: Float32Array, at: number) => void): BufferGeometry {
+  geometry(light?: (p: Vector3, n: Vector3, out: Float32Array, at: number, way: Float32Array, wayAt: number) => void): BufferGeometry {
     const count = this.tint.length;
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.position), 3));
@@ -71,11 +71,13 @@ export class Chunk {
     g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2));
     g.setAttribute('tint', new BufferAttribute(new Float32Array(this.tint), 1));
     const baked = new Float32Array(count * 4);
+    const way = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       baked[i * 4 + 3] = 1;
-      light?.(_p.fromArray(this.position, i * 3), _n.fromArray(this.normal, i * 3), baked, i * 4);
+      light?.(_p.fromArray(this.position, i * 3), _n.fromArray(this.normal, i * 3), baked, i * 4, way, i * 3);
     }
     g.setAttribute('baked', new BufferAttribute(baked, 4));
+    g.setAttribute('lampWay', new BufferAttribute(way, 3));
     g.setIndex(count > 65535 ? new BufferAttribute(new Uint32Array(this.index), 1) : new BufferAttribute(new Uint16Array(this.index), 1));
     return g;
   }

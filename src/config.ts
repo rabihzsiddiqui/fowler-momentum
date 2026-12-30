@@ -665,10 +665,10 @@ const schema = {
     heavyPull: [0.9, 0, 4, 0.05, 'Pull-back on heavies (m)'],
   },
   look: {
-    exposure: [1.08, 0.2, 4, 0.01, 'Exposure'],
-    moon: [3.1, 0, 12, 0.05, 'Moonlight'],
-    sky: [1.5, 0, 6, 0.05, 'Light from the sky'],
-    shine: [0.62, 0, 3, 0.05, 'Reflections on her and her opponents'],
+    exposure: [1.14, 0.2, 4, 0.01, 'Exposure'],
+    moon: [3.7, 0, 12, 0.05, 'Moonlight'],
+    sky: [1.7, 0, 6, 0.05, 'Light from the sky'],
+    shine: [2.6, 0, 8, 0.05, 'Reflections on her and her opponents'],
     lamps: [1, 0, 4, 0.05, 'Lanterns and runes'],
     bloom: [0.26, 0, 2, 0.01, 'Glow'],
     bloomFrom: [1.1, 0, 4, 0.05, 'Glow starts at this brightness'],
@@ -691,6 +691,32 @@ const schema = {
     crouch: [0.13, 0, 0.35, 0.005, 'Pelvis drop before take-off (m)'],
     strike: [0.03, 0.005, 0.3, 0.005, 'Into a strike, half-life (s)'],
     strikeOut: [0.09, 0.005, 0.4, 0.005, 'Out of a fight move, half-life (s)'],
+  },
+  stone: {
+    depth: [0.085, 0, 0.2, 0.005, 'Depth of joints and cracks (m)'],
+    damp: [1, 0, 1, 0.05, 'Damp and puddles'],
+    bounce: [1, 0, 5, 0.05, 'Light thrown back by the ground'],
+  },
+  mist: {
+    amount: [0.16, 0, 1, 0.01, 'How thick (0 turns it off)'],
+    height: [0.55, 0.1, 3, 0.05, 'Thins to a third over (m)'],
+    cover: [0.6, 0, 1, 0.01, 'Hides at most this share of a thing'],
+    light: [1, 0, 4, 0.05, 'Brightness in the moonlight'],
+    lamps: [0.1, 0, 1, 0.01, 'Light it catches from lamps'],
+    stir: [true, 'Parts around whoever moves'],
+    strength: [1, 0, 2, 0.05, 'How strongly it is stirred'],
+  },
+  shading: {
+    full: [true, 'Full detail. Off is a lighter look for phones'],
+    spells: [1, 0, 4, 0.05, 'Light of spells and hits on their surroundings'],
+    rim: [1, 0, 4, 0.05, 'Edge of light around her and her opponents'],
+    fill: [0.4, 0, 4, 0.05, 'Warm light from the side away from the moon'],
+    weave: [1, 0, 3, 0.05, 'Threads in her clothes'],
+    shimmer: [1, 0, 4, 0.05, 'Hot air over fires and blasts'],
+  },
+  beyond: {
+    banks: [0.75, 0, 1.5, 0.05, 'Fog between the far towers'],
+    birds: [true, 'Birds around the far towers'],
   },
 } as const satisfies Record<string, Group>;
 

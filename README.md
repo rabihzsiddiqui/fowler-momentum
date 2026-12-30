@@ -142,7 +142,7 @@ Both styles are in, Tab switches between them at any time.
 
 - A ruined citadel by moonlight. Pale stone is for running, gold lines mark edges she can grab, dark slate with blue runes is for wall runs, blue lines mark take-offs.
 - Built from the same parts as the greybox, so what she touches did not change. "Show greybox" in the panel brings the plain look back.
-- All surfaces are painted in code when the game loads. No image files.
+- All surfaces are made in code when the game loads. No image files. How they are made changed later, see "Graphics like Peak Fowler".
 - Lanterns and dark corners are baked once into the stone. Three real lights follow her from lamp to lamp.
 - Moon shadows of the whole island are drawn once, the sharp shadow around her every frame.
 - Glow, haze, exposure, moon and lanterns have sliders under "Look".
@@ -225,3 +225,32 @@ What she does decides the attack, and her speed decides how hard it hits.
 - Holding back while springing off a target throws her backwards.
 - A dark wall next to the dummies in the arena is there for the kick off a wall.
 - `Momentum attacks` in the panel has the rules, each move its own group.
+
+### Graphics like Peak Fowler
+
+The rendering look of Peak Fowler, brought over to the citadel. Nothing she can touch changed, and nothing about how she moves.
+
+**Stone and wood**
+
+- Seven physically based surfaces, each worked out from a height map in the background while the game loads (`src/level/relief.ts`).
+- Joints and cracks have real depth. They shift as the view moves and shade themselves from the moon. This fades out between 9 and 18 m.
+- Baked lamps remember where their light comes from, so stone edges and puddles catch it.
+- Damp patches, puddles, stains, and a little light thrown back by the ground.
+
+**Air**
+
+- Mist lies on the island only. It parts around her, her opponents, blades, spells and landings (`src/render/mistGrid.ts`). It is dark and thin under roofs.
+- Three banks of fog and a flock of birds between the far towers.
+- Hot air wavers over fires, and blasts send a wave through the picture.
+
+**Light**
+
+- Spells and hits light up walls, floor and fighters. Walls keep that light from what is behind them.
+- She and her opponents reflect the night sky and have a cold edge of light. Her cape, skirt and bodice show threads up close. `dress()` in `src/render/dress.ts` adds all of this to any material.
+
+**Tuning and cost**
+
+- New groups in the panel: `stone`, `mist`, `shading` and `beyond`. Exposure, moon, sky and reflections under `look` got new defaults.
+- `shading.full` off is a lighter set for phones: flat joints, mist that stays still, no wavering air, two spell lights.
+- On the software renderer of the build machine a frame takes 1.3 to 1.7 times as long as before, depending on the view, and the lighter set takes about 30% off that. It has not been measured on a real graphics card.
+- Left out: the sky photo of Peak Fowler, because the drawn sky already has its moon behind the mountains, and its flame shapes for Ember.

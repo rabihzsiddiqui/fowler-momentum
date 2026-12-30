@@ -1,11 +1,13 @@
 import './style.css';
 import { loadKestrel } from './anim/kestrel';
 import { Game } from './game';
+import { loadSkins } from './level/textures';
 
 const status = document.querySelector<HTMLElement>('#status')!;
 
 try {
-  const game = new Game(document.querySelector<HTMLCanvasElement>('#view')!, await loadKestrel());
+  const [kestrel, skins] = await Promise.all([loadKestrel(), loadSkins()]);
+  const game = new Game(document.querySelector<HTMLCanvasElement>('#view')!, kestrel, skins);
   (window as unknown as { game: Game }).game = game;
   status.remove();
   // `?manual` hands the clock to a test script.

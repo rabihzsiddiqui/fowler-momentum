@@ -13,17 +13,20 @@ import type { Station } from './level/builder';
 import { Citadel } from './level/citadel';
 import { buildGreybox } from './level/greybox';
 import { ARENA, LAP, buildPlayground } from './level/playground';
+import { fillSolid } from './level/solid';
 import { Surroundings } from './level/surroundings';
-import { makeSkins } from './level/textures';
+import type { Skins } from './level/textures';
 import { CollisionWorld } from './physics/world';
 import { FollowCamera } from './render/camera';
 import { Weapon } from './render/weapon';
+import { dress } from './render/dress';
 import { Effects } from './render/effects';
 import { Gates } from './render/gates';
 import { LapClock } from './render/lapClock';
 import { Opponents } from './render/opponents';
 import { CLEAR, seeThrough } from './render/seeThrough';
 import { Stage } from './render/stage';
+import { Stirring } from './render/stirring';
 import type { Character } from './sim/character';
 import { Battle } from './sim/combat/battle';
 import { Course, type Lap } from './sim/course';
@@ -51,6 +54,7 @@ export class Game {
   readonly effects: Effects;
   readonly sound: Sound;
   private readonly gates: Gates;
+  private readonly stirring: Stirring;
   private readonly lapClock: LapClock;
   readonly options = { readout: true, 'show body and velocity': false, 'show foot locks': false, 'show greybox': false, 'time scale': 1 };
   private readonly draw = new DebugDraw();
@@ -68,15 +72,15 @@ export class Game {
   /** Lets tests drive the intent instead of the keyboard. */
   driver: ((dt: number) => void) | null = null;
 
-  constructor(canvas: HTMLCanvasElement, kestrel: KestrelData) {
+  constructor(canvas: HTMLCanvasElement, kestrel: KestrelData, skins: Skins) {
     this.canvas = canvas;
     this.stage = new Stage(canvas);
     for (const c of this.level.colliders) this.world.add(c);
+    fillSolid(this.world);
     this.animator = new Animator(kestrel);
     this.opponents = new Opponents(kestrel);
-    const skins = makeSkins();
     this.citadel = new Citadel(this.level, this.world, this.stage.farShadow, this.stage.nightEnv, skins);
-    this.surroundings = new Surroundings(skins, this.stage.nightEnv);
+    this.surroundings = new Surroundings(skins, this.stage.nightEnv, this.stage.farShadow);
     this.stage.farShadow.draw(this.stage.renderer, this.citadel.solid);
     this.stage.lamps = this.level.lamps;
     this.stage.scene.add(this.citadel.object, this.surroundings.object, this.animator.rig.object, this.opponents.object, this.draw.object);
@@ -88,9 +92,11 @@ export class Game {
     this.sword = new Weapon('sword', grips[1]);
     this.animator.rig.bones[this.animator.sk.b.hand_l].add(this.daggers[0].object);
     this.animator.rig.bones[this.animator.sk.b.hand_r].add(this.daggers[1].object, this.sword.object);
+    dress(this.animator.rig.object);
     seeThrough(this.animator.rig.object);
-    this.effects = new Effects(this.battle, this.animator, () => (this.player.fight.arms === 'sword' ? [null, this.sword] : this.player.fight.arms === 'daggers' ? this.daggers : [null, null]), this.opponents);
+    this.effects = new Effects(this.battle, this.animator, () => (this.player.fight.arms === 'sword' ? [null, this.sword] : this.player.fight.arms === 'daggers' ? this.daggers : [null, null]), this.opponents, this.stage.shimmer);
     this.gates = new Gates(this.course);
+    this.stirring = new Stirring(this.world);
     this.stage.scene.add(this.effects.object, this.gates.object);
     this.sound = new Sound(this.follow.camera);
     this.input.onPad = () => this.sound.wake();
@@ -198,6 +204,7 @@ export class Game {
     this.sword.update(fighter.sword, fighter.glow);
     for (const e of player.events) {
       this.effects.handle(e, view);
+      this.stirring.handle(e, view);
       this.sound.handle(e);
     }
     player.events.length = 0;
@@ -220,6 +227,7 @@ export class Game {
     this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, bounce: player.lastWall?.how === 'jumped' ? player.lastWall.normal : null, target: player.fight.target?.pos ?? null, heavy }, this.input, this.world, real);
     this.follow.camera.updateMatrixWorld();
     this.effects.update(view, this.follow.camera, this.stage.renderer.domElement.height, alpha, dt, real);
+    this.stirring.update(this.battle, view, this.opponents.actors, player.state === 'strike' || player.state === 'charge' ? this.effects.blades() : [], dt);
     this.gates.update(this.follow.camera.position, real);
     this.ache *= Math.exp(-real * 2.6);
     this.pain.style.opacity = this.ache < 0.01 ? '0' : this.ache.toFixed(3);
