@@ -176,7 +176,6 @@ A full review of the game found 50 problems. All of them are fixed, and `tests/r
 - Soles are measured on the real outline of her boots. Landings touch the ground at once, stairs no longer cut through her toes, even at a sprint.
 - At a sprint the sole still passes about 2 cm above the stone while it is planted. A pivot slides for a few frames.
 - Skirt and cape stay outside of the ground in slides and rolls. Her thighs no longer come through the skirt in jumps.
-- The skirt lies over steps and slopes instead of cutting through them. On stairs her body rides the slope of the flight, so it no longer sinks into it and her knees stay below her chest.
 - Hands and knees stay outside of the wall when she catches a ledge, and hops no longer yank her body to the edge.
 
 **Camera**
@@ -242,6 +241,14 @@ The drawn poses say where her muscles want her to be. Everything between them is
 - Planted feet turn on the ball of the foot when the hips turn, and the heel comes up.
 - Flying kicks and slams follow real gravity. A flying kick is thrown at its target once, a slam hangs for a moment and then falls faster and faster.
 - `Weight in attacks` in the panel has it all. `swing` at 0 shows the bare poses.
+
+**Cape and skirt**
+
+- The cape is real cloth now (`src/anim/cape.ts`): two tails of threads, sewn on around her collar, 240 steps a second. It hangs, trails, flutters in the wind of her run and slides over her body, the skirt, steps and walls. It replaces the cape baked into the clips.
+- `Cape` in the panel has its length, width, weight, air drag, flutter and stiffness.
+- The skirt keeps its baked movement, and the drawn cloth is pushed off legs, steps and slopes (`src/anim/skirt.ts`). On stairs and ramps it used to cut up to 24 cm into the stone, now it stays out.
+- On stairs her body rides the slope of the flight. It used to lag half a metre behind and sink into the steps, which folded her legs up to her chest.
+- Weak spots: when she lies on the ground after a knockdown, cloth still crumples and cuts a few centimetres into the floor.
 
 ### Graphics like Peak Fowler
 
