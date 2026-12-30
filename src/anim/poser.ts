@@ -86,6 +86,10 @@ export interface Chain {
 export class Move {
   private readonly times: number[];
   private readonly values: Float32Array[];
+  /** The first key, or what took its place. */
+  private readonly first = new Float32Array(CHANNELS);
+  private moved = false;
+  private arcs: Arc[] = [];
 
   constructor(keys: readonly Key[]) {
     this.times = keys.map((k) => k.t);
@@ -108,6 +112,8 @@ export class Move {
         });
       }
     }
+    this.first.set(this.values[0]);
+    this.trace();
   }
 
   get end(): number {
@@ -115,42 +121,117 @@ export class Move {
   }
 
   /**
-   * Smooth curve through the keys that never swings past them. `from` takes the place of the first
-   * key, for a move that grows out of the one before.
+   * Begins at the first key again, or at `from`: the pose she is in when one move grows out of another.
    */
-  sample(t: number, out: Float32Array, from: Float32Array | null = null): Float32Array {
+  start(from: Float32Array | null = null): void {
+    if (!from && !this.moved) return;
+    this.moved = from !== null;
+    this.first.set(from ?? this.values[0]);
+    this.trace();
+  }
+
+  /** Lays the way of the blades around her in small steps, so that they turn instead of cutting through the middle. */
+  private trace(): void {
+    const T = this.times;
+    const at = (i: number) => (i === 0 ? this.first : this.values[i]);
+    this.arcs = [BLADE, BLADE + 3].map((o) => {
+      const dir = T.map((_, i) => new Vector3().fromArray(at(i), o));
+      const size = dir.map((v) => v.length());
+      // Where a key leaves the wrist straight, the direction does not matter.
+      dir.forEach((v, i) => (size[i] < 1e-3 ? v.copy(dir[i + 1] ?? dir[i - 1] ?? Z) : v).normalize());
+      const turn = T.slice(1).map((t, i) => new Vector3().crossVectors(dir[i], dir[i + 1]).setLength(1).multiplyScalar(dir[i].angleTo(dir[i + 1]) / Math.max(1e-3, t - T[i])));
+      // Angular speed when passing a key: none where the blade turns back.
+      const pass = T.map((_, i) => {
+        const [a, b] = [turn[i - 1], turn[i]];
+        if (!a || !b) return 0;
+        const [x, y] = [a.length(), b.length()];
+        return x < 1e-3 || y < 1e-3 ? 0 : (Math.max(0, a.dot(b) / (x * y)) * 2 * x * y) / (x + y);
+      });
+      const arc: Arc = { times: [], points: [] };
+      for (let i = 0; i + 1 < T.length; i++) {
+        const angle = dir[i].angleTo(dir[i + 1]);
+        const h = T[i + 1] - T[i];
+        const steps = Math.max(1, Math.ceil(angle / (20 * DEG)));
+        const axis = new Vector3().crossVectors(dir[i], dir[i + 1]);
+        if (axis.lengthSq() < 1e-8) axis.set(1, 0, 0).cross(dir[i]);
+        axis.normalize();
+        const [m0, m1] = angle < 1e-4 ? [0, 0] : [Math.min(3, (pass[i] * h) / angle), Math.min(3, (pass[i + 1] * h) / angle)];
+        for (let k = 0; k < steps; k++) {
+          const u = k / steps;
+          const f = (u ** 3 - 2 * u * u + u) * m0 + (3 * u * u - 2 * u ** 3) + (u ** 3 - u * u) * m1;
+          arc.times.push(T[i] + u * h);
+          arc.points.push(dir[i].clone().applyAxisAngle(axis, angle * f).multiplyScalar(size[i] + (size[i + 1] - size[i]) * u));
+        }
+      }
+      arc.times.push(T[T.length - 1]);
+      arc.points.push(dir[T.length - 1].clone().multiplyScalar(size[T.length - 1]));
+      return arc;
+    });
+  }
+
+  /** Smooth curve through the keys that never swings past them. */
+  sample(t: number, out: Float32Array): Float32Array {
     const T = this.times;
     const V = this.values;
     const last = T.length - 1;
-    const first = from ?? V[0];
-    if (t <= T[0] || last === 0) return out.set(first), out;
+    if (t <= T[0] || last === 0) return out.set(this.first), out;
     if (t >= T[last]) return out.set(V[last]), out;
     let i = 0;
     while (t > T[i + 1]) i++;
-    const h = T[i + 1] - T[i];
-    const u = (t - T[i]) / h;
-    const u2 = u * u;
-    const u3 = u2 * u;
-    const at = (k: number) => (k === 0 ? first : V[k]);
+    const at = (k: number) => (k === 0 ? this.first : V[k]);
     const [a, b] = [at(i), at(i + 1)];
     const before = i > 0 ? at(i - 1) : null;
     const after = i + 2 <= last ? at(i + 2) : null;
-    for (let c = 0; c < CHANNELS; c++) {
+    const h = T[i + 1] - T[i];
+    const w = hermite((t - T[i]) / h);
+    for (let c = 0; c < BLADE; c++) {
       const s = (b[c] - a[c]) / h;
       const m0 = before ? slope((a[c] - before[c]) / (T[i] - T[i - 1]), s) * h : 0;
       const m1 = after ? slope(s, (after[c] - b[c]) / (T[i + 2] - T[i + 1])) * h : 0;
-      out[c] = (2 * u3 - 3 * u2 + 1) * a[c] + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * b[c] + (u3 - u2) * m1;
+      out[c] = w[0] * a[c] + w[1] * m0 + w[2] * b[c] + w[3] * m1;
     }
+    this.arcs.forEach((arc, k) => alongArc(arc, t, out, BLADE + k * 3));
     return out;
+  }
+}
+
+const _w: [number, number, number, number] = [0, 0, 0, 0];
+function hermite(u: number): typeof _w {
+  const u2 = u * u;
+  const u3 = u2 * u;
+  _w[0] = 2 * u3 - 3 * u2 + 1;
+  _w[1] = u3 - 2 * u2 + u;
+  _w[2] = -2 * u3 + 3 * u2;
+  _w[3] = u3 - u2;
+  return _w;
+}
+
+/** The way of a blade: directions around her, times their weight. */
+interface Arc {
+  times: number[];
+  points: Vector3[];
+}
+
+function alongArc({ times: T, points: P }: Arc, t: number, out: Float32Array, o: number): void {
+  const last = T.length - 1;
+  let i = 0;
+  while (i < last - 1 && t > T[i + 1]) i++;
+  const h = T[i + 1] - T[i];
+  const w = hermite(clamp((t - T[i]) / h, 0, 1));
+  for (const [c, k] of [[0, 'x'], [1, 'y'], [2, 'z']] as const) {
+    const [a, b] = [P[i][k], P[i + 1][k]];
+    const m0 = i > 0 ? ((b - P[i - 1][k]) / (T[i + 1] - T[i - 1])) * h : 0;
+    const m1 = i + 2 <= last ? ((P[i + 2][k] - a) / (T[i + 2] - T[i])) * h : 0;
+    out[o + c] = w[0] * a + w[1] * m0 + w[2] * b + w[3] * m1;
   }
 }
 
 const _part = new Float32Array(CHANNELS);
 /** Samples a move with every link of the kinetic chain at its own time. `at` turns seconds into key time. */
-export function sampleChain(m: Move, at: (offset: number) => number, chain: Chain, out: Float32Array, from: Float32Array | null = null): Float32Array {
-  m.sample(at(chain.arm), out, from);
+export function sampleChain(m: Move, at: (offset: number) => number, chain: Chain, out: Float32Array): Float32Array {
+  m.sample(at(chain.arm), out);
   const take = (offset: number, ...ranges: [number, number][]) => {
-    m.sample(at(offset), _part, from);
+    m.sample(at(offset), _part);
     for (const [a, b] of ranges) out.set(_part.subarray(a, b), a);
   };
   take(chain.hips, [0, 6], [22, BLADE]);

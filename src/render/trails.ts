@@ -113,6 +113,12 @@ export class Trails {
     const strike = fighter.swing ? fighter.current : null;
     const traced = strike !== null && light > 0.01;
     const near = track.strike === strike && track.time >= 0 && view.time > track.time;
+    if (light > 0.01 && !near) {
+      // A new swing starts from nothing.
+      band?.cut();
+      line.cut();
+      band?.add(base, tip, 0);
+    }
     if (light > 0.01) {
       const steps = near ? clamp(Math.ceil(tip.distanceTo(track.tip) / PIECE), 1, MOST) : 1;
       const [offBase, offTip] = [new Vector3(), new Vector3()];

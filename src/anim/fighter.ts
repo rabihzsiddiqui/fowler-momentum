@@ -256,6 +256,7 @@ export class Fighter {
         this.from[4] -= 360 * Math.round((this.from[4] - REST_TURN) / 360);
       }
       this.current = s;
+      strikePose(s).move.start(this.chained ? this.from : null);
       this.plan(s, strikePose(s));
     }
     const { written } = this;
@@ -321,9 +322,9 @@ export class Fighter {
     base.copy(written);
 
     const chain: Chain = C.chain;
-    // Everything before the blade runs early, once she is under way.
-    const lead = smoothstep(0, 0.8 * s.startup, t);
-    sampleChain(pose.move, (offset) => stage(t + offset * lead), chain, keys, this.chained ? this.from : null);
+    // Everything before the blade runs early, once she is under way. Quick strikes leave less time for it.
+    const lead = smoothstep(0, 0.8 * s.startup, t) * Math.min(1, s.startup / 0.15);
+    sampleChain(pose.move, (offset) => stage(t + offset * lead), chain, keys);
     // The heavies swing wider the longer they were held.
     const twist = C.chain.twist * (1 + 0.15 * s.charge);
     if (!pose.spins) keys[4] = REST_TURN + (keys[4] - REST_TURN) * twist;

@@ -105,6 +105,12 @@ export class Ribbon {
     if (this.samples.length > this.max) this.spare.push(this.samples.shift()!);
   }
 
+  /** What comes next belongs to another swing: no light in between. */
+  cut(): void {
+    const last = this.samples[this.samples.length - 1];
+    if (last) last.light = 0;
+  }
+
   /** Adds a point of a thin tail that always shows its full width to the camera. */
   tail(p: Vector3, along: Vector3, eye: Vector3, width: number, light = 1, age = 0): void {
     _s.crossVectors(along, _e.subVectors(eye, p)).normalize().multiplyScalar(width);
