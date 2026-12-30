@@ -73,7 +73,8 @@ Each drawn frame goes through these steps in `src/anim/animator.ts`:
 3. Body layers: lean, counter swing, trailing limbs, knee bend
 4. Foot locking and leg IK
 5. Planted hands and feet for tricks, with the body moved until the arms reach
-6. Skirt and cape: baked movement plus trailing, hanging, leg contact and solid geometry
+6. Skirt: baked movement plus trailing, hanging, leg contact and solid geometry
+7. Cape: real cloth (`src/anim/cape.ts`), sewn to her suit around the collar, that slides over her body, the skirt, the ground and walls
 
 Tricks have no baked clip. They are key poses in `src/anim/moves.ts`, written in body language (bend, turn, lean, lift, elbow) and mirrored for the other side. The simulation fixes the contact points when a trick starts, and hands and feet are pinned to them.
 

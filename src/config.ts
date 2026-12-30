@@ -301,6 +301,18 @@ const schema = {
     push: [0.012, 0.001, 0.1, 0.001, 'Gives way to a leg, half-life (s)'],
     gap: [0.03, 0, 0.1, 0.005, 'Stays off floors and walls by (m)'],
   },
+  cape: {
+    length: [1.3, 0.8, 1.8, 0.01, 'Length (m)'],
+    width: [0.5, 0.2, 0.9, 0.01, 'Widest place of each tail (m)'],
+    spread: [0.7, 0, 2, 0.05, 'Tails stand apart like wings'],
+    weight: [10, 1, 30, 0.5, 'Weight, how hard it hangs down (m/s²)'],
+    air: [0.5, 0, 2, 0.05, 'Air drag, how soon it flies'],
+    flutter: [0.5, 0, 2, 0.05, 'Flutter at speed'],
+    stiffness: [0.65, 0, 1, 0.05, 'Stiffness, larger folds'],
+    damping: [1, 0, 2, 0.05, 'Damping, how soon waves die down'],
+    follow: [0.7, 0, 1, 0.05, 'Goes along with her movement'],
+    breeze: [0.9, 0, 5, 0.1, 'Breeze when she stands (m/s)'],
+  },
   hands: {
     ik: [1, 0, 1, 0.01, 'Hand IK strength'],
     ease: [0.11, 0.01, 0.4, 0.005, 'Reaches ahead of contact (s)'],
@@ -689,7 +701,7 @@ const schema = {
     twist: [1, 0, 2, 0.05, 'Hip and torso twist'],
     eyes: [0.85, 0, 1, 0.01, 'Eyes stay on the target'],
     clip: [0.35, 0, 1, 0.01, 'Baked cast shines through'],
-    cloth: [1.3, 0, 3, 0.05, 'Skirt and cape whip in strikes'],
+    cloth: [1.3, 0, 3, 0.05, 'Skirt whips in strikes'],
     lift: [0.06, 0, 0.3, 0.005, 'Feet rise in steps by (m)'],
   },
   weight: {

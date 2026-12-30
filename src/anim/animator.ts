@@ -1,4 +1,4 @@
-import { Box3, Euler, Quaternion, Vector3 } from 'three';
+import { Box3, Euler, Quaternion, type SkinnedMesh, Vector3 } from 'three';
 import { C } from '../config';
 import { DEG, TAU, UP, Spring, angleTo, clamp, damp, lerp, saturate, smooth, smoothstep, yawOf } from '../core/math';
 import { RayHit } from '../physics/colliders';
@@ -11,6 +11,7 @@ import type { TrickKind } from '../sim/trick';
 import type { View } from '../sim/view';
 import { Airborne } from './airborne';
 import { BodyLayer, add } from './body';
+import { Cape } from './cape';
 import { JUMP_TIMES } from './clips';
 import { Feet } from './feet';
 import { Fighter } from './fighter';
@@ -53,7 +54,7 @@ const TRICKS: Record<TrickKind, Move> = { vault: VAULT, kong: KONG, hop: HOP, ma
 /**
  * Turns the movement state into a pose, once per drawn frame.
  *
- *   baked clip or key poses -> inertialization -> body layers -> feet IK -> planted hands and feet -> cloth -> bones
+ *   baked clip or key poses -> inertialization -> body layers -> feet IK -> planted hands and feet -> skirt -> cape -> bones
  *
  * It only reads the character. Nothing here feeds back into movement.
  */
@@ -69,6 +70,7 @@ export class Animator {
   private readonly blend: Inertializer;
   private readonly air: Airborne;
   private readonly cloth: Garment;
+  readonly cape: Cape;
   readonly plants: Plants;
   readonly wallRun: WallRun;
   private readonly legs: number[];
@@ -126,7 +128,8 @@ export class Animator {
   constructor(data: KestrelData) {
     this.data = data;
     this.sk = data.skeleton;
-    this.rig = new Rig(data);
+    this.cape = new Cape(this.sk, data.scene.getObjectByName('Bodice') as SkinnedMesh);
+    this.rig = new Rig(data, this.cape);
     this.gait = new Locomotion(data);
     this.pose = new Pose(this.sk);
     this.model = new ModelSpace(this.sk);
@@ -272,6 +275,7 @@ export class Animator {
     this.body.reset();
     this.feet.reset();
     this.cloth.reset();
+    this.cape.reset();
     this.plants.clear();
     this.fighter.reset();
     this.ragdoll.stop();
@@ -438,6 +442,22 @@ export class Animator {
         solids,
         loose: this.source === 'roll' || this.source === 'down' ? 0.2 : 1,
         whip: this.fighter.swing ? C.chain.cloth : 1,
+      },
+      dt,
+    );
+
+    // The cape hangs over everything else, so it comes last.
+    this.cape.update(
+      {
+        pose: this.pose,
+        model: this.model,
+        position: this.position,
+        rotation: this.rotation,
+        velocity: view.vel,
+        velocityStep: step,
+        feet: view.pos,
+        tumbling: this.source === 'roll' || this.source === 'down' || this.source === 'rise',
+        solids,
       },
       dt,
     );

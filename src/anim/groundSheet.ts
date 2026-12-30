@@ -22,6 +22,8 @@ const _hit = new RayHit();
  */
 export class GroundSheet {
   private readonly cells = new Float32Array(N * N);
+  /** The ground itself, before it is smoothed. */
+  private readonly bare = new Float32Array(N * N);
   private x0 = 0;
   private z0 = 0;
 
@@ -43,6 +45,7 @@ export class GroundSheet {
         h[i * N + k] = best < DEEP ? top - best : -Infinity;
       }
     }
+    this.bare.set(h);
     // Two sweeps spread every height outwards, falling with the slope.
     const near = SLOPE * CELL;
     const far = near * Math.SQRT2;
@@ -65,13 +68,21 @@ export class GroundSheet {
 
   /** Lowest height for cloth at a place, or -Infinity where there is no ground near. */
   height(x: number, z: number): number {
+    return this.read(this.cells, x, z);
+  }
+
+  /** The same without the smoothing. Far below `height` next to the edge of a platform, where cloth may hang down. */
+  floor(x: number, z: number): number {
+    return this.read(this.bare, x, z);
+  }
+
+  private read(h: Float32Array, x: number, z: number): number {
     const u = x / CELL - this.x0;
     const v = z / CELL - this.z0;
     const i = Math.floor(u);
     const k = Math.floor(v);
     if (i < 0 || k < 0 || i >= N - 1 || k >= N - 1) return -Infinity;
     const [a, b] = [u - i, v - k];
-    const h = this.cells;
     const at = i * N + k;
     const y = (h[at] * (1 - b) + h[at + 1] * b) * (1 - a) + (h[at + N] * (1 - b) + h[at + N + 1] * b) * a;
     return Number.isFinite(y) ? y : -Infinity;

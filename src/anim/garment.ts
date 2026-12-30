@@ -83,6 +83,8 @@ export class Garment {
   constructor(sk: Skeleton) {
     this.sk = sk;
     for (const g of sk.garment) {
+      // The cape is real cloth, see cape.ts.
+      if (g.kind === 'cape') continue;
       const skirt = g.kind === 'skirt';
       // Skirt columns run around her from the back, over her left, to the front.
       const angle = skirt ? ((g.column - 1) / 24) * Math.PI * 2 : 0;

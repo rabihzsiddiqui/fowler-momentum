@@ -1,7 +1,9 @@
-import { type AnimationClip, type Bone, type Mesh, Group, Vector3 } from 'three';
+import { type AnimationClip, type Bone, type Mesh, type MeshStandardMaterial, type SkinnedMesh, Group, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import url from '../../assets/kestrel.glb?url';
+import type { Cape } from './cape';
+import { CapeMesh } from './capeMesh';
 import { CLIPS, Clip, type ClipName, type Gait, readGait } from './clips';
 import { type BoneHull, readHull } from './hull';
 import { MORPHS, type Pose, Skeleton } from './skeleton';
@@ -47,14 +49,18 @@ export class Rig {
   readonly object = new Group();
   readonly bones: Bone[];
   private readonly faces: { influences: number[]; order: number[] }[] = [];
+  private readonly cape: CapeMesh;
 
-  constructor(data: KestrelData) {
+  constructor(data: KestrelData, cape: Cape) {
     const model = clone(data.scene);
+    // The cape of the model is baked into its clips. The real one takes its place and its cloth.
+    const old = model.getObjectByName('Cape') as Mesh;
+    old.removeFromParent();
     model.traverse((o) => {
       const mesh = o as Mesh;
       if (!mesh.isMesh) return;
       mesh.castShadow = mesh.receiveShadow = true;
-      // Her cape swings outside of the bounds at rest.
+      // Her skirt swings outside of the bounds at rest.
       mesh.frustumCulled = false;
       if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
         const dictionary = mesh.morphTargetDictionary;
@@ -62,7 +68,12 @@ export class Rig {
       }
     });
     this.bones = data.skeleton.names.map((n) => model.getObjectByName(n) as Bone);
-    this.object.add(model);
+    const gold = model.getObjectByName('Gold') as Mesh;
+    this.cape = new CapeMesh(cape, model.getObjectByName('Bodice') as SkinnedMesh, data.skeleton, this.bones, {
+      cloth: old.material as MeshStandardMaterial,
+      gold: gold.material as MeshStandardMaterial,
+    });
+    this.object.add(model, this.cape.object);
   }
 
   apply(pose: Pose): void {
@@ -72,5 +83,6 @@ export class Rig {
       this.bones[i].scale.copy(pose.scl[i]);
     }
     for (const f of this.faces) f.order.forEach((slot, m) => slot >= 0 && (f.influences[slot] = Math.min(1, Math.max(0, pose.face[m]))));
+    this.cape.update(this.object.quaternion);
   }
 }
