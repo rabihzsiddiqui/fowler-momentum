@@ -176,7 +176,7 @@ export class Game {
     if (e.type === 'land') follow.kick(e.impact);
     else if (e.type === 'respawn') follow.snap(e.at);
     else if (e.type === 'lock' && e.on) follow.acquire();
-    else if (e.type === 'hit') follow.jolt(e.dir, kick * (e.weight === 'heavy' ? 2 : e.weight === 'finisher' ? 1.6 : e.weight === 'light' ? 0.8 : 0.35));
+    else if (e.type === 'hit') follow.jolt(e.dir, kick * (e.weight === 'heavy' ? 2 : e.weight === 'finisher' ? 1.6 : e.weight === 'light' ? 0.8 : 0.35) * (1 + e.drive * 0.6));
     else if (e.type === 'hurt') follow.jolt(e.dir, kick * 2);
     else if (e.type === 'guard' && e.what !== 'up') follow.jolt(_p.subVectors(player.pos, e.at).setY(0).normalize(), kick * (e.what === 'break' ? 2.2 : 1));
     else if (e.type === 'slam') follow.jolt(_p.set(0, -1, 0), (kick * 14) / Math.max(4, e.at.distanceTo(player.pos)));

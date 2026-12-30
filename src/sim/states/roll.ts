@@ -23,6 +23,7 @@ export const roll: State = {
   tick(c, dt) {
     const cfg = C.roll;
     const { move } = c.intent;
+    const f = c.fight;
     let heading = c.speed > 0.05 ? yawOf(c.vel.x, c.vel.z) : c.yaw;
     if (move.lengthSq() > 0.05) heading += clamp(angleTo(heading, yawOf(move.x, move.z)), -cfg.turnRate * DEG * dt, cfg.turnRate * DEG * dt);
     // Slows a little while she is upside down and leaves at run speed.
@@ -35,6 +36,11 @@ export const roll: State = {
     c.move(dt, 1 / Math.sqrt(1 + grade * grade));
     if (!stick(c, grade)) return;
 
+    if (f.attackBuffer > 0 && f.style === 'light') {
+      // The press waits until she is far enough around.
+      if (u > 0.5 && canStand(c)) return f.startRush(c, 'spring');
+      f.attackBuffer = Math.max(f.attackBuffer, dt * 1.5);
+    }
     if (u > 0.78 && c.jumpBuffer > 0 && canStand(c)) c.go('squat');
     else if (u >= 1) c.go(canStand(c) ? 'ground' : 'slide');
   },

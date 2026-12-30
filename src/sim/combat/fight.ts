@@ -1,14 +1,14 @@
 import { Vector3 } from 'three';
 import { C } from '../../config';
-import { DEG, angleTo, yawOf } from '../../core/math';
+import { DEG, angleTo, clamp, yawOf } from '../../core/math';
 import { RayHit } from '../../physics/colliders';
 import type { Character } from '../character';
 import type { Battle } from './battle';
 import type { Foe } from './foe';
 import { SPELLS, type SpellKind } from './shots';
-import { type Arms, type Series, type Strike, following, makeHeavy, makeStrike } from './strikes';
+import { type Arms, type Rush, type Series, type Strike, following, makeHeavy, makeRush, makeStrike, rushNumbers } from './strikes';
 
-/** `lock`: daggers or sword, lock-on, guard and heavies. `light`: quick bare-handed strikes that find their own target. */
+/** `lock`: daggers or sword, lock-on, guard and heavies. `light`: bare hands and feet, where the way she moves decides the attack and her speed how hard it hits. */
 export type Style = 'light' | 'lock';
 
 export type WeaponKind = Exclude<Arms, 'hands'>;
@@ -28,7 +28,7 @@ const _eye = new Vector3();
 const _hit = new RayHit();
 const SAFE_STATES = new Set(['down', 'rise']);
 /** She changes weapons as soon as these are over. */
-const COMMITTED = new Set(['strike', 'charge', 'dive']);
+const COMMITTED = new Set(['strike', 'rush', 'charge', 'dive']);
 
 /** Everything about fighting that outlives a single state. */
 export class Fight {
@@ -48,6 +48,15 @@ export class Fight {
   /** Seconds attack has been held. */
   held = 0;
   charge = 0;
+
+  /** An attack out of a movement: where it goes, how fast, who it bends towards, and seconds since it landed or -1. */
+  readonly rush = { yaw: 0, speed: 0, foe: null as Foe | null, hit: -1 };
+  /** The last one, and how long the next may still answer to it. */
+  private readonly streak = { kind: null as Rush | null, left: 0 };
+  /** One flying kick per jump, until it lands on somebody. */
+  flown = false;
+  /** What her speed did to the last blow. */
+  blow: { speed: number; times: number; damage: number } | null = null;
 
   spell: SpellKind = 'bolt';
   cast: { spell: SpellKind; time: number; released: boolean; target: Foe | null } | null = null;
@@ -90,7 +99,8 @@ export class Fight {
     this.attackBuffer = this.held = this.charge = this.castBuffer = this.mercy = this.truce = 0;
     this.sinceFight = this.sinceHurt = this.sinceBlock = 99;
     this.landed = -1;
-    this.airCast = this.beaten = this.staggered = this.swap = false;
+    this.airCast = this.beaten = this.staggered = this.swap = this.flown = false;
+    this.streak.left = 0;
     this.health = C.kestrel.health;
     this.guard = C.guard.strength;
   }
@@ -106,7 +116,8 @@ export class Fight {
     this.held = intent.attackHeld ? this.held + dt : 0;
     if (intent.spell) this.spell = SPELLS[intent.spell - 1];
     this.castBuffer = intent.cast || intent.spell ? 0.2 : Math.max(0, this.castBuffer - dt);
-    if (c.ground.on) this.airCast = false;
+    if (c.ground.on) this.airCast = this.flown = false;
+    if (c.state !== 'rush') this.streak.left = Math.max(0, this.streak.left - dt);
     if (c.state !== 'strike' && this.asked && this.sinceFight > C.combo.forget) this.asked = null;
 
     this.health = Math.min(C.kestrel.health, this.health);
@@ -241,6 +252,80 @@ export class Fight {
 
   // Strikes
 
+  /** The attack button on her feet. */
+  attack(c: Character): void {
+    const kind = this.style === 'light' ? this.onTheMove(c) : null;
+    if (kind) this.startRush(c, kind);
+    else this.startStrike(c);
+  }
+
+  /** What her run turns into: a knee, a ram at sprint, a wheel kick in a hard turn or as the second in a row. */
+  private onTheMove(c: Character): Rush | null {
+    const m = C.momentum;
+    if (c.speed < m.walk) return null;
+    const { move } = c.intent;
+    const off = move.lengthSq() > 0.09 ? Math.abs(angleTo(yawOf(c.vel.x, c.vel.z), yawOf(move.x, move.z))) : 0;
+    if (c.pivoting || off > m.sharp * DEG) return 'wheel';
+    if (this.streak.left > 0 && (this.streak.kind === 'knee' || this.streak.kind === 'ram')) return 'wheel';
+    return c.sprinting || c.speed > C.run.speed + 1 ? 'ram' : 'knee';
+  }
+
+  /** The attack button in the air: with speed ahead a flying kick, falling a heel drop. Weapons always dive. */
+  airAttack(c: Character): void {
+    if (this.style === 'light' && !this.flown && c.speed >= C.momentum.fly && c.speed > -c.vel.y * 0.8) {
+      this.flown = true;
+      c.vel.y = clamp(c.vel.y, -4, 3.4);
+      this.startRush(c, 'fly');
+    } else c.go('dive');
+  }
+
+  startRush(c: Character, kind: Rush): void {
+    const m = C.momentum;
+    const r = this.rush;
+    const s = makeRush(kind);
+    const { move } = c.intent;
+    const air = kind === 'fly' || kind === 'wall';
+    r.yaw = kind === 'wheel' && move.lengthSq() > 0.05 ? yawOf(move.x, move.z) : c.speed > 0.5 ? yawOf(c.vel.x, c.vel.z) : c.yaw;
+    // Only a target pulls her on. Kicking at nothing never makes her faster than running.
+    const fast = Math.max(c.speed, Math.min(m.top, c.speed + rushNumbers(kind).boost));
+    const long = air || kind === 'slide';
+    const range = long ? m.airAim : Math.min(m.aim, fast * (s.startup + m.wait + s.active) + s.reach);
+    r.foe = this.nearest(c, range, r.yaw, m.cone, 2.2);
+    r.speed = r.foe ? fast : c.speed;
+    if (r.foe && !long) {
+      // The blow waits until she is there.
+      const gap = Math.hypot(r.foe.pos.x - c.pos.x, r.foe.pos.z - c.pos.z) - r.foe.radius - s.reach * 0.7;
+      s.startup = Math.max(s.startup, Math.min(gap / fast, s.startup + m.wait));
+    }
+    r.hit = -1;
+    this.attackBuffer = this.sinceFight = 0;
+    this.asked = null;
+    this.strike = s;
+    this.struckIds.clear();
+    this.streak.kind = kind;
+    this.streak.left = m.streak;
+    c.events.push({ type: 'strike', strike: s });
+    c.go('rush');
+  }
+
+  /** Hits whoever a movement attack meets. Returns whether somebody new was hit. She goes on, a little slower. */
+  reachOut(c: Character): boolean {
+    const n = this.struckIds.size;
+    this.sweep();
+    if (this.struckIds.size === n) return false;
+    const r = this.rush;
+    const last = r.foe;
+    if (c.speed > 0.5) r.yaw = yawOf(c.vel.x, c.vel.z);
+    // The brute stands like a wall unless the blow takes it off its feet.
+    r.speed *= last?.kind === 'brute' && last.up && this.struckIds.has(last.id) ? 0.35 : C.momentum.keep;
+    r.foe = null;
+    if (c.ground.on) {
+      c.vel.x = Math.sin(r.yaw) * r.speed;
+      c.vel.z = Math.cos(r.yaw) * r.speed;
+    }
+    return true;
+  }
+
   /** Picks the next strike of the combo and starts it. */
   startStrike(c: Character): void {
     const foe = this.style === 'light' ? this.aim(c, C.light.magnet) : this.aim(c, C.lock.assist);
@@ -312,8 +397,8 @@ export class Fight {
     this.battle?.sweep(this.strike!, this.struckIds);
   }
 
-  crash(): void {
-    this.battle?.crash();
+  crash(fall: number): void {
+    this.battle?.crash(fall);
   }
 
   /** Dodging and letting go start the combo over. */

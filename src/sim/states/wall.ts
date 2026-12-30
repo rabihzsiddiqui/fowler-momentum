@@ -139,6 +139,28 @@ export function wallJump(c: Character, n: Vector3, side: number): void {
   c.lastWall!.held = away < 0;
 }
 
+/** Off the wall and straight into a kick, at whoever is there. Without a target she flies away from it at a slant. */
+function wallKick(c: Character): void {
+  const w = c.wall!;
+  const f = c.fight;
+  const m = C.momentum;
+  _v.copy(w.along).multiplyScalar(w.run ? 0.7 : 0).add(w.normal).normalize();
+  const foe = f.nearest(c, m.airAim, yawOf(_v.x, _v.z), 100, 1.2);
+  if (foe) {
+    _v.subVectors(foe.pos, c.pos).setY(0).normalize();
+    // Never into the wall she stands on.
+    const out = _v.dot(w.normal);
+    if (out < 0.12) _v.addScaledVector(w.normal, 0.12 - out).normalize();
+  }
+  const speed = Math.max(c.speed, C.run.speed);
+  c.vel.copy(_v).multiplyScalar(speed).setY(2.2);
+  c.setFacing(yawOf(_v.x, _v.z));
+  c.airJumps = C.jump.airJumps;
+  f.startRush(c, 'wall');
+  c.wallGrace = 0;
+  c.lastWall!.how = 'jumped';
+}
+
 /** Remembers a wall she no longer touches. */
 function leave(c: Character, { collider, normal, side }: Pick<Wall, 'collider' | 'normal' | 'side'>, how: 'touched' | 'dropped'): void {
   c.lastWall = { collider, normal: normal.clone(), side, how, held: false };
@@ -166,6 +188,7 @@ export const wall: State = {
       w.point.copy(_hit.point).setY(c.pos.y);
     } else if (c.time > 0.05) return letGo(c); // Caught by its very edge, it can be a step away still.
 
+    if (c.fight.attackBuffer > 0 && c.fight.style === 'light') return wallKick(c);
     if (c.jumpBuffer > 0 && w.push < 0) {
       w.push = 0;
       c.jumpBuffer = 0;

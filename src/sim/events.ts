@@ -22,7 +22,8 @@ export type SimEvent =
   | { type: 'strike'; strike: Strike }
   /** The blades are out. */
   | { type: 'swing'; strike: Strike }
-  | { type: 'hit'; foe: Foe; at: Vector3; dir: Vector3; power: number; weight: HitWeight }
+  /** `drive` is how much her speed added to the blow, 0 to 1. */
+  | { type: 'hit'; foe: Foe; at: Vector3; dir: Vector3; power: number; weight: HitWeight; drive: number }
   | { type: 'charge' }
   | { type: 'charged' }
   | { type: 'cast'; spell: SpellKind }

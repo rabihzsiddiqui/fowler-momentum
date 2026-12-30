@@ -165,7 +165,8 @@ export const dive: State = {
   },
   tick(c, dt) {
     const f = c.fight;
-    const cfg = C.dive;
+    const hands = f.arms === 'hands';
+    const cfg = hands ? C.heelDrop : C.dive;
     if (f.landed >= 0) {
       f.landed += dt;
       f.sinceFight = 0;
@@ -173,6 +174,11 @@ export const dive: State = {
       c.vel.z = approach(c.vel.z, 0, 50 * dt);
       c.move(dt);
       if (!stick(c, c.grade())) return;
+      // Bare-handed she is on her way again sooner.
+      if (hands && f.landed > cfg.recovery * 0.5 && c.intent.move.lengthSq() > 0.05) {
+        c.vel.set(c.intent.move.x, 0, c.intent.move.z).multiplyScalar(C.run.speed * 0.6);
+        return c.go('ground');
+      }
       if (f.landed >= cfg.recovery) c.go('ground');
       else if (f.landed > cfg.recovery * 0.5) tryDodge(c);
       return;
@@ -188,7 +194,9 @@ export const dive: State = {
       forward = Math.min(cfg.forward, gap / left);
     }
     const hang = c.time < cfg.delay;
-    c.vel.set(Math.sin(yaw) * forward, hang ? cfg.rise * (1 - c.time / cfg.delay) : -cfg.speed, Math.cos(yaw) * forward);
+    // A heel drop gathers speed, so height makes it heavier.
+    const fall = hands ? Math.min(C.heelDrop.top, C.heelDrop.speed + C.heelDrop.pull * (c.time - cfg.delay)) : cfg.speed;
+    c.vel.set(Math.sin(yaw) * forward, hang ? cfg.rise * (1 - c.time / cfg.delay) : -fall, Math.cos(yaw) * forward);
     c.move(dt);
     c.peakY = Math.max(c.peakY, c.pos.y);
     if (hang || !c.probeGround(C.body.step + 0.02, 0.02)) return;
@@ -203,6 +211,6 @@ export const dive: State = {
     c.jumped = false;
     f.landed = 0;
     c.events.push({ type: 'dive', landed: true });
-    f.crash();
+    f.crash(fall);
   },
 };

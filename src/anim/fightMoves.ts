@@ -81,6 +81,35 @@ export const DIVE_LAND = new Move([
   { t: 1, ...READY },
 ]);
 
+/** The heel drop: right leg swung up past her head, then brought down with her whole weight on it. 0 to 1 gathers above the target, then holds. */
+export const DROP_AIR = new Move([
+  {
+    t: 0,
+    pelvis: [0, 0.94, 0], turn: [-16, 10, 0], spine: [16, 0, 0], head: [-4, -8, 0],
+    armL: [60, 50, 0, 40, 0], armR: [-20, 50, 0, 40, 0], legL: [40, 8, 0, 90, 20], legR: [146, 6, 0, 10, 10],
+  },
+  {
+    t: 1,
+    pelvis: [0, 0.9, 0.04], turn: [10, 6, 0], spine: [20, 0, 0], head: [-26, -4, 0],
+    armL: [40, 70, 0, 20, 0], armR: [-40, 64, 0, 20, 0], legL: [54, 10, 0, 112, 20], legR: [52, 4, 0, 0, -16],
+  },
+]);
+/** Down on that heel, the other knee low, and up out of it. 0 is the touchdown, 1 back in her stance. */
+export const DROP_LAND = new Move([
+  {
+    t: 0,
+    pelvis: [0, 0.6, 0], turn: [20, 10, 0], spine: [22, 0, 0], head: [-34, -6, 0],
+    armL: [30, 60, 0, 20, 0], armR: [-50, 50, 0, 10, 0], footL: [0.16, -0.24, 10, 40], footR: [-0.12, 0.46, -6, 0],
+    legL: [60, 10, 0, 120, 20], legR: [60, 4, 0, 40, 0],
+  },
+  {
+    t: 0.4,
+    pelvis: [0, 0.58, 0.04], turn: [24, 8, 0], spine: [20, 0, 0], head: [-34, -6, 0],
+    armL: [20, 56, 0, 30, 0], armR: [-44, 46, 0, 20, 0], footL: [0.16, -0.24, 10, 40], footR: [-0.12, 0.46, -6, 0],
+  },
+  { t: 1, ...READY_HANDS },
+]);
+
 /** Side hop to her left, low and leaning into it. */
 export const HOP_SIDE = new Move([
   {

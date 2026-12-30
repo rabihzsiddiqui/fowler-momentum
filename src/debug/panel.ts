@@ -2,7 +2,17 @@ import GUI from 'lil-gui';
 import { C, applyChanges, changed, entries, resetConfig } from '../config';
 
 const STORE = 'kestrel.tuning';
-const TITLES: Record<string, string> = {};
+const TITLES: Record<string, string> = {
+  momentum: 'Momentum attacks',
+  knee: 'Momentum: running knee',
+  ram: 'Momentum: ram',
+  wheel: 'Momentum: wheel kick',
+  spring: 'Momentum: handspring',
+  slideKick: 'Momentum: sliding kick',
+  flyKick: 'Momentum: flying kick',
+  wallKick: 'Momentum: kick off a wall',
+  heelDrop: 'Momentum: heel drop',
+};
 /** swordThrust becomes Sword thrust. */
 const titled = (group: string) => group[0].toUpperCase() + group.slice(1).replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
 

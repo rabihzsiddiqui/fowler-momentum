@@ -1,6 +1,7 @@
 import { Group, Quaternion, Vector3 } from 'three';
 import type { Animator } from '../anim/animator';
 import { stageOf } from '../anim/fighter';
+import { type StrikingBone, isLimb, strikingBone } from '../anim/strikes/stance';
 import { C } from '../config';
 import { clamp, smoothstep } from '../core/math';
 import type { Character } from '../sim/character';
@@ -77,7 +78,7 @@ export class Trails {
     if (dt > 0) {
       for (const side of [LEFT, RIGHT] as const) {
         const weapon = weapons[side];
-        const mine = s && s.hand !== 'foot' && (s.hand === 'both' || (s.hand === 'l') !== s.mirrored === (side === LEFT));
+        const mine = s && !isLimb(s.hand) && (s.hand === 'both' || (s.hand === 'l') !== s.mirrored === (side === LEFT));
         const light = weapon && (weapon.kind === 'sword' ? fighter.sword : fighter.daggers[side]) > 0.5 ? (mine ? hot : diving ? 0.8 * smoothstep(0.08, 0.14, view.time) : 0) : 0;
         const straight = s && fighter.current?.series === 'thrust' ? 0.3 : 1;
         this.sweeps[side].life = this.stabs[side].life = life * (weapon?.kind === 'sword' ? 1.1 : 1);
@@ -92,12 +93,11 @@ export class Trails {
       }
       // Bare hands and feet leave a softer mark.
       const bare = s && hot > 0 && fighter.current?.arms === 'hands';
-      const left = s ? (s.hand === 'l') !== s.mirrored : false;
       this.base.set(0, 0, 0);
       this.tip.set(0, 0, 0);
-      const bone = s?.hand === 'foot' ? (s.mirrored ? 'foot_l' : 'foot_r') : left ? 'hand_l' : 'hand_r';
+      const bone = s ? strikingBone(s.hand, s.mirrored) : 'hand_r';
       this.limb.life = life * 0.8;
-      this.follow(this.tracks[2], bone, view, bare ? hot * 0.75 : 0, eye, dt, null, this.limb, s?.hand === 'foot' ? 0.13 : 0.085);
+      this.follow(this.tracks[2], bone, view, bare ? hot * 0.75 : 0, eye, dt, null, this.limb, s && isLimb(s.hand) ? 0.13 : 0.085);
     }
     this.wasAt.copy(this.animator.position);
     this.wasTurned.copy(this.animator.rotation);
@@ -106,7 +106,7 @@ export class Trails {
 
   /** Adds the way of one edge since the last picture. `base` and `tip` lie in the space of the bone. */
   private follow(
-    track: Track, name: 'hand_l' | 'hand_r' | 'foot_l' | 'foot_r', view: View, light: number, eye: Vector3, dt: number,
+    track: Track, name: StrikingBone, view: View, light: number, eye: Vector3, dt: number,
     band: Ribbon | null, line: Ribbon, width: number, share = 1,
   ): void {
     const { animator } = this;

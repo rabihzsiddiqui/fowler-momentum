@@ -29,7 +29,8 @@ export class Readout {
       `speed   ${c.speed.toFixed(1)} m/s\n` +
       `rise    ${c.vel.y.toFixed(1)} m/s\n` +
       `landing ${c.landing.kind} ${c.landing.fall.toFixed(1)} m\n` +
-      `fight   ${c.fight.style === 'lock' ? `${c.fight.weapon} and lock-on  (X other weapon, Tab bare hands)` : 'light, bare hands  (Tab)'}\n` +
+      `fight   ${c.fight.style === 'lock' ? `${c.fight.weapon} and lock-on  (X other weapon, Tab bare hands)` : 'bare hands and feet  (Tab)'}\n` +
+      (c.fight.blow ? `blow    ${c.fight.blow.times.toFixed(1)}x at ${c.fight.blow.speed.toFixed(1)} m/s, ${Math.round(c.fight.blow.damage)} damage\n` : '') +
       `spell   ${c.fight.spell}${extra}`;
   }
 }

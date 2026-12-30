@@ -1,4 +1,5 @@
 import { Group, type PerspectiveCamera, Vector3 } from 'three';
+import { type StrikingBone, isLimb, strikingBone } from '../anim/strikes/stance';
 import type { Animator } from '../anim/animator';
 import { C } from '../config';
 import { DEG, clamp, damp, smoothstep } from '../core/math';
@@ -64,7 +65,7 @@ export class Effects {
     this.object.add(this.dust.object, this.sparks.object, this.spells.object, this.ward.object, this.mark.object, this.flashes.object, this.shocks.object, this.trails.object);
   }
 
-  private bone(name: 'hand_l' | 'hand_r' | 'foot_l' | 'foot_r', out: Vector3): Vector3 {
+  private bone(name: StrikingBone, out: Vector3): Vector3 {
     const { rig, sk } = this.animator;
     return out.setFromMatrixPosition(rig.bones[sk.b[name]].matrixWorld);
   }
@@ -118,6 +119,15 @@ export class Effects {
       case 'dodge':
         this.puff(view.pos, 7, 1.1);
         return;
+      case 'strike': {
+        // Dust where she kicks off into it
+        const { rush } = e.strike;
+        if (!rush || rush === 'fly') return;
+        const n = rush === 'wall' ? this.battle.player.lastWall?.normal : null;
+        if (n) this.scuff(_a.copy(view.pos).addScaledVector(n, -C.wallRun.gap).setY(view.pos.y + 0.35), n, 0.8);
+        else this.puff(view.pos, 8 + Math.round(view.speed), 0.8 + view.speed * 0.08);
+        return;
+      }
       case 'dive':
         if (!e.landed) return;
         _a.copy(view.pos).addScaledVector(_d.set(Math.sin(view.yaw), 0, Math.cos(view.yaw)), 0.6);
@@ -149,11 +159,7 @@ export class Effects {
         const n = e.type === 'wall' ? wall?.normal : e.wall ? lastWall?.normal : null;
         if (!n) return;
         _a.copy(view.pos).addScaledVector(n, -C.wallRun.gap).setY(view.pos.y + (e.type === 'wall' ? 0.95 : 0.35));
-        flashes.add(_a, BLUE, e.type === 'wall' ? 0.45 : 0.8, 0.14, 0);
-        for (let i = 0; i < 9; i++) {
-          _d.set(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5).multiplyScalar(1.8).addScaledVector(n, 0.8 + Math.random());
-          dust.emit(_a, _d, DUST, 0.24 + Math.random() * 0.25, 0.3 + Math.random() * 0.3, 0, 3.5);
-        }
+        this.scuff(_a, n, e.type === 'wall' ? 0.45 : 0.8);
         return;
       }
       case 'foe': {
@@ -182,6 +188,15 @@ export class Effects {
     }
   }
 
+  /** Hand or foot against a wall with this normal. */
+  private scuff(at: Vector3, normal: Vector3, light: number): void {
+    this.flashes.add(at, BLUE, light, 0.14, 0);
+    for (let i = 0; i < 9; i++) {
+      _d.set(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5).multiplyScalar(1.8).addScaledVector(normal, 0.8 + Math.random());
+      this.dust.emit(at, _d, DUST, 0.24 + Math.random() * 0.25, 0.3 + Math.random() * 0.3, 0, 3.5);
+    }
+  }
+
   private puff(at: Vector3, count: number, speed: number): void {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -193,7 +208,7 @@ export class Effects {
 
   private hit(e: Extract<SimEvent, { type: 'hit' }>): void {
     const chips = CHIPS[e.foe.kind];
-    const strong = e.weight === 'heavy' ? 1.7 : e.weight === 'finisher' ? 1.45 : e.weight === 'light' ? 1 : 0.7;
+    const strong = (e.weight === 'heavy' ? 1.7 : e.weight === 'finisher' ? 1.45 : e.weight === 'light' ? 1 : 0.7) + e.drive * 0.4;
     if (e.weight !== 'spell') e.at.y = clamp(this.height(e.foe.pos, e.at.y), e.foe.pos.y + 0.3, e.foe.pos.y + e.foe.height - 0.1);
     _d.copy(e.dir).setY(0.35).normalize();
     // Spells bring their own light where they land.
@@ -201,7 +216,7 @@ export class Effects {
     this.flashes.add(e.at, e.weight === 'spell' ? BLUE : PALE, 0.72 * strong, 0.07 + 0.05 * strong, 1);
     this.sparks.spray(e.at, _d, { count: Math.round(15 * strong), speed: 3.4 * strong, spread: 3.2, color: chips.spark, color2: chips.spark2, size: 0.055, life: 0.42, gravity: 9 });
     this.dust.spray(e.at, _d, { count: Math.round(7 * strong), speed: 1.6, spread: 1.5, color: chips.dust, size: 0.26, life: 0.42, drag: 3.5 });
-    if (e.weight === 'heavy') this.shocks.add(_a.copy(e.foe.pos), BLUE, 1.7, 0.35);
+    if (e.weight === 'heavy') this.shocks.add(_a.copy(e.foe.pos), BLUE, 1.7 + e.drive * 0.9, 0.35 + e.drive * 0.1);
   }
 
   /** How high the blade, fist or foot is that lands the blow. */
@@ -209,7 +224,7 @@ export class Effects {
     const { fighter, position, rotation } = this.animator;
     const { swing, current } = fighter;
     if (!swing || !current) return other;
-    if (swing.hand === 'foot') return this.bone(swing.mirrored ? 'foot_l' : 'foot_r', _b).y;
+    if (isLimb(swing.hand)) return this.bone(strikingBone(swing.hand, swing.mirrored), _b).y;
     const weapons = this.weapons();
     let sum = 0;
     let n = 0;

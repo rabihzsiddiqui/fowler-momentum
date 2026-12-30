@@ -232,10 +232,12 @@ function arena(b: LevelBuilder): void {
   b.station('Arena', ARENA.x, 0, ARENA.z - 12, 0);
   for (let i = 0; i < 20; i++) {
     const a = (i / 20) * Math.PI * 2;
-    if (i % 5 === 0) continue;
+    if (i % 5 === 0 || i === 6) continue;
     const deg = (a * 180) / Math.PI;
     b.box(ARENA.x + Math.sin(a) * (ARENA.radius + 0.6), 0, ARENA.z + Math.cos(a) * (ARENA.radius + 0.6), 4.1, 0.9, 0.5, 'stone', { yaw: deg });
   }
+  // A wall to kick off from, beside the dummies
+  b.box(ARENA.x + 14.9, 0, ARENA.z - 2, 0.8, 4.6, 11, 'dark', { wallRun: true, climb: false });
 }
 
 /** Middle of the courtyard. */

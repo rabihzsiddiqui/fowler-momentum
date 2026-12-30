@@ -12,6 +12,17 @@ import { type Key, Move } from '../poser';
 
 type Window = readonly [number, number];
 
+/** Parts of her body that strike without a weapon, besides her hands. Written for her right leg and left shoulder. */
+const LIMBS = { foot: ['foot_r', 'foot_l'], knee: ['calf_r', 'calf_l'], shoulder: ['upperarm_l', 'upperarm_r'] } as const;
+export type Limb = keyof typeof LIMBS;
+export type StrikingBone = (typeof LIMBS)[Limb][number] | 'hand_l' | 'hand_r';
+/** The bone at the end of whatever carries a blow. Two hands count as the right one. */
+export function strikingBone(hand: StrikePose['hand'], mirrored: boolean): StrikingBone {
+  if (hand in LIMBS) return LIMBS[hand as Limb][mirrored ? 1 : 0];
+  return (hand === 'l') !== mirrored ? 'hand_l' : 'hand_r';
+}
+export const isLimb = (hand: StrikePose['hand']): hand is Limb => hand in LIMBS;
+
 export interface StrikePose {
   move: Move;
   /** When each foot is off the ground: out into the strike, and later back home. */
@@ -23,8 +34,8 @@ export interface StrikePose {
   at: number;
   /** Baked clip plays with left and right swapped. */
   swap?: boolean;
-  /** Hand that carries the blow: trails are drawn from it. */
-  hand: 'l' | 'r' | 'both' | 'foot';
+  /** What carries the blow: trails are drawn from it, and the flash of a hit is where it is. */
+  hand: 'l' | 'r' | 'both' | Limb;
   /** Turns all the way around. The slider for the twist leaves it alone. */
   spins?: boolean;
   /** Height of a hop, and when she is off the ground for it. */

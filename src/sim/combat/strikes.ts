@@ -1,13 +1,20 @@
 import { C } from '../../config';
-import { lerp } from '../../core/math';
+import { lerp, saturate } from '../../core/math';
 
 /** `light` is the bare-handed style. The others belong to daggers and sword and follow the held direction. */
 export type Series = 'thrust' | 'chop' | 'right' | 'left' | 'light';
+/**
+ * Attacks of the bare-handed style that grow out of the way she moves:
+ * run, sprint, hard turn, roll, slide, jump, wall. Out of a fall comes the heel drop, which is a dive.
+ */
+export type Rush = 'knee' | 'ram' | 'wheel' | 'spring' | 'slide' | 'fly' | 'wall';
 /** What she fights with. */
 export type Arms = 'daggers' | 'sword' | 'hands';
 
 export interface Strike {
-  series: Series | 'heavy';
+  series: Series | 'heavy' | 'rush';
+  /** Which one, when the series is `rush`. */
+  rush: Rush | null;
   arms: Arms;
   /** Every series of daggers and sword has two sets of three strikes. */
   set: 0 | 1;
@@ -57,6 +64,7 @@ export function makeStrike(series: Series, step: number, set: 0 | 1 = 0, arms: A
   const recovery = (finisher ? cfg.endRecovery : cfg.recovery) * FRAME;
   return {
     series,
+    rush: null,
     arms,
     set,
     step,
@@ -83,6 +91,7 @@ export function makeHeavy(charge: number, arms: Arms = 'daggers'): Strike {
   const h = arms === 'sword' ? C.swordHeavy : C.heavy;
   return {
     series: 'heavy',
+    rush: null,
     arms,
     set: 0,
     step: 0,
@@ -101,6 +110,40 @@ export function makeHeavy(charge: number, arms: Arms = 'daggers'): Strike {
   };
 }
 
-export const diveReach = (arms: Arms) => (arms === 'sword' ? C.dive.swordReach : C.dive.reach);
+const RUSH = { knee: 'knee', ram: 'ram', wheel: 'wheel', spring: 'spring', slide: 'slideKick', fly: 'flyKick', wall: 'wallKick' } as const satisfies Record<Rush, keyof typeof C>;
+export const rushNumbers = (kind: Rush) => C[RUSH[kind]];
+
+/** Damage and knockback are what it does without any speed, see `impact`. */
+export function makeRush(kind: Rush): Strike {
+  const n = rushNumbers(kind);
+  return {
+    series: 'rush',
+    rush: kind,
+    arms: 'hands',
+    set: 0,
+    step: 0,
+    finisher: false,
+    side: 1,
+    startup: n.startup * FRAME,
+    active: n.active * FRAME,
+    recovery: n.recovery * FRAME,
+    chain: Math.min(n.recovery, C.combo.chain) * FRAME,
+    damage: n.damage,
+    knock: n.knock,
+    reach: n.reach,
+    arc: n.arc,
+    travel: 0,
+    charge: 0,
+  };
+}
+
+/** How heavy a blow gets at `speed` (m/s): 0 to 1, and what that makes of its damage and knockback. */
+export function impact(speed: number, damage: number, knock: number) {
+  const m = C.momentum;
+  const power = saturate((speed - m.from) / Math.max(0.1, m.full - m.from));
+  return { power, damage: damage * lerp(1, m.most, power), knock: knock + speed * m.push };
+}
+
+export const diveReach = (arms: Arms) => (arms === 'sword' ? C.dive.swordReach : arms === 'hands' ? C.heelDrop.reach : C.dive.reach);
 
 export const strikeTime = (s: Strike) => s.startup + s.active + s.recovery;
