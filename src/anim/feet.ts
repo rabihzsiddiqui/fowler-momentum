@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { C } from '../config';
-import { UP as up, damp, dampTo } from '../core/math';
+import { UP as up, damp, dampTo, smoothstep } from '../core/math';
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import type { BoneHull } from './hull';
@@ -19,10 +19,13 @@ const _ball = new Vector3();
 const _hit = new RayHit();
 const _ahead = new RayHit();
 const KNEE = new Vector3(1, 0, 0);
-/** Toes in front of the ankle (m). */
+/** Toes and heel in front of the ankle (m). */
 const TOE = 0.2;
 /** From the ankle to the ball of her foot. */
 const BALL = new Vector3(0, -(ANKLE - 0.02), 0.125);
+const HEEL = -0.07;
+/** On steps her ankle comes no closer to the hip than this (m). */
+const FOLD = 0.28;
 
 export interface FeetInput {
   pose: Pose;
@@ -107,6 +110,7 @@ export class Feet {
     const { b } = this.sk;
     const cfg = C.feet;
     let drop = 0;
+    let room = Infinity;
 
     for (const k of [0, 1] as const) {
       const foot = this.feet[k];
@@ -164,19 +168,25 @@ export class Feet {
           rise = _hit.point.sub(position).dot(up);
           _o.copy(_hit.normal);
         }
-        // A step under the toes counts as well, or the riser cuts through the foot.
-        _hip.set(0, 0, TOE).applyQuaternion(input.stance).add(foot.goal);
-        if (this.under(world, _hip, input, _ahead) && _ahead.normal.dot(_o) > 0.99) {
-          const toe = _ahead.point.sub(position).dot(up);
-          if (toe - rise > 0.05) rise = toe;
+        // A step under the toes or the heel counts as well, or its edge cuts through the foot.
+        for (const end of [TOE, HEEL]) {
+          _hip.set(0, 0, end).applyQuaternion(input.stance).add(foot.goal);
+          if (!this.under(world, _hip, input, _ahead) || _ahead.normal.dot(_o) < 0.99) continue;
+          const edge = _ahead.point.sub(position).dot(up);
+          if (edge - rise > 0.05) rise = edge;
         }
         if (!contact) {
-          _hip.copy(foot.goal).addScaledVector(input.velocity, 0.05);
+          _hip.copy(foot.goal).addScaledVector(input.velocity, 0.035);
           if (this.under(world, _hip, input, _ahead)) rise = Math.max(rise, _ahead.point.sub(position).dot(up));
+          // The swing itself already lifts it. Both together would bring her knee up to her chest on stairs.
+          const lift = _hip.subVectors(foot.goal, position).dot(up) - ANKLE - 0.05;
+          if (rise > 0 && lift > 0) rise = Math.max(0, rise - lift);
+          const free = _hip.copy(model.pos[k === 0 ? b.thigh_l : b.thigh_r]).applyQuaternion(rotation).dot(up) - ANKLE - lift - FOLD;
+          rise = Math.min(rise, Math.max(0, free));
         }
       }
       // Up at once, so the foot does not swing through the next step. Down in its own time.
-      const quick = contact ? 0.35 : rise * cfg.ground > foot.rise ? 0.2 : 1;
+      const quick = contact || rise * cfg.ground > foot.rise ? 0.2 : 1;
       foot.rise = dampTo(foot.rise, rise * cfg.ground, cfg.groundHalflife * quick, dt);
       foot.normal.lerp(_o, damp(0.03, dt)).normalize();
       foot.goal.addScaledVector(up, foot.rise);
@@ -206,7 +216,11 @@ export class Feet {
       const height = Math.sqrt(Math.max(0.01, reach * reach - (_hip.lengthSq() - above * above)));
       const need = above - height;
       drop = Math.max(drop, need * foot.weight);
+      room = Math.min(room, above);
     }
+    // With her feet on different steps never so low that a leg folds up to her chest. The lower foot leaves its step then.
+    const steps = smoothstep(0.03, 0.15, Math.abs(this.feet[0].rise - this.feet[1].rise));
+    drop = Math.min(drop, Math.max(0, room - FOLD - 0.1) + 1 - steps);
 
     this.drop = dampTo(this.drop, Math.min(drop, 0.45), drop > this.drop ? cfg.pelvisHalflife * 0.5 : cfg.pelvisHalflife, dt);
     _q.copy(rotation).invert();

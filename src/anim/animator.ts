@@ -15,7 +15,6 @@ import { Cape } from './cape';
 import { JUMP_TIMES } from './clips';
 import { Feet } from './feet';
 import { Fighter } from './fighter';
-import { Garment } from './garment';
 import { lowest } from './hull';
 import { Inertializer } from './inertialize';
 import { type KestrelData, Rig } from './kestrel';
@@ -26,6 +25,7 @@ import { Plants, isBelow, plantWeight } from './plants';
 import { type Move, Poser, mirrorChannels, mixChannels, newChannels } from './poser';
 import { Ragdoll } from './ragdoll';
 import { ModelSpace, Pose, type Skeleton } from './skeleton';
+import { type GarmentInput, Skirt } from './skirt';
 import { WallRun } from './wallRun';
 
 type Source = 'run' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll' | 'wall' | 'cling' | 'strike' | 'dodge' | 'dive' | 'hurt' | 'down' | 'rise';
@@ -69,7 +69,7 @@ export class Animator {
   private readonly pose: Pose;
   private readonly blend: Inertializer;
   private readonly air: Airborne;
-  private readonly cloth: Garment;
+  private readonly skirt: Skirt;
   readonly cape: Cape;
   readonly plants: Plants;
   readonly wallRun: WallRun;
@@ -97,12 +97,14 @@ export class Animator {
   private lastYaw = 0;
   private lastY = 0;
   private stepOffset = 0;
+  /** How fast her body climbs with the steps. */
+  private stepSpeed = 0;
+  private footing = 1;
   private readonly pivot = new Spring();
   /** How much each foot belongs to the floor during fight moves, and whether it stands there. */
   private readonly floor: [number, number] = [0, 0];
   private readonly stands: [boolean, boolean] = [false, false];
   private wasPlanted = false;
-  private wasGrounded = false;
   private readonly ankles: [Vector3, Vector3] = [new Vector3(), new Vector3()];
   private readonly soles: [Quaternion, Quaternion] = [new Quaternion(), new Quaternion()];
   /** How far stride warping moved each ankle. Fades when another source takes over. */
@@ -137,7 +139,7 @@ export class Animator {
     this.air = new Airborne(data);
     this.feet = new Feet(this.sk, data.hull);
     this.body = new BodyLayer(this.sk);
-    this.cloth = new Garment(this.sk);
+    this.skirt = new Skirt(this.sk, data.scene);
     this.plants = new Plants(this.sk);
     this.wallRun = new WallRun(this.sk);
     const { b } = this.sk;
@@ -274,7 +276,7 @@ export class Animator {
     this.blend.reset();
     this.body.reset();
     this.feet.reset();
-    this.cloth.reset();
+    this.skirt.reset();
     this.cape.reset();
     this.plants.clear();
     this.fighter.reset();
@@ -290,7 +292,8 @@ export class Animator {
     this.lastVel.set(0, 0, 0);
     this.lastYaw = c.yaw;
     this.lastY = c.pos.y;
-    this.stepOffset = 0;
+    this.stepOffset = this.stepSpeed = 0;
+    this.footing = 1;
   }
 
   update(c: Character, view: View, events: readonly SimEvent[], world: CollisionWorld, dt: number): void {
@@ -331,7 +334,10 @@ export class Animator {
       this.gait.run = 1;
     } else this.gait.advance(dt, grounded ? forward : 0, grounded ? left : 0);
     if (this.source === 'air') {
+      const was = this.air.time;
       this.air.evaluate(this.pose, view.vel.y, this.dropBelow(world, view.pos), c.jumped, dt);
+      // A step that comes up below her makes the fall shorter at once, and the clip skips ahead.
+      if (this.air.time - was > dt + 0.04) this.blend.transition(0.06);
       this.leap(view);
     } else if (this.source === 'settle') {
       this.settleTime += dt;
@@ -399,7 +405,7 @@ export class Animator {
     this.rest(c, dt);
 
     const standing = grounded && (this.source === 'run' || this.source === 'settle' || planted);
-    this.place(view, grounded, dt, c);
+    this.place(view, grounded, dt, c, world);
     this.position.addScaledVector(this.surface, this.lift);
     this.plants.reach(this.model, this.position, this.rotation, dt);
     this.feet.update(
@@ -431,20 +437,18 @@ export class Animator {
 
     this.around.setFromCenterAndSize(_v.copy(this.position).setY(this.position.y + 0.8), _w.set(3, 3.4, 3));
     const solids = world.query(this.around);
-    this.cloth.update(
-      {
-        pose: this.pose,
-        model: this.model,
-        position: this.position,
-        rotation: this.rotation,
-        velocity: view.vel,
-        velocityStep: step,
-        solids,
-        loose: this.source === 'roll' || this.source === 'down' ? 0.2 : 1,
-        whip: this.fighter.swing ? C.chain.cloth : 1,
-      },
-      dt,
-    );
+    const cloth: GarmentInput = {
+      pose: this.pose,
+      model: this.model,
+      position: this.position,
+      rotation: this.rotation,
+      velocity: view.vel,
+      velocityStep: step,
+      solids,
+      loose: this.source === 'roll' || this.source === 'down' ? 0.2 : 1,
+      whip: this.fighter.swing ? C.chain.cloth : 1,
+    };
+    this.skirt.update(cloth, dt, this.source === 'down');
 
     // The cape hangs over everything else, so it comes last.
     this.cape.update(
@@ -677,16 +681,53 @@ export class Animator {
     this.pose.blend(out, w);
   }
 
-  /** Puts the model at her feet, tilted by the lean, with step edges smoothed out. */
-  private place(view: View, grounded: boolean, dt: number, c: Character): void {
-    // The simulation climbs a step in one tick. Hide everything the slope does not explain.
-    const expected = grounded ? c.grade() * view.speed * dt : 0;
+  /**
+   * The simulation climbs a step in one tick. Her body follows the slope that the steps make, seen over half a
+   * metre in front of her and behind her, so that she neither sinks into a flight of stairs nor jumps with each step.
+   */
+  private climb(view: View, grounded: boolean, dt: number, world: CollisionWorld): void {
+    const { pos, vel, speed } = view;
+    if (!grounded) {
+      this.stepOffset *= 1 - damp(C.feet.stepSmooth, dt);
+      this.stepSpeed = this.footing = 0;
+      this.lastY = pos.y;
+      return;
+    }
     // The last bit of a fall is no step.
-    if (grounded && this.wasGrounded) this.stepOffset -= view.pos.y - this.lastY - expected;
-    this.wasGrounded = grounded;
-    this.lastY = view.pos.y;
-    this.stepOffset *= 1 - damp(C.feet.stepSmooth, dt);
-    if (Math.abs(this.stepOffset) > 0.6) this.stepOffset = 0.6 * Math.sign(this.stepOffset);
+    if (this.footing === 0) this.lastY = pos.y;
+    // Right after a landing only the step she landed on counts.
+    this.footing = Math.min(1, this.footing + dt / 0.1);
+    let slope = pos.y;
+    const moving = smoothstep(0.6, 3, speed) * this.footing;
+    if (moving > 0) {
+      let sum = pos.y;
+      let weight = 1;
+      for (const way of [1, -1]) {
+        let y = pos.y;
+        for (let i = 1; i < 8; i++) {
+          const away = i / 16;
+          _v.copy(pos).addScaledVector(vel, (way * away) / speed).setY(pos.y + 0.8);
+          // A wall or a drop is no step. The ground goes on as it was.
+          if (world.down(_v, 1.6, _hit) && _hit.normal.y > 0.6 && Math.abs(_hit.point.y - y) < C.body.step + 0.02) y = _hit.point.y;
+          sum += y * (1 - away * 2);
+          weight += 1 - away * 2;
+        }
+      }
+      slope = lerp(pos.y, sum / weight, moving);
+    }
+    // Follows with a speed of its own, so it does not lag behind on long stairs.
+    const w = (2 * Math.LN2) / Math.max(C.feet.stepSmooth, 1e-3);
+    const off = slope - (this.lastY + this.stepOffset);
+    const j = -this.stepSpeed - w * off;
+    const e = Math.exp(-w * dt);
+    this.stepOffset = clamp(slope - (off + j * dt) * e - pos.y, -0.6, 0.6);
+    this.stepSpeed = (this.stepSpeed - w * j * dt) * e;
+    this.lastY = pos.y;
+  }
+
+  /** Puts the model at her feet, tilted by the lean, with step edges smoothed out. */
+  private place(view: View, grounded: boolean, dt: number, c: Character, world: CollisionWorld): void {
+    this.climb(view, grounded, dt, world);
 
     const flat = LYING.has(this.source);
     if (!grounded || flat || this.source === 'trick' || FIGHT.has(this.source)) this.body.relax(dt);

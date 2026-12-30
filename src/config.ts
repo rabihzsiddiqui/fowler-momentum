@@ -297,9 +297,11 @@ const schema = {
     halflife: [0.11, 0.01, 0.5, 0.005, 'Settle half-life at the hem (s)'],
     bounce: [0.3, 0, 0.9, 0.01, 'Springiness'],
     legs: [1, 0, 1, 0.01, 'Skirt follows moved legs'],
-    legRadius: [0.11, 0, 0.2, 0.001, 'Leg thickness for the skirt (m)'],
     push: [0.012, 0.001, 0.1, 0.001, 'Gives way to a leg, half-life (s)'],
     gap: [0.03, 0, 0.1, 0.005, 'Stays off floors and walls by (m)'],
+    legGap: [0.012, 0, 0.05, 0.001, 'Skirt stays off her legs by (m)'],
+    splay: [0.5, 0, 1.5, 0.05, 'Skirt spreads where it meets the ground'],
+    fall: [1, 0.2, 4, 0.05, 'Skirt falls back after a push, times slower'],
   },
   cape: {
     length: [1.3, 0.8, 1.8, 0.01, 'Length (m)'],

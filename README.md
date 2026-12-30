@@ -73,7 +73,7 @@ Each drawn frame goes through these steps in `src/anim/animator.ts`:
 3. Body layers: lean, counter swing, trailing limbs, knee bend
 4. Foot locking and leg IK
 5. Planted hands and feet for tricks, with the body moved until the arms reach
-6. Skirt: baked movement plus trailing, hanging, leg contact and solid geometry
+6. Skirt: baked movement plus trailing, hanging, leg contact and solid geometry. It keeps the drawn cloth itself off her legs, steps and slopes, not only its bones
 7. Cape: real cloth (`src/anim/cape.ts`), sewn to her suit around the collar, that slides over her body, the skirt, the ground and walls
 
 Tricks have no baked clip. They are key poses in `src/anim/moves.ts`, written in body language (bend, turn, lean, lift, elbow) and mirrored for the other side. The simulation fixes the contact points when a trick starts, and hands and feet are pinned to them.
@@ -176,6 +176,7 @@ A full review of the game found 50 problems. All of them are fixed, and `tests/r
 - Soles are measured on the real outline of her boots. Landings touch the ground at once, stairs no longer cut through her toes, even at a sprint.
 - At a sprint the sole still passes about 2 cm above the stone while it is planted. A pivot slides for a few frames.
 - Skirt and cape stay outside of the ground in slides and rolls. Her thighs no longer come through the skirt in jumps.
+- The skirt lies over steps and slopes instead of cutting through them. On stairs her body rides the slope of the flight, so it no longer sinks into it and her knees stay below her chest.
 - Hands and knees stay outside of the wall when she catches a ledge, and hops no longer yank her body to the edge.
 
 **Camera**
