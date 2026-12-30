@@ -302,14 +302,15 @@ export class LockMark {
 /** Short lights: hits, casts and blasts. */
 export class Flashes {
   readonly object = new Group();
-  private readonly pool: { mesh: Mesh<PlaneGeometry, ShaderMaterial>; age: number; life: number; size: number }[] = [];
+  private readonly pool: { mesh: Mesh<PlaneGeometry, ShaderMaterial>; age: number; life: number; size: number; vel: Vector3 }[] = [];
 
-  add(at: Vector3, color: number, size: number, life: number, star = 0): void {
+  /** `vel` for a flash on something that moves. */
+  add(at: Vector3, color: number, size: number, life: number, star = 0, vel: Vector3 | null = null): void {
     let f = this.pool.find((f) => f.age >= f.life);
     if (!f) {
       if (this.pool.length > 14) f = this.pool.reduce((a, b) => (a.age / a.life > b.age / b.life ? a : b));
       else {
-        f = { mesh: new Mesh(halo, glowMaterial(color)), age: 0, life: 1, size: 1 };
+        f = { mesh: new Mesh(halo, glowMaterial(color)), age: 0, life: 1, size: 1, vel: new Vector3() };
         f.mesh.frustumCulled = false;
         f.mesh.renderOrder = 7;
         this.pool.push(f);
@@ -319,6 +320,8 @@ export class Flashes {
     f.age = 0;
     f.life = life;
     f.size = size;
+    if (vel) f.vel.copy(vel);
+    else f.vel.set(0, 0, 0);
     f.mesh.position.copy(at);
     f.mesh.material.uniforms.color.value.set(color);
     f.mesh.material.uniforms.star.value = star;
@@ -330,6 +333,7 @@ export class Flashes {
       const t = f.age / f.life;
       f.mesh.visible = t < 1;
       if (t >= 1) continue;
+      f.mesh.position.addScaledVector(f.vel, dt);
       f.mesh.scale.setScalar(f.size * (0.55 + 0.45 * Math.min(1, t * 4)) * (1 - 0.35 * t));
       f.mesh.material.uniforms.light.value = (1 - t) ** 1.5;
     }

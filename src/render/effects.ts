@@ -11,14 +11,14 @@ import type { SimEvent } from '../sim/events';
 import type { View } from '../sim/view';
 import type { Weapon } from './weapon';
 import type { Opponents } from './opponents';
-import { BLUE, GOLD } from './colors';
+import { BLUE, GOLD, PALE } from './colors';
 import { Trails } from './trails';
 import { Sparks } from './sparks';
+import { Joining } from './joining';
 import type { Shimmer } from './shimmer';
 import { FLYING, LANDED, SpellLights } from './spellLight';
 import { Flashes, HeldOrb, LIGHT, LockMark, Shocks, Spells, Ward } from './spells';
 
-const PALE = 0xcfe2ff;
 const FIRE = 0xff5a1f;
 const DUST = 0x5d6379;
 
@@ -47,6 +47,7 @@ export class Effects {
   private readonly trails: Trails;
   /** What all of it throws on the stone and on everybody around. */
   readonly lights: SpellLights;
+  private readonly joining: Joining;
   private readonly orbs = new Map<Foe, HeldOrb>();
   private readonly top = new Vector3();
   private marked: Foe | null = null;
@@ -57,11 +58,14 @@ export class Effects {
     private readonly animator: Animator,
     /** What she holds in her left and in her right hand. */
     private readonly weapons: () => readonly [Weapon | null, Weapon | null],
+    daggers: readonly [Weapon, Weapon],
+    sword: Weapon,
     private readonly opponents: Opponents,
     private readonly shimmer: Shimmer,
   ) {
     this.trails = new Trails(animator);
     this.lights = new SpellLights(battle.world);
+    this.joining = new Joining(daggers, sword, this.sparks, this.flashes, this.lights);
     this.object.add(this.dust.object, this.sparks.object, this.spells.object, this.ward.object, this.mark.object, this.flashes.object, this.shocks.object, this.trails.object);
   }
 
@@ -294,6 +298,8 @@ export class Effects {
     this.clock += dt;
 
     this.trails.update(player, view, this.weapons(), eye, dt);
+
+    this.joining.update(this.animator.fighter.fusion, view.vel, dt);
 
     // Light streams into the daggers while she charges.
     if (player.state === 'charge' && dt > 0) {

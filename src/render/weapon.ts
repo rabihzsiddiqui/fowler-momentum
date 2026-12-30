@@ -98,7 +98,7 @@ function profile(kind: WeaponKind, u: number): { y: number; back: number; edge: 
 }
 
 /** Steel from the back to the start of the bevel, and the bright cutting edge. */
-function blade(kind: WeaponKind): { steel: BufferGeometry; edge: BufferGeometry; line: BufferGeometry } {
+function blade(kind: WeaponKind, marks = kind): { steel: BufferGeometry; edge: BufferGeometry; line: BufferGeometry } {
   const { outline, thick } = BLADE[kind];
   const [from, to] = [outline[0][0], outline[outline.length - 1][0]];
   const steps: number[] = [];
@@ -125,7 +125,7 @@ function blade(kind: WeaponKind): { steel: BufferGeometry; edge: BufferGeometry;
       const w = p.edge - p.back;
       return new Vector3(side * (thick * (1 - 0.75 * u ** 3) * 0.78 + 0.0004), p.y, p.back + w * (0.47 + off));
     };
-    const n = kind === 'sword' ? 64 : 40;
+    const n = marks === 'sword' ? 64 : 40;
     const wave = (u: number) => (u < 0.55 ? 0 : 0.13 * Math.sin(((u - 0.55) / 0.37) * Math.PI * (kind === 'sword' ? 9 : 6)) * (1 - (u - 0.55) / 0.5));
     for (const s of [1, -1]) {
       const pts: Vector3[][] = [];
@@ -190,6 +190,17 @@ function turned(rings: readonly (readonly [along: number, radius: number])[], si
   return fromPoints(pos);
 }
 
+/**
+ * The blade of the sword, which can also take the shape of a dagger, since both are drawn with the same places
+ * along the blade.
+ */
+function longBlade(): ReturnType<typeof blade> {
+  const long = blade('sword');
+  const short = blade('dagger', 'sword');
+  for (const part of ['steel', 'edge', 'line'] as const) long[part].morphAttributes.position = [short[part].getAttribute('position')];
+  return long;
+}
+
 const GRIP = { from: -72, to: 88, radius: 27 };
 const GUARD_AT = 128;
 const POMMEL_AT = -106;
@@ -229,6 +240,12 @@ function hilt() {
   };
 }
 
+/** The point of a blade. */
+function middle(kind: WeaponKind): Vector3 {
+  const end = profile(kind, 1);
+  return new Vector3(0, end.y, (end.back + end.edge) / 2);
+}
+
 const BLUE = new Color(0x2f7bff);
 const SKY = new Color(0x4fb0ff);
 
@@ -245,13 +262,16 @@ export class Weapon {
   private readonly steel = new MeshStandardMaterial({ color: 0xaab4c2, metalness: 0.9, roughness: 0.34, flatShading: true, vertexColors: true, emissive: BLUE.clone(), emissiveIntensity: 0 });
   private readonly edge = new MeshStandardMaterial({ color: 0x8fd0ff, metalness: 0.4, roughness: 0.2, emissive: SKY.clone(), emissiveIntensity: 0.6 });
   private readonly point: Vector3;
+  /** The point while the sword is only as long as a dagger. */
+  private readonly near = middle('dagger');
+  private readonly blade: Mesh[];
   private static hilt: ReturnType<typeof hilt> | null = null;
   private static readonly blades = new Map<WeaponKind, ReturnType<typeof blade>>();
 
   constructor(readonly kind: WeaponKind, grip: Grip) {
     const h = (Weapon.hilt ??= hilt());
     let b = Weapon.blades.get(kind);
-    if (!b) Weapon.blades.set(kind, (b = blade(kind)));
+    if (!b) Weapon.blades.set(kind, (b = kind === 'sword' ? longBlade() : blade(kind)));
     const parts = [
       new Mesh(b.steel, this.steel),
       new Mesh(b.edge, this.edge),
@@ -266,24 +286,25 @@ export class Weapon {
       m.frustumCulled = false;
     }
     this.object.add(...parts);
+    this.blade = parts.slice(0, 3);
     this.object.position.copy(grip.center);
     const x = new Vector3().crossVectors(grip.axis, grip.edge);
     this.object.quaternion.copy(new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, grip.axis, grip.edge)));
-    const end = profile(kind, 1);
-    this.point = new Vector3(0, end.y, (end.back + end.edge) / 2);
+    this.point = middle(kind);
   }
 
-  /** `here` 0 to 1 lets it appear and dissolve, `glow` 0 to 1 is gathered light. */
-  update(here: number, glow: number): void {
+  /** `here` 0 to 1 lets it appear and dissolve, `glow` 0 to 1 is gathered light, `grown` 0 to 1 is how far a dagger has become the sword. */
+  update(here: number, glow: number, grown = 1): void {
     this.object.visible = here > 0.01;
     if (!this.object.visible) return;
-    const s = (0.55 + 0.45 * here) * (this.kind === 'sword' ? C.weapons.sword : C.weapons.daggers);
+    const s = (0.55 + 0.45 * here) * (this.kind === 'sword' ? lerp(C.weapons.daggers, C.weapons.sword, grown) : C.weapons.daggers);
     this.object.scale.set(s * here ** 0.5, s, s * here ** 0.5);
     this.steel.emissiveIntensity = (1 - here) * 3 + glow * 1.3;
     this.edge.emissiveIntensity = C.weapons.edge + glow * 3 + (1 - here) * 3;
     this.gem.emissiveIntensity = 0.7 + glow * 6 + (1 - here) * 4;
     this.object.updateWorldMatrix(true, false);
-    this.localTip.copy(this.point).applyMatrix4(this.object.matrix);
+    if (this.kind === 'sword') for (const m of this.blade) m.morphTargetInfluences![0] = 1 - grown;
+    this.localTip.lerpVectors(this.near, this.point, grown).applyMatrix4(this.object.matrix);
     this.localBase.set(0, (GUARD_AT + 60) * HILT, 0).applyMatrix4(this.object.matrix);
     this.tip.copy(this.localTip).applyMatrix4(this.object.parent!.matrixWorld);
     this.base.copy(this.localBase).applyMatrix4(this.object.parent!.matrixWorld);

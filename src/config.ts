@@ -702,6 +702,7 @@ const schema = {
     daggers: [0.92, 0.5, 2, 0.01, 'Size of the daggers'],
     sword: [1, 0.5, 2, 0.01, 'Size of the sword'],
     edge: [0.6, 0, 4, 0.05, 'Light along the edges'],
+    fuse: [0.5, 0.05, 2, 0.01, 'Daggers fuse into the sword in (s)'],
   },
   chain: {
     hips: [0.08, 0, 0.2, 0.002, 'Hips run ahead of the blade by (s)'],

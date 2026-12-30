@@ -106,7 +106,7 @@ export class Game {
     this.animator.rig.bones[this.animator.sk.b.hand_r].add(this.daggers[1].object, this.sword.object);
     dress(this.animator.rig.object);
     seeThrough(this.animator.rig.object);
-    this.effects = new Effects(this.battle, this.animator, () => (this.player.fight.arms === 'sword' ? [null, this.sword] : this.player.fight.arms === 'daggers' ? this.daggers : [null, null]), this.opponents, this.stage.shimmer);
+    this.effects = new Effects(this.battle, this.animator, () => (this.player.fight.arms === 'hands' ? [null, null] : this.animator.fighter.fusion.one ? [null, this.sword] : this.daggers), this.daggers, this.sword, this.opponents, this.stage.shimmer);
     this.gates = new Gates(this.course);
     this.stirring = new Stirring(this.world);
     this.stage.scene.add(this.effects.object, this.gates.object);
@@ -255,8 +255,10 @@ export class Game {
     this.animator.update(player, view, player.events, this.world, dt);
     this.opponents.update(this.battle, this.world, view.pos, alpha, dt, this.loop.hold > 0 ? saturate(this.loop.hold / this.stopped) : 0);
     const { fighter } = this.animator;
-    this.daggers.forEach((d, k) => d.update(fighter.daggers[k], fighter.glow));
-    this.sword.update(fighter.sword, fighter.glow);
+    const { fusion } = fighter;
+    const glow = Math.max(fighter.glow, fusion.light);
+    this.daggers.forEach((d, k) => d.update(fighter.daggers[k], glow));
+    this.sword.update(fighter.sword, glow, fusion.grown);
     for (const e of player.events) {
       this.effects.handle(e, view);
       this.stirring.handle(e, view);
