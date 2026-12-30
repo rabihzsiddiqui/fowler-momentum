@@ -89,7 +89,7 @@ export class Fight {
     this.sinceBlock += dt;
     this.mercy = Math.max(0, this.mercy - dt);
     this.truce = Math.max(0, this.truce - dt);
-    this.attackBuffer = intent.attack ? C.combo.buffer : Math.max(0, this.attackBuffer - dt);
+    this.attackBuffer = intent.attack ? Math.max(C.combo.buffer, dt) : Math.max(0, this.attackBuffer - dt);
     this.held = intent.attackHeld ? this.held + dt : 0;
     if (intent.spell) this.spell = SPELLS[intent.spell - 1];
     this.castBuffer = intent.cast || intent.spell ? 0.2 : Math.max(0, this.castBuffer - dt);
@@ -99,12 +99,16 @@ export class Fight {
     this.health = Math.min(C.kestrel.health, this.health);
     if (!this.beaten && this.sinceHurt > C.kestrel.regenDelay) this.health = Math.min(C.kestrel.health, this.health + C.kestrel.regen * dt);
     this.guard = Math.min(C.guard.strength, this.guard);
-    if (this.sinceBlock > C.guard.delay) this.guard = Math.min(C.guard.strength, this.guard + C.guard.recover * dt);
+    if (this.sinceBlock > C.guard.delay && c.state !== 'guard') this.guard = Math.min(C.guard.strength, this.guard + C.guard.recover * dt);
 
     if (intent.style) {
       this.style = this.style === 'lock' ? 'light' : 'lock';
       this.unlock(c);
       this.asked = null;
+      if (this.style === 'light' && (c.state === 'guard' || c.state === 'charge')) {
+        this.charge = 0;
+        c.go('ground');
+      }
       c.events.push({ type: 'style', style: this.style });
     }
     this.watch(c);

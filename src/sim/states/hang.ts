@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { C } from '../../config';
 import { UP, yawOf } from '../../core/math';
+import { RayHit } from '../../physics/colliders';
 import type { Character, State } from '../character';
 import { WarpPath } from '../path';
 import { type Edge, findEdge, hasRoom, leftAlong, onEdge } from '../probes';
@@ -10,6 +11,7 @@ const _dir = new Vector3();
 const _p = new Vector3();
 const _v = new Vector3();
 const HAND = 0.23;
+const _low = new RayHit();
 
 const hangPoint = (edge: Vector3, out: Vector3) => edge.clone().addScaledVector(out, C.ledge.wallGap).addScaledVector(UP, -C.ledge.hangDrop);
 
@@ -37,7 +39,7 @@ export const hang: State = {
       if (Math.abs(side) > 0.45 && cfg.shimmy > 0) {
         const s = Math.sign(side);
         _p.copy(h.edge).addScaledVector(left, s * cfg.shimmy * dt);
-        if (onEdge(c, _v.copy(_p).addScaledVector(left, s * 0.36), h.out, h.edge.y)) {
+        if (onEdge(c, _v.copy(_p).addScaledVector(left, s * 0.36), h.out, h.edge.y) && hasRoom(c, _v.copy(hangPoint(_p, h.out)).setY(h.edge.y - 1.5), 1.2)) {
           c.vel.copy(left).multiplyScalar(s * cfg.shimmy);
           h.edge.copy(_p);
           // Hands walk along the edge one after the other.
@@ -99,6 +101,8 @@ export function airLedge(c: Character): boolean {
     if (apex > edge.point.y - 0.05) return false;
   }
   if (edge.height < C.vault.maxHeight * 0.9) return tryMantle(c, edge);
+  // No room for her legs between the edge and the ground: climb instead of hanging.
+  if (c.world.down(_p.copy(hangPoint(edge.point, edge.out)).setY(edge.point.y - 0.5), C.ledge.hangDrop - 0.6, _low)) return tryMantle(c, edge);
   if (!hasRoom(c, _p.copy(hangPoint(edge.point, edge.out)).setY(edge.point.y - 1.5), 1.2)) return false;
 
   const left = leftAlong(edge.out);

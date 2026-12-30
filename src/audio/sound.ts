@@ -42,11 +42,16 @@ export class Sound {
 
   constructor(private readonly ears: PerspectiveCamera) {
     // Browsers only allow sound after the player did something.
-    const wake = () => {
-      this.ctx ??= this.open();
-      if (this.ctx?.state === 'suspended') void this.ctx.resume();
-    };
-    for (const type of ['pointerdown', 'keydown'] as const) addEventListener(type, wake);
+    for (const type of ['pointerdown', 'keydown'] as const) addEventListener(type, () => this.wake());
+    // Nothing draws in a hidden tab, so nothing would end a sound that is being held.
+    document.addEventListener('visibilitychange', () => void (document.hidden ? this.ctx?.suspend() : this.ctx?.resume()));
+  }
+
+  /** Call when the player did something. */
+  wake(): void {
+    if (document.hidden) return;
+    this.ctx ??= this.open();
+    if (this.ctx?.state === 'suspended') void this.ctx.resume();
   }
 
   private open(): AudioContext | null {
@@ -147,6 +152,10 @@ export class Sound {
     if (!this.ctx || this.ctx.state !== 'running' || C.sound.volume <= 0) return;
     this.out.gain.value = C.sound.volume;
     switch (e.type) {
+      case 'respawn':
+        // The arena is filled again, so nobody is left to finish a wind-up.
+        for (const gain of this.winding.values()) gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
+        return this.winding.clear();
       case 'lock':
         if (e.on) {
           this.ring(null, 1180, 0.1, 0.12);

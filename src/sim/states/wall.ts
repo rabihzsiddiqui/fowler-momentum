@@ -100,11 +100,11 @@ export function airWall(c: Character): boolean {
 /** Will she reach a wall within the next moment? Then a jump press waits for it. */
 export function wallAhead(c: Character): boolean {
   const speed = c.speed;
-  if (speed < 2 || C.wallJump.early <= 0) return false;
+  if (speed < 2 || C.wallJump.early <= 0 || c.intent.move.lengthSq() < 0.09) return false;
   _p.copy(c.pos).setY(c.pos.y + CHEST);
   _v.copy(c.vel).setY(0).normalize();
   if (!c.world.sphereCast(_p, _v, 0.15, speed * C.wallJump.early + C.wallRun.reach, _hit)) return false;
-  if (!_hit.collider?.surface.wallRun || Math.abs(_hit.normal.y) > 0.25) return false;
+  if (!_hit.collider?.surface.wallRun || Math.abs(_hit.normal.y) > 0.25 || c.intent.move.dot(_hit.normal) > 0.45) return false;
   return !(c.lastWall && c.lastWall.collider === _hit.collider && c.lastWall.normal.dot(_hit.normal) > 0.7);
 }
 

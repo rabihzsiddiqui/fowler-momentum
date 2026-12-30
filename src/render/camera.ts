@@ -13,6 +13,10 @@ const _right = new Vector3();
 const UP = new Vector3(0, 1, 0);
 /** Height above her feet that is free even while she slides. */
 const LOW = 0.5;
+/** Below this she has fallen off the island (m). */
+const LOST = -2.5;
+/** Looks this far ahead of her for something low (s). While she stands only right here, or every roof edge would count. */
+const AHEAD = { low: [0, 0.08, 0.16], up: [0] } as const;
 const _hit = new RayHit();
 
 export interface CameraSubject {
@@ -21,6 +25,8 @@ export interface CameraSubject {
   vel: Vector3;
   speed: number;
   grounded: boolean;
+  /** Sliding or rolling. */
+  low: boolean;
   /** Extra roll in radians, for wall runs. */
   roll: number;
   /** Feet of the locked opponent, or null. */
@@ -60,6 +66,8 @@ export class FollowCamera {
   private under = 0;
   private lowest = 1;
   private fov = 62;
+  /** What it looks at. */
+  private readonly gaze = new Vector3();
 
   /** A new target was picked. */
   acquire(): void {
@@ -91,6 +99,11 @@ export class FollowCamera {
 
   update(subject: CameraSubject, input: Input, world: CollisionWorld, dt: number): void {
     const cfg = C.camera;
+    if (subject.pos.y < LOST) {
+      // It stays up at the edge and watches her fall, instead of following her into the rock.
+      this.camera.lookAt(this.gaze.lerp(subject.pos, damp(0.09, dt)));
+      return;
+    }
     this.follow.x = dampTo(this.follow.x, subject.pos.x, cfg.followXZ, dt);
     this.follow.z = dampTo(this.follow.z, subject.pos.z, cfg.followXZ, dt);
     this.follow.y = dampTo(this.follow.y, subject.pos.y, subject.grounded ? cfg.followY : cfg.followY * 0.7, dt);
@@ -116,7 +129,11 @@ export class FollowCamera {
     // Under beams and in tunnels it comes down to her and looks along the ground.
     const high = lerp(cfg.height, C.lockCamera.height, lock) - LOW;
     _pivot.copy(this.follow).addScaledVector(this.ahead, 1 - lock).setY(Math.max(this.follow.y, subject.pos.y - 0.2) + LOW);
-    let roof = world.sphereCast(_pivot, UP, 0.2, high, _hit) ? Math.max(0, _hit.distance - 0.1) : high;
+    let roof = high;
+    for (const t of subject.low ? AHEAD.low : AHEAD.up) {
+      _focus.copy(_pivot).addScaledVector(subject.vel, t);
+      if (world.sphereCast(_focus, UP, 0.2, high, _hit)) roof = Math.min(roof, Math.max(0, _hit.distance - 0.1));
+    }
     if (roof < high * 0.6) {
       this.lowest = this.under > 0 ? Math.min(this.lowest, roof) : roof;
       this.under = 0.5;
@@ -132,6 +149,14 @@ export class FollowCamera {
     _pivot.copy(this.follow).addScaledVector(this.ahead, 1 - lock);
     _pivot.y += LOW + this.head + this.dip.x * (1 - this.tight);
     _pivot.addScaledVector(_right, cfg.shoulder * (1 - lock));
+    // The point it looks at leads her, but stays on her side of every wall.
+    _focus.set(subject.pos.x, _pivot.y, subject.pos.z);
+    _dir.subVectors(_pivot, _focus);
+    const lead = _dir.length();
+    if (lead > 1e-3) {
+      _dir.multiplyScalar(1 / lead);
+      if (world.sphereCast(_focus, _dir, 0.26, lead, _hit)) _pivot.copy(_focus).addScaledVector(_dir, _hit.distance);
+    }
     // The point it looks at slides towards the target, but never through a wall.
     _dir.copy(this.between).multiplyScalar(lock * this.room);
     const slide = _dir.length();
@@ -142,7 +167,7 @@ export class FollowCamera {
 
     const want = lerp(cfg.distance + this.pull, C.lockCamera.distance + this.apart * C.lockCamera.spread, lock) + this.backOff.x * C.lockCamera.heavyPull;
     let arm = want;
-    if (world.sphereCast(_pivot, _back, lerp(0.2, 0.14, this.tight), want, _hit)) arm = Math.max(0.6, _hit.distance);
+    if (world.sphereCast(_pivot, _back, lerp(0.2, 0.14, this.tight), want, _hit)) arm = Math.max(0.12, _hit.distance);
     // With a wall at her back it looks at her instead of the middle, so she stays in the picture.
     this.room = dampTo(this.room, clamp((arm / want) * 1.6 - 0.6, 0, 1), 0.12, dt);
     // In fast when something is in the way, out slowly afterwards.
@@ -151,7 +176,7 @@ export class FollowCamera {
     const cam = this.camera;
     cam.position.copy(_pivot).addScaledVector(_back, this.arm).add(this.shaken);
     cam.up.set(0, 1, 0).addScaledVector(_right, this.roll.x);
-    cam.lookAt(_focus.copy(_pivot).addScaledVector(this.shaken, 0.4));
+    cam.lookAt(this.gaze.copy(_pivot).addScaledVector(this.shaken, 0.4));
     if (Math.abs(cam.fov - this.fov) > 1e-3) {
       cam.fov = this.fov;
       cam.updateProjectionMatrix();

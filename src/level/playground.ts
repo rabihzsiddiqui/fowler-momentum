@@ -43,7 +43,7 @@ const gate = (name: string, x: number, y: number, z: number, yaw: number, width:
 /** One lap, in order. The first gate is the start and the finish. The way out of the arena opens with a hit. */
 export const LAP: readonly Gate[] = [
   gate('Start', -44, 0, -34, 0, 10, 6),
-  gate('Rooftops', -37.5, 2.5, 60, 90, 9),
+  gate('Rooftops', -33.5, 2.65, 60, 90, 6),
   gate('Gaps', -1.5, 5, 60, 90, 6),
   gate('Vault line', 68, 5, 55, 180, 8),
   gate('Ledges', 68, 0, -12.5, 180, 8),
@@ -71,7 +71,8 @@ function sprint(b: LevelBuilder): void {
   for (let i = 0; i <= 10; i++) {
     const z = -50 + i * 10;
     b.box(-44, 0, z, 11, 0.012, 0.14, 'accent', { ghost: true });
-    b.label(String(i * 10), -40, 0.02, z + 1.1, 0, 1.4);
+    // The stairs begin right behind the last line.
+    b.label(String(i * 10), -40, 0.02, z + (i < 10 ? 1.1 : -1.1), 0, 1.4);
     for (const x of [-50, -38]) b.box(x, 0, z, 0.5, i % 5 === 0 ? 3.4 : 1.8, 0.5, 'trim', { climb: false });
   }
 }
@@ -328,6 +329,7 @@ function lights(b: LevelBuilder): void {
     b.box(x, y, z, 0.62, 0.16, 0.62, 'trim', { climb: false });
     b.box(x, y + 0.16, z, 0.36, 0.7, 0.36, 'trim', { climb: false });
     b.lamp('brazier', x, y + 0.86, z, power, undefined, 11);
+    b.pillar(x, y + 0.86, z, 0.46, 0.28);
   };
   // Sprint, on top of the marker posts
   for (let i = 0; i <= 10; i++) if (i % 2 === 0 || i === 5) for (const x of [-50, -38]) b.lamp('lantern', x, i % 5 === 0 ? 3.4 : 1.8, -50 + i * 10, 1.25, undefined, 10);
@@ -353,9 +355,11 @@ function lights(b: LevelBuilder): void {
   for (const x of [63.2, 72.8]) post(x, 0, -17.5, 2.6);
   fire(64.6, LEDGES[2], -29.7);
   fire(71.4, LEDGES[2], -29.7);
-  b.banner(68, LEDGES[1] - 0.25, -23.93, 0, 1.2, 2.4);
-  b.banner(65.4, LEDGES[2] - 0.25, -28.93, 0, 1.2, 2.8);
-  b.banner(70.6, LEDGES[2] - 0.25, -28.93, 0, 1.2, 2.8);
+  // Beside the way up, so she never hangs in the cloth
+  for (const x of [65.4, 70.6]) {
+    b.banner(x, LEDGES[1] - 0.25, -23.93, 0, 1.2, 2.4);
+    b.banner(x, LEDGES[2] - 0.25, -28.93, 0, 1.2, 2.8);
+  }
   // Wall runs: the runes light their surroundings
   for (const z of [-39, -43, -47]) for (const x of [66.6, 69.4]) b.lamp('glow', x, LEDGES[2] + 1.8, z, 0.55, undefined, 6);
   for (const a of [102, 124, 146, 168]) b.lamp('glow', BEND.x + Math.sin(a * DEG) * (BEND.inner - 0.8), LEDGES[2] + 1.8, BEND.z + Math.cos(a * DEG) * (BEND.inner - 0.8), 0.55, undefined, 6);

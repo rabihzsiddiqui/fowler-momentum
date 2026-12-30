@@ -47,7 +47,7 @@ export const air: State = {
     c.peakY = Math.max(c.peakY, c.pos.y);
 
     // A foot that clears the edge by a little still counts, which makes near misses land.
-    if (vel.y <= 0 && c.probeGround(C.body.step * 0.8, 0.02)) c.land();
+    if (vel.y <= 0 && c.probeGround(C.body.step + 0.02, 0.02)) c.land();
   },
 };
 

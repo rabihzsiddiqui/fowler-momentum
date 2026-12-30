@@ -22,6 +22,7 @@ import { Effects } from './render/effects';
 import { Gates } from './render/gates';
 import { LapClock } from './render/lapClock';
 import { Opponents } from './render/opponents';
+import { CLEAR, seeThrough } from './render/seeThrough';
 import { Stage } from './render/stage';
 import type { Character } from './sim/character';
 import { Battle } from './sim/combat/battle';
@@ -85,16 +86,18 @@ export class Game {
     this.daggers = [new Dagger(grips[0]), new Dagger(grips[1])];
     this.animator.rig.bones[this.animator.sk.b.hand_l].add(this.daggers[0].object);
     this.animator.rig.bones[this.animator.sk.b.hand_r].add(this.daggers[1].object);
+    seeThrough(this.animator.rig.object);
     this.effects = new Effects(this.battle, this.animator, this.daggers, this.opponents);
     this.gates = new Gates(this.course);
     this.stage.scene.add(this.effects.object, this.gates.object);
     this.sound = new Sound(this.follow.camera);
+    this.input.onPad = () => this.sound.wake();
     this.pain.className = 'pain';
     this.readout = new Readout(document.body);
     this.lapClock = new LapClock(document.body, this.course);
     this.course.best = loadBest();
     document.body.append(this.pain);
-    this.loop = new FixedLoop((dt) => this.tick(dt), (dt, alpha, real) => this.frame(dt, alpha, real));
+    this.loop = new FixedLoop((dt) => this.tick(dt), (dt, alpha, real, raw) => this.frame(dt, alpha, real, raw));
 
     const panel = new DebugPanel({
       view: this.options,
@@ -173,13 +176,14 @@ export class Game {
     if (e.type === 'hurt') this.ache = Math.max(this.ache, 0.45 + 0.55 * (1 - saturate(player.fight.health / C.kestrel.health)));
   }
 
-  private frame(dt: number, alpha: number, real: number): void {
+  private frame(dt: number, alpha: number, real: number, raw: number): void {
     const { player, view } = this;
     const { target } = player.fight;
     this.input.bearing = target ? yawOf(target.pos.x - player.pos.x, target.pos.z - player.pos.z) : null;
     if (!this.driver) this.input.sample(player.intent, real);
     this.loop.timeScale = this.options['time scale'];
     this.loop.crawl = C.impact.crawl;
+    CLEAR.value = C.camera.clear;
     view.update(player, alpha);
     for (const e of player.events) {
       this.feel(e);
@@ -207,9 +211,10 @@ export class Game {
     this.lapClock.update(real);
     this.sound.update(player.state === 'charge');
     const roll = player.state === 'wall' && player.wall!.run ? player.wall!.side * C.wall.camera * DEG : 0;
-    const heavy = player.state === 'charge' ? player.fight.charge : player.fight.strike?.series === 'heavy' ? 1 : 0;
+    const heavy = player.state === 'charge' ? player.fight.charge : player.state === 'strike' && player.fight.strike?.series === 'heavy' ? 1 : 0;
     // A blow freezes the fighters, the camera keeps breathing.
-    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, roll, target: player.fight.target?.pos ?? null, heavy }, this.input, this.world, real);
+    const low = player.height < C.body.height;
+    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, target: player.fight.target?.pos ?? null, heavy }, this.input, this.world, real);
     this.follow.camera.updateMatrixWorld();
     this.effects.update(view, this.follow.camera, this.stage.renderer.domElement.height, alpha, dt, real);
     this.gates.update(this.follow.camera.position, real);
@@ -220,8 +225,8 @@ export class Game {
     this.dress();
     this.drawDebug();
     this.readout.visible = this.options.readout;
-    this.readout.update(player, real);
-    this.stage.render(this.follow.camera, view.pos, real);
+    this.readout.update(player, raw);
+    this.stage.render(this.follow.camera, view.pos, real, raw);
   }
 
   private dress(): void {

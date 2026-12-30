@@ -2,11 +2,14 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { C } from '../config';
 import { damp, smoothstep } from '../core/math';
 import type { Plant, Trick } from '../sim/trick';
+import { RayHit } from '../physics/colliders';
+import type { CollisionWorld } from '../physics/world';
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import { ANKLE } from './locomotion';
 import { type Palm, readPalm } from './poser';
 import { type ModelSpace, type Pose, type Skeleton, nlerp } from './skeleton';
 
+const _hit = new RayHit();
 const _x = new Vector3();
 const _y = new Vector3();
 const _z = new Vector3();
@@ -107,6 +110,7 @@ export class Plants {
   reach(model: ModelSpace, position: Vector3, rotation: Quaternion, dt: number): void {
     const { b } = this.sk;
     const active = this.hands.some((c) => c.weight >= 0.01) && C.hands.ik > 0;
+    const before = this.pull.clone();
     if (active) this.pull.set(0, 0, 0);
     else this.pull.multiplyScalar(1 - damp(0.05, dt));
     for (let pass = 0; active && pass < 3; pass++) {
@@ -124,6 +128,8 @@ export class Plants {
       }
     }
     this.pull.clampLength(0, 0.6);
+    // Her body gives way, it is never yanked.
+    if (active) this.pull.sub(before).clampLength(0, C.hands.pullSpeed * dt).add(before);
     position.add(this.pull);
   }
 
@@ -164,7 +170,7 @@ export class Plants {
     }
   }
 
-  solve(pose: Pose, model: ModelSpace, position: Vector3, rotation: Quaternion, dt: number): void {
+  solve(pose: Pose, model: ModelSpace, position: Vector3, rotation: Quaternion, dt: number, world: CollisionWorld): void {
     const { b } = this.sk;
     _inv.copy(rotation).invert();
     const toModel = (p: Vector3) => p.sub(position).applyQuaternion(_inv);
@@ -196,13 +202,20 @@ export class Plants {
         this.wrist(k, c, _v, rot);
         rot.premultiply(_inv);
         this.target.position.copy(toModel(_v)).lerp(model.pos[hand], 1 - w);
+        if (w < 0.99) {
+          // On its way in and out the hand stays in front of the stone.
+          const at = _v.copy(this.target.position).applyQuaternion(rotation).add(position);
+          const free = 0.4 * w * (1 - w) + 0.02;
+          const d = world.distance(at, 0.5, _hit);
+          if (d < free) this.target.position.copy(toModel(at.addScaledVector(_hit.normal, (free - d) * smoothstep(0, 0.25, w))));
+        }
         this.target.pole = c.hasPole ? c.pole : null;
         this.target.hinge = ELBOW;
         const was = _q.copy(model.rot[hand]);
         const short = solveLimb(this.sk, pose, model, upper, fore, hand, this.target);
         setModelRotation(this.sk, pose, model, hand, was.slerp(rot, w));
         // Fingers open flat against the surface.
-        for (let i = hand + 1; i < this.sk.bodyCount && isBelow(this.sk, i, hand); i++) nlerp(pose.rot[i], this.sk.restRot[i], w * 0.85);
+        for (let i = hand + 1; i < this.sk.bodyCount && isBelow(this.sk, i, hand); i++) nlerp(pose.rot[i], this.sk.restRot[i], w);
         this.error[k] = c.weight > 0.99 ? short : 0;
       }
       c.release(dt);

@@ -68,6 +68,13 @@ export type Prop =
 
 const RAD = Math.PI / 180;
 
+/** Two smaller layers of stone under platforms that stick out. */
+export function brackets(p: BoxPart): Pick<BoxPart, 'center' | 'size'>[] {
+  const low = p.center.y - p.size.y / 2;
+  if (p.look !== 'stone' || low <= 2.5 || p.size.x <= 3 || p.size.z <= 3 || Math.abs(p.rotation.x) + Math.abs(p.rotation.z) > 1e-3) return [];
+  return [1, 2].map((i) => ({ center: p.center.clone().setY(low - (i - 0.5) * 0.35), size: new Vector3(p.size.x * (1 - i * 0.2), 0.35, p.size.z * (1 - i * 0.2)) }));
+}
+
 /** Collects the level as plain data. Solids and visuals come from the same parts, so they always agree. */
 export class LevelBuilder {
   readonly parts: Part[] = [];
@@ -83,8 +90,11 @@ export class LevelBuilder {
     const size = new Vector3(w, h, d);
     const rotation = new Quaternion().setFromEuler(new Euler((opts.pitch ?? 0) * RAD, (opts.yaw ?? 0) * RAD, (opts.roll ?? 0) * RAD, 'YXZ'));
     const surface = { climb: opts.climb ?? true, wallRun: opts.wallRun };
-    this.parts.push({ kind: 'box', look, center, size, rotation, surface });
-    if (!opts.ghost) this.colliders.push(new BoxCollider(center, size, rotation, surface));
+    const part: BoxPart = { kind: 'box', look, center, size, rotation, surface };
+    this.parts.push(part);
+    if (opts.ghost) return;
+    this.colliders.push(new BoxCollider(center, size, rotation, surface));
+    for (const k of brackets(part)) this.colliders.push(new BoxCollider(k.center, k.size, rotation, { climb: false }));
   }
 
   /** A platform given by its top. */
@@ -157,6 +167,13 @@ export class LevelBuilder {
 
   crystal(x: number, y: number, z: number, size: number): void {
     this.props.push({ kind: 'crystal', at: new Vector3(x, y, z), size });
+    this.pillar(x, y - size * 1.28, z, size * 0.23, size * 2.56);
+    this.pillar(x, y - size * 0.77, z, size * 0.58, size * 1.54);
+  }
+
+  /** Something round to bump into, for decoration that is drawn elsewhere. */
+  pillar(x: number, bottom: number, z: number, radius: number, h: number): void {
+    this.colliders.push(new ArcCollider(new Vector3(x, bottom, z), 0, radius, h, 0, Math.PI * 2, { climb: false }));
   }
 
   station(name: string, x: number, y: number, z: number, yawDeg: number): void {

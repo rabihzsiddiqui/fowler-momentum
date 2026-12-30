@@ -10,7 +10,6 @@ export const roll: State = {
     const { move } = c.intent;
     if (move.lengthSq() > 0.05) {
       const yaw = yawOf(move.x, move.z);
-      c.setFacing(yaw);
       const speed = Math.max(c.speed, C.roll.speed);
       c.vel.set(Math.sin(yaw) * speed, 0, Math.cos(yaw) * speed);
     } else {
@@ -24,7 +23,7 @@ export const roll: State = {
   tick(c, dt) {
     const cfg = C.roll;
     const { move } = c.intent;
-    let heading = yawOf(c.vel.x, c.vel.z);
+    let heading = c.speed > 0.05 ? yawOf(c.vel.x, c.vel.z) : c.yaw;
     if (move.lengthSq() > 0.05) heading += clamp(angleTo(heading, yawOf(move.x, move.z)), -cfg.turnRate * DEG * dt, cfg.turnRate * DEG * dt);
     // Slows a little while she is upside down and leaves at run speed.
     const u = c.time / cfg.time;

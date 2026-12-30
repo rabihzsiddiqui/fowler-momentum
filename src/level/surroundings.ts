@@ -32,7 +32,7 @@ function cliffs(skins: Skins): Mesh {
   const w = 75;
   const d = 78;
   const n = 260;
-  const levels = [-0.7, -1.6, -3.5, -7, -12, -19, -28, -40, -56];
+  const levels = [0, -1.6, -3.5, -7, -12, -19, -28, -40, -56];
   const rough = waves(5, 7, 7);
   const slow = waves(9, 3, 3);
   const pos: number[] = [];
@@ -53,7 +53,7 @@ function cliffs(skins: Skins): Mesh {
       else [x, z, nx] = [-w, (s -= w * 2) - d, -1];
       const a = (i / n) * Math.PI * 2;
       const t = -levels[j];
-      const out = j === 0 ? -0.3 : 0.5 + 0.9 * (rough(a) + 1) + t * (0.02 + 0.1 * slow(a)) + 2.2 * rough(a * 1 + j * 0.9) * Math.min(1, t / 8) - (t > 14 ? (t - 14) * 0.32 : 0);
+      const out = j === 0 ? 0 : 0.3 + 0.5 * (rough(a) + 1) + t * (0.02 + 0.08 * slow(a)) + 1.4 * rough(a + j * 0.9) * Math.min(1, t / 8) - (t > 14 ? (t - 14) * 0.32 : 0);
       const corner = Math.max(0, Math.abs(x) / w + Math.abs(z) / d - 1.82) * 14;
       pos.push(HOME.x + x + nx * out - Math.sign(x) * corner * Math.min(1, t / 3), levels[j] + (j ? rough(a * 2 + j) * Math.min(1.6, t * 0.16) : 0), z + nz * out - Math.sign(z) * corner * Math.min(1, t / 3));
       uv.push(((i / n) * total) / TILE / 2.5, levels[j] / TILE / 2.5);

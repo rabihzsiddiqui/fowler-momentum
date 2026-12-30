@@ -198,7 +198,7 @@ export class Foe {
 
   private rest(): void {
     const aggression = this.kind === 'brute' ? C.brute.aggression : C.caster.aggression;
-    this.wait = lerp(2.8, 0.15, aggression) * lerp(0.75, 1.25, this.random());
+    this.wait = lerp(C.enemy.patient, C.enemy.eager, aggression) * lerp(0.75, 1.25, this.random());
     this.around = this.random() < 0.5 ? 1 : -1;
     this.go('idle');
   }

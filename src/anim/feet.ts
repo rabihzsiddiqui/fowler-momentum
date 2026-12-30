@@ -3,6 +3,7 @@ import { C } from '../config';
 import { damp, dampTo } from '../core/math';
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
+import type { BoneHull } from './hull';
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import type { ModelSpace, Pose, Skeleton } from './skeleton';
 
@@ -16,6 +17,8 @@ const _r = new Quaternion();
 const _hit = new RayHit();
 const _ahead = new RayHit();
 const KNEE = new Vector3(1, 0, 0);
+/** Toes in front of the ankle (m). */
+const TOE = 0.2;
 
 export interface FeetInput {
   pose: Pose;
@@ -23,6 +26,8 @@ export interface FeetInput {
   /** World placement of the model. */
   position: Vector3;
   rotation: Quaternion;
+  /** How far the drawn body is above the ground she stands on, while it catches up with steps. */
+  above: number;
   /** Out of the surface she stands on: straight up on the ground, sideways on a wall. */
   up: Vector3;
   /** Rotation of the steps. Same as the body on the ground, laid against the wall on a wall run. */
@@ -58,6 +63,10 @@ class Foot {
   /** 0 to 1 through a step she takes while standing, or -1. */
   step = -1;
   readonly from = new Vector3();
+  /** Raises or lowers the ankle so the lowest point of the sole meets the ground. */
+  touch = 0;
+  /** Air under a swinging sole. */
+  clear = 0;
 }
 
 /**
@@ -70,10 +79,13 @@ export class Feet {
   private drop = 0;
   private readonly sk: Skeleton;
   private readonly legLength: number;
+  /** Outermost points of each boot, around its ankle. */
+  private readonly outline: Vector3[][];
   private readonly target: LimbTarget = { position: new Vector3(), pole: null, hinge: KNEE };
 
-  constructor(sk: Skeleton) {
+  constructor(sk: Skeleton, hull: readonly BoneHull[]) {
     this.sk = sk;
+    this.outline = [sk.b.foot_l, sk.b.foot_r].map((bone) => hull.filter((h) => h.bone === bone).flatMap((h) => h.points));
     this.legLength = sk.restPos[sk.b.calf_l].length() + sk.restPos[sk.b.foot_l].length();
   }
 
@@ -84,6 +96,7 @@ export class Feet {
       f.offset.set(0, 0, 0);
       f.rise = 0;
       f.step = -1;
+      f.touch = f.clear = 0;
     }
   }
 
@@ -141,16 +154,24 @@ export class Feet {
       let rise = 0;
       _o.copy(up);
       if (grounded) {
-        if (this.under(world, foot.goal, position, up, _hit)) {
+        if (this.under(world, foot.goal, input, _hit)) {
           rise = _hit.point.sub(position).dot(up);
           _o.copy(_hit.normal);
         }
+        // A step under the toes counts as well, or the riser cuts through the foot.
+        _hip.set(0, 0, TOE).applyQuaternion(input.stance).add(foot.goal);
+        if (this.under(world, _hip, input, _ahead) && _ahead.normal.dot(_o) > 0.99) {
+          const toe = _ahead.point.sub(position).dot(up);
+          if (toe - rise > 0.05) rise = toe;
+        }
         if (!contact) {
           _hip.copy(foot.goal).addScaledVector(input.velocity, 0.05);
-          if (this.under(world, _hip, position, up, _ahead)) rise = Math.max(rise, _ahead.point.sub(position).dot(up));
+          if (this.under(world, _hip, input, _ahead)) rise = Math.max(rise, _ahead.point.sub(position).dot(up));
         }
       }
-      foot.rise = dampTo(foot.rise, rise * cfg.ground, contact ? cfg.groundHalflife * 0.35 : cfg.groundHalflife, dt);
+      // Up at once, so the foot does not swing through the next step. Down in its own time.
+      const quick = contact ? 0.35 : rise * cfg.ground > foot.rise ? 0.2 : 1;
+      foot.rise = dampTo(foot.rise, rise * cfg.ground, cfg.groundHalflife * quick, dt);
       foot.normal.lerp(_o, damp(0.03, dt)).normalize();
       foot.goal.addScaledVector(up, foot.rise);
 
@@ -158,6 +179,18 @@ export class Feet {
       _q.setFromUnitVectors(up, foot.normal);
       _r.identity().slerp(_q, cfg.align);
       foot.sole.copy(rotation).slerp(input.stance, foot.weight).premultiply(_r).multiply(input.soles[k]);
+
+      // The clips and the blends know nothing about the sole: planted ones meet the ground, swinging ones never go below it.
+      const down = contact && foot.step < 0;
+      foot.clear = dampTo(foot.clear, down || !grounded ? 0 : cfg.clear, 0.012, dt);
+      if (grounded && this.outline[k].length) {
+        let low = 0;
+        for (const q of this.outline[k]) low = Math.min(low, _hip.copy(q).applyQuaternion(foot.sole).dot(up));
+        const need = foot.rise + foot.clear - low - _hip.subVectors(foot.goal, position).dot(up);
+        foot.touch = dampTo(foot.touch, down ? need : Math.max(0, need), cfg.touch, dt);
+        if (!down) foot.touch = Math.max(foot.touch, need);
+      } else foot.touch = 0;
+      foot.goal.addScaledVector(up, foot.touch);
 
       // Lower the hips until this leg can reach.
       _hip.copy(model.pos[k === 0 ? b.thigh_l : b.thigh_r]).applyQuaternion(rotation).add(position);
@@ -190,8 +223,8 @@ export class Feet {
   }
 
   /** Looks for the surface under a point, from a little above the height she stands at. */
-  private under(world: CollisionWorld, p: Vector3, base: Vector3, up: Vector3, hit: RayHit): boolean {
-    _from.copy(p).addScaledVector(up, 0.75 - _down.subVectors(p, base).dot(up));
+  private under(world: CollisionWorld, p: Vector3, { position, up, above }: FeetInput, hit: RayHit): boolean {
+    _from.copy(p).addScaledVector(up, 0.75 - above - _down.subVectors(p, position).dot(up));
     return world.raycast(_from, _down.copy(up).negate(), 1.3, hit) && hit.normal.dot(up) > 0.6;
   }
 }

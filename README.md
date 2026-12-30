@@ -21,8 +21,8 @@ npm run build    # type check and production build in dist/
 | Look | Mouse (click to capture) | Right stick |
 | Sprint | Shift | RT or L3 |
 | Jump, and again in the air | Space | A |
-| Slide while running, roll while standing | C or Ctrl | B |
-| Roll out of a drop | C or Ctrl just before landing | B |
+| Slide while running, roll while standing | C | B |
+| Roll out of a drop | C just before landing | B |
 | Vault | Run at anything up to waist height | |
 | Climb | Jump at a wall, keep holding forward to pull up | |
 | Wall run | Jump along a dark wall and keep moving along it | |
@@ -34,11 +34,13 @@ npm run build    # type check and production build in dist/
 | Strike, hold for a heavy | Left click or F | X |
 | Guard | Right click or G | RB |
 | Lock on, flick the camera to switch | Q or middle click | LT |
-| Side hop or backflip while locked, roll otherwise | C or Ctrl | B |
+| Side hop or backflip while locked, roll otherwise | C | B |
 | Diving strike | Attack in the air | X |
 | Cast | E | Y |
 | Bolt, ember, ray | 1, 2, 3 (selects and casts) | D-pad left, up, right |
 | Tuning panel | ` | |
+
+Sound starts with the first click, key or gamepad button, because browsers do not allow it earlier.
 
 ## How it is put together
 
@@ -88,7 +90,7 @@ The simulation runs in fixed ticks of 1/120 s. Drawing interpolates between tick
 - Every switch goes through inertialization, there is no crossfade.
 - On top: stride warping, foot locking, feet on slopes and steps, lean into turns, speed changes and slopes, hip and shoulder counter swing, trailing arms, spine and head, landing knee bend.
 - Skirt and cape keep their baked movement and also trail behind turns, hang when she tilts and follow legs that IK moved.
-- Measured foot slip while planted: 0.00 m/s at 1.9, 3.8, 5.7, 7.6 and 11.8 m/s, on stairs, uphill and in circles. Up to 0.11 m/s on the downhill ramp. One frame on the tilted rooftops still slips.
+- Measured slip of the locked ankle: median 0.00 m/s at every speed, on stairs, ramps, roofs and in circles. The review below measured the drawn soles as well.
 
 ### Session 3: tricks
 
@@ -141,5 +143,41 @@ Both styles are in, Tab switches between them at any time.
 - Lanterns and dark corners are baked once into the stone. Three real lights follow her from lamp to lamp.
 - Moon shadows of the whole island are drawn once, the sharp shadow around her every frame.
 - Glow, haze, exposure, moon and lanterns have sliders under "Look".
-- The resolution drops by itself on slow machines. That can be switched off.
+- The resolution drops by itself when most frames take longer than 1/48 s. That can be switched off.
 - The camera goes low under beams and through the tunnel, so she stays in the picture.
+
+### Review after session 6
+
+A full review of the game found 50 problems. All of them are fixed, and `tests/review.test.ts` keeps the ones that a test can catch from coming back.
+
+**Movement**
+
+- Two jumps in the wrong rhythm on the side stairs could leave her stuck in the air.
+- A standing jump can be steered in every direction, rolls no longer slip sideways off walls, shimmying stops at walls.
+- Ctrl is no longer a key for sliding, because Ctrl+W closes the tab. C does it alone.
+
+**Fight**
+
+- Hits fade out of her body in 0.4 s, so the next move is clean. Before, she could roll or strike half limp.
+- Holding guard for good now breaks the ward. Holding attack through a dodge charges a heavy.
+- Spells and orbs stop at a wall she stands against.
+
+**Animation**
+
+- Soles are measured on the real outline of her boots. Landings touch the ground at once, stairs no longer cut through her toes, even at a sprint.
+- At a sprint the sole still passes about 2 cm above the stone while it is planted. A pivot slides for a few frames.
+- Skirt and cape stay outside of the ground in slides and rolls. Her thighs no longer come through the skirt in jumps.
+- Hands and knees stay outside of the wall when she catches a ledge, and hops no longer yank her body to the edge.
+
+**Camera**
+
+- It cannot enter walls any more, and it does not jump under beams or on the bent wall. Very close to her, she turns see-through.
+- When she falls off the island it stays at the edge and watches.
+
+**The rest**
+
+- Crystals, brackets and fire bowls are solid.
+- The panel gives the keyboard back to the game after a click, and the lap clock fits into small windows.
+- Sounds stop when the tab is hidden.
+
+Not measured yet: the frame rate on a real graphics card.

@@ -23,9 +23,10 @@ export const hurt: State = {
     c.fight.dropCombo();
   },
   tick(c, dt) {
-    if (!slide(c, dt, 24)) return;
+    if (!slide(c, dt, C.kestrel.skid)) return;
     const f = c.fight;
     if (c.time < (f.staggered ? C.guard.stagger : C.kestrel.hurt)) return;
+    if (f.staggered) f.guard = C.guard.strength;
     f.staggered = false;
     c.go('ground');
   },
@@ -48,7 +49,7 @@ export const down: State = {
       c.vel.y = Math.max(-C.gravity.terminal, c.vel.y - C.ragdoll.gravity * dt);
       c.move(dt);
       c.peakY = Math.max(c.peakY, c.pos.y);
-      if (c.vel.y <= 0 && c.probeGround(C.body.step * 0.8, 0.02)) {
+      if (c.vel.y <= 0 && c.probeGround(C.body.step + 0.02, 0.02)) {
         c.pos.y = c.ground.y;
         c.vel.y = 0;
         c.ground.on = true;
@@ -67,7 +68,7 @@ export const down: State = {
 
 function slideDown(c: Character, dt: number): boolean {
   const s = c.speed;
-  const k = s > 1e-4 ? approach(s, 0, 11 * dt) / s : 0;
+  const k = s > 1e-4 ? approach(s, 0, C.kestrel.skidDown * dt) / s : 0;
   c.vel.x *= k;
   c.vel.z *= k;
   const grade = c.grade();
@@ -84,7 +85,7 @@ function slideDown(c: Character, dt: number): boolean {
 
 export const rise: State = {
   tick(c, dt) {
-    if (!slide(c, dt, 30)) return;
+    if (!slide(c, dt, C.kestrel.skid)) return;
     if (c.time >= C.kestrel.rise) c.go('ground');
   },
 };

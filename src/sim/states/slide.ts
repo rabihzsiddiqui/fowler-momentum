@@ -22,7 +22,7 @@ export const slide: State = {
     const { move, crouchHeld } = c.intent;
     const grade = c.grade();
     let speed = c.speed;
-    let heading = yawOf(c.vel.x, c.vel.z);
+    let heading = c.speed > 0.05 ? yawOf(c.vel.x, c.vel.z) : c.yaw;
     if (move.lengthSq() > 0.05) heading += clamp(angleTo(heading, yawOf(move.x, move.z)), -cfg.turnRate * DEG * dt, cfg.turnRate * DEG * dt);
     speed += (-grade * cfg.slope - cfg.friction) * dt;
 

@@ -131,7 +131,7 @@ export class FoeActor {
     this.gait = new Locomotion(data);
     this.poser = new Poser(sk);
     this.blend = new Inertializer(sk);
-    this.feet = new Feet(sk);
+    this.feet = new Feet(sk, []);
     this.ragdoll = new Ragdoll(sk, this.scale, this.build.bulk);
     this.pose = new Pose(sk);
     this.still = new Pose(sk);
@@ -181,7 +181,13 @@ export class FoeActor {
       this.ragdoll.stop();
       this.blend.transition(C.ragdoll.recover);
     } else if (this.state === 'windup' && next === 'strike') {
-      // Same move, no switch.
+      // Same move, no switch. Only what is left of a hit has to go, or the blow comes out crooked.
+      if (this.ragdoll.active) {
+        this.blend.observe(this.pose, 1);
+        this.blend.observe(this.pose, 1);
+        this.ragdoll.stop();
+        this.blend.transition(0.06);
+      }
     } else if (this.state === 'strike' && next === 'recover') {
       // Still the same move.
     } else {
@@ -202,6 +208,7 @@ export class FoeActor {
     this.clock += dt;
     this.back += dt;
 
+    if (this.state === 'down' && foe.state !== 'down' && foe.state !== 'rise') this.returned();
     if (foe.state !== this.state) this.enter(foe.state, world);
     if (foe.hit.count !== this.hits) {
       this.hits = foe.hit.count;
@@ -277,6 +284,7 @@ export class FoeActor {
           model: this.model,
           position: _w.copy(this.position).multiplyScalar(1 / scale),
           rotation: this.rotation,
+          above: 0,
           up: UP,
           steps: this.rotation,
           stance: this.rotation,
@@ -411,8 +419,8 @@ export class FoeActor {
       this.lift = 0;
     } else if (foe.state !== 'rise' && doll.active) {
       doll.update(this.model, this, { limp: 0, anchor: this.position, settle: 0 }, world, dt);
-      doll.write(this.pose, this.model, this, true);
-      if (doll.strain < 0.006) doll.stop();
+      doll.write(this.pose, this.model, this, true, doll.grip);
+      if (doll.grip <= 0) doll.stop();
     }
   }
 }

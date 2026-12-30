@@ -17,7 +17,7 @@ const BLUE = 0x4f8dff;
 const PALE = 0xcfe2ff;
 const GOLD = 0xffc45a;
 const FIRE = 0xff5a1f;
-const DUST = 0xb7aa98;
+const DUST = 0x5d6379;
 
 /** What flies off each kind of opponent. */
 const CHIPS: Record<FoeKind, { dust: number; spark: number; spark2: number }> = {

@@ -1,16 +1,18 @@
 import { Vector3 } from 'three';
 import { C } from '../../config';
 import { DEG, angleTo, clamp, yawOf } from '../../core/math';
+import { RayHit } from '../../physics/colliders';
 import type { CollisionWorld } from '../../physics/world';
 import { Character } from '../character';
 import type { HitWeight, SimEvent } from '../events';
 import { Foe, type FoeKind } from './foe';
-import { EMBER_GRAVITY, ORB_GRAVITY, Shot, type SpellKind, lob, spellStats } from './shots';
+import { Shot, type SpellKind, lob, spellStats } from './shots';
 import type { Strike } from './strikes';
 
 const _to = new Vector3();
 const _at = new Vector3();
 const _p = new Vector3();
+const _hit = new RayHit();
 
 /** A round open space that foes never leave. */
 export interface Ring {
@@ -55,7 +57,7 @@ export class Battle {
   tick(dt: number): void {
     this.player.tick(dt);
     for (const f of this.foes) f.tick(this, dt);
-    this.separate();
+    this.separate(dt);
     this.fly(dt);
   }
 
@@ -81,9 +83,10 @@ export class Battle {
     return this.player.fight.truce <= 0 && !this.foes.some((f) => f !== foe && (f.state === 'windup' || f.state === 'strike'));
   }
 
-  /** Nobody stands inside of anybody else. */
-  private separate(): void {
+  /** Nobody stands inside of anybody else. A body that gets up pushes gently, so nobody jumps aside. */
+  private separate(dt: number): void {
     const c = this.player;
+    const gentle = 4 * dt;
     let moved = false;
     for (const f of this.foes) {
       if (f.state === 'down' || c.state === 'trick' || c.state === 'hang') continue;
@@ -91,7 +94,7 @@ export class Battle {
       const x = c.pos.x - f.pos.x;
       const z = c.pos.z - f.pos.z;
       const d = Math.hypot(x, z);
-      const over = f.radius + C.body.radius - d;
+      const over = Math.min(f.radius + C.body.radius - d, f.state === 'rise' ? gentle : Infinity);
       if (over <= 0) continue;
       const k = d > 1e-4 ? 1 / d : 0;
       const nx = d > 1e-4 ? x * k : 1;
@@ -114,7 +117,7 @@ export class Battle {
         const x = b.pos.x - a.pos.x;
         const z = b.pos.z - a.pos.z;
         const d = Math.max(1e-4, Math.hypot(x, z));
-        const over = (a.radius + b.radius + 0.1 - d) / 2;
+        const over = Math.min((a.radius + b.radius + 0.1 - d) / 2, a.state === 'rise' || b.state === 'rise' ? gentle : Infinity);
         if (over <= 0) continue;
         a.pos.x -= (x / d) * over;
         a.pos.z -= (z / d) * over;
@@ -176,6 +179,7 @@ export class Battle {
     const from = _p.copy(HAND);
     if (kind === 'ember') from.y -= 0.3;
     from.set(from.x * Math.cos(c.yaw) + from.z * Math.sin(c.yaw), from.y, -from.x * Math.sin(c.yaw) + from.z * Math.cos(c.yaw)).add(c.pos);
+    this.inFront(c.pos, from);
     const vel = new Vector3();
     if (target) {
       // Leads a moving target a little.
@@ -184,9 +188,17 @@ export class Battle {
     } else {
       _at.copy(from).add(_to.set(Math.sin(c.yaw) * 9, kind === 'ember' ? -1 : 0, Math.cos(c.yaw) * 9));
     }
-    if (kind === 'ember') lob(from, _at, speed, EMBER_GRAVITY, vel);
+    const gravity = kind === 'ember' ? C.cast.emberGravity : 0;
+    if (gravity > 0) lob(from, _at, speed, gravity, vel);
     else vel.subVectors(_at, from).normalize().multiplyScalar(speed);
-    this.launch(new Shot(kind, true, from.clone(), vel, kind === 'ember' ? EMBER_GRAVITY : 0, damage, knock, radius, blast));
+    this.launch(new Shot(kind, true, from.clone(), vel, gravity, damage, knock, radius, blast));
+  }
+
+  /** A hand that would be on the far side of a wall stays on this side, so nothing starts behind it. */
+  private inFront(feet: Vector3, hand: Vector3): void {
+    _at.set(feet.x, hand.y, feet.z);
+    const reach = _to.subVectors(hand, _at).length();
+    if (this.world.raycast(_at, _to.multiplyScalar(1 / Math.max(reach, 1e-6)), reach, _hit)) hand.copy(_hit.point).addScaledVector(_to, -0.05);
   }
 
   private launch(shot: Shot): void {
@@ -200,8 +212,10 @@ export class Battle {
     const s = Math.sin(f.yaw);
     const k = Math.cos(f.yaw);
     const from = new Vector3(f.pos.x + s * 0.6 - k * 0.25, f.pos.y + 1.6, f.pos.z + k * 0.6 + s * 0.25);
-    const vel = lob(from, f.aim, C.caster.orbSpeed, ORB_GRAVITY, new Vector3());
-    this.launch(new Shot('orb', false, from, vel, ORB_GRAVITY, C.caster.damage, 5, 0.2, C.caster.orbRadius));
+    this.inFront(f.pos, from);
+    const cfg = C.caster;
+    const vel = lob(from, f.aim, cfg.orbSpeed, cfg.orbGravity, new Vector3());
+    this.launch(new Shot('orb', false, from, vel, cfg.orbGravity, cfg.damage, cfg.orbKnock, 0.2, cfg.orbRadius));
   }
 
   slam(f: Foe): void {

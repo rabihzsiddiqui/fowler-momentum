@@ -18,18 +18,21 @@ export class Input {
   private readonly element: HTMLElement;
   /** Keys the debug tools listen for. */
   onKey: ((code: string) => void) | null = null;
+  /** A button on the gamepad went down. */
+  onPad: (() => void) | null = null;
 
   constructor(element: HTMLElement) {
     this.element = element;
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      if (['Space', 'Tab', 'ControlLeft', 'AltLeft', 'KeyQ'].includes(e.code)) e.preventDefault();
+      if (['Space', 'Tab', 'AltLeft', 'KeyQ'].includes(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.held.add(e.code);
       this.pressed.add(e.code);
       this.onKey?.(e.code);
     });
-    addEventListener('keyup', (e) => this.held.delete(e.code));
+    // Caught on the way down, because the tuning panel keeps key events to itself.
+    addEventListener('keyup', (e) => this.held.delete(e.code), true);
     addEventListener('blur', () => this.held.clear());
     element.addEventListener('mousedown', (e) => {
       if (document.pointerLockElement !== element) {
@@ -100,7 +103,9 @@ export class Input {
       const was = this.padHeld.has(i);
       if (down) this.padHeld.add(i);
       else this.padHeld.delete(i);
-      return down && !was;
+      if (!down || was) return false;
+      this.onPad?.();
+      return true;
     };
     const padDown = (i: number) => !!pad?.buttons[i]?.pressed;
     if (pad) {
@@ -131,12 +136,12 @@ export class Input {
     intent.lookYaw = this.yaw;
     intent.sprint = this.any('ShiftLeft', 'ShiftRight') || padDown(7) || padDown(10);
     intent.jumpHeld = this.any('Space') || padDown(0);
-    intent.crouchHeld = this.any('KeyC', 'ControlLeft') || padDown(1);
+    intent.crouchHeld = this.any('KeyC') || padDown(1);
     intent.attackHeld = this.any('Mouse0', 'KeyF') || padDown(2);
     intent.guardHeld = this.any('Mouse2', 'KeyG') || padDown(5);
     intent.lockHeld = this.any('Mouse1', 'KeyQ') || padDown(6);
     if (this.hit('Space') || padHit(0)) intent.jump = true;
-    if (this.hit('KeyC', 'ControlLeft') || padHit(1)) intent.crouch = true;
+    if (this.hit('KeyC') || padHit(1)) intent.crouch = true;
     if (this.hit('Mouse0', 'KeyF') || padHit(2)) intent.attack = true;
     if (this.hit('KeyE') || padHit(3)) intent.cast = true;
     if (this.hit('Mouse1', 'KeyQ') || padHit(6)) intent.lock = true;

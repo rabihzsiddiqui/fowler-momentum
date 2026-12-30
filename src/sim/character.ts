@@ -138,8 +138,8 @@ export class Character {
     this.time += dt;
     this.landing.since += dt;
     this.offGround = this.ground.on ? 0 : this.offGround + dt;
-    this.jumpBuffer = this.intent.jump ? C.jump.buffer : Math.max(0, this.jumpBuffer - dt);
-    this.crouchBuffer = this.intent.crouch ? C.roll.buffer : Math.max(0, this.crouchBuffer - dt);
+    this.jumpBuffer = this.intent.jump ? Math.max(C.jump.buffer, dt) : Math.max(0, this.jumpBuffer - dt);
+    this.crouchBuffer = this.intent.crouch ? Math.max(C.roll.buffer, dt) : Math.max(0, this.crouchBuffer - dt);
     this.noGrab = Math.max(0, this.noGrab - dt);
     this.wallGrace = Math.max(0, this.wallGrace - dt);
     this.steerLock = Math.max(0, this.steerLock - dt);
@@ -209,9 +209,11 @@ export class Character {
     if (want < 0.05) {
       speed = approach(speed, 0, C.jump.airDrag * dt);
     } else {
-      const off = angleTo(heading, yawOf(wish.x, wish.z));
-      if (speed < 0.8) heading += off;
-      else if (Math.abs(off) > 105 * DEG) speed = approach(speed, 0, C.jump.airAccel * dt);
+      let off = angleTo(heading, yawOf(wish.x, wish.z));
+      if (speed < 0.8) {
+        heading += off;
+        off = 0;
+      } else if (Math.abs(off) > 105 * DEG) speed = approach(speed, 0, C.jump.airAccel * dt);
       else heading += clamp(off, -C.jump.airTurnRate * DEG * dt, C.jump.airTurnRate * DEG * dt);
       const top = C.run.speed * want;
       if (Math.abs(off) < 105 * DEG && speed < top) speed = Math.min(top, speed + C.jump.airAccel * dt);

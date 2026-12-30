@@ -82,13 +82,10 @@ export function lob(from: Vector3, to: Vector3, speed: number, gravity: number, 
   return out.set(out.x / t, out.y / t + (gravity * t) / 2, out.z / t);
 }
 
-export const EMBER_GRAVITY = 14;
-export const ORB_GRAVITY = 9;
-
 /** Shot settings for each of Kestrel's spells. */
 export function spellStats(kind: SpellKind): { speed: number; damage: number; knock: number; radius: number; blast: number } {
   const c = C.cast;
-  if (kind === 'bolt') return { speed: c.boltSpeed, damage: c.boltDamage, knock: 2.2, radius: 0.16, blast: 0 };
-  if (kind === 'ember') return { speed: c.emberSpeed, damage: c.emberDamage, knock: 4, radius: 0.18, blast: c.emberBlast };
-  return { speed: c.raySpeed, damage: c.rayDamage, knock: 1.2, radius: 0.08, blast: 0 };
+  if (kind === 'bolt') return { speed: c.boltSpeed, damage: c.boltDamage, knock: c.boltKnock, radius: 0.16, blast: 0 };
+  if (kind === 'ember') return { speed: c.emberSpeed, damage: c.emberDamage, knock: c.emberKnock, radius: 0.18, blast: c.emberBlast };
+  return { speed: c.raySpeed, damage: c.rayDamage, knock: c.rayKnock, radius: 0.08, blast: 0 };
 }

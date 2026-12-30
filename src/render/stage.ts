@@ -28,8 +28,8 @@ export class Stage {
   private readonly size = { w: 1, h: 1 };
   /** Share of the full resolution. Drops when frames get slow. */
   private quality = 1;
-  /** Frames and seconds measured since the last look, and what they were like before the last drop. */
-  private frames = 0;
+  /** Frame times since the last look, and the usual one before the last drop. */
+  private readonly times: number[] = [];
   private seconds = 0;
   private before = 0;
   /** Fewer pixels do not help here, for example on a screen that only shows 30 frames. */
@@ -44,6 +44,9 @@ export class Stage {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
     renderer.info.autoReset = false;
+
+    // The baked shadows and reflections are lost with the graphics context. Best lap and tuning are saved.
+    canvas.addEventListener('webglcontextrestored', () => location.reload());
 
     const pmrem = new PMREMGenerator(renderer);
     const outside = new Scene();
@@ -110,37 +113,40 @@ export class Stage {
     }
   }
 
-  /** Fewer pixels when the machine cannot keep up. Looks at a second at a time and never goes back and forth. */
+  /**
+   * Fewer pixels when the machine cannot keep up. Looks at a second at a time and never goes back and
+   * forth. The middle frame counts, so a few hitches on a fast machine change nothing.
+   */
   private pace(dt: number): void {
     if (!C.look.steady) this.quality = 1;
     // A long pause is a hidden tab, not a slow machine.
-    if (!C.look.steady || this.useless || dt > 0.25) {
-      this.frames = this.seconds = 0;
+    if (!C.look.steady || this.useless || dt > 1) {
+      this.times.length = this.seconds = 0;
       return;
     }
-    this.frames++;
+    this.times.push(dt);
     this.seconds += dt;
     if (this.seconds < 1.2) return;
-    const mean = this.seconds / this.frames;
-    this.frames = this.seconds = 0;
-    if (mean < 1 / 48) {
+    const usual = this.times.sort((a, b) => a - b)[this.times.length >> 1];
+    this.times.length = this.seconds = 0;
+    if (usual < 1 / 48) {
       this.before = 0;
       return;
     }
-    if (this.before && mean > this.before * 0.94) {
+    if (this.before && usual > this.before * 0.94) {
       this.useless = true;
       this.quality = 1;
       return;
     }
     if (this.quality <= 0.45) return;
-    this.before = mean;
+    this.before = usual;
     this.quality = Math.max(0.45, this.quality * 0.8);
   }
 
-  /** `dt` is real time. */
-  render(camera: PerspectiveCamera, around: Vector3, dt: number): void {
+  /** `dt` is the time that passed for the picture, `raw` what the frame really took. */
+  render(camera: PerspectiveCamera, around: Vector3, dt: number, raw: number): void {
     const { look } = C;
-    this.pace(dt);
+    this.pace(raw);
     if (Math.abs(this.ratio - Math.min(devicePixelRatio, look.sharpness) * this.quality) > 1e-3) this.resize(this.size.w, this.size.h);
     this.renderer.toneMappingExposure = look.exposure;
     this.moon.intensity = look.moon;

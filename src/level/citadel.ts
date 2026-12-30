@@ -5,7 +5,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/world';
 import { Baker } from './bake';
-import type { BoxPart, LevelBuilder, Prop } from './builder';
+import { type BoxPart, type LevelBuilder, type Prop, brackets } from './builder';
 import { labelMesh } from './greybox';
 import { Chunk, addArc, addBlock } from './masonry';
 import { type FarShadow, LAMPS, color, surface } from './surface';
@@ -461,7 +461,8 @@ export class Citadel {
         continue;
       }
       if (p.look === 'accent') {
-        c.line.add(new BoxGeometry(p.size.x, p.size.y, p.size.z), new Matrix4().compose(p.center, p.rotation, _s));
+        // Lines on the ground are take-offs. Upright ones mark an edge to grab, like every other edge.
+        (p.size.y > 0.05 ? c.gold : c.line).add(new BoxGeometry(p.size.x, p.size.y, p.size.z), new Matrix4().compose(p.center, p.rotation, _s));
         continue;
       }
       const upright = Math.abs(new Vector3(0, 1, 0).applyQuaternion(p.rotation).y) > 0.999;
@@ -475,13 +476,7 @@ export class Citadel {
       // A line of gold under every edge she can grab
       if (p.look === 'stone' && p.surface.climb !== false && p.size.y > 0.3) goldLine(c.gold, p);
       if (p.surface.wallRun) for (const at of bandHeights(p.size.y)) band(c.runes, p, at);
-      // Brackets under platforms that stick out
-      if (p.look === 'stone' && low > 2.5 && p.size.x > 3 && p.size.z > 3) {
-        for (let i = 1; i <= 2; i++) {
-          const k = 1 - i * 0.2;
-          addBlock({ ...p, center: p.center.clone().setY(low - (i - 0.5) * 0.35), size: new Vector3(p.size.x * k, 0.35, p.size.z * k) }, { top: c.ashlar, side: c.ashlar, bottom: c.ashlar }, 0.8);
-        }
-      }
+      for (const k of brackets(p)) addBlock({ ...p, ...k }, { top: c.ashlar, side: c.ashlar, bottom: c.ashlar }, 0.8);
     }
 
     // Props

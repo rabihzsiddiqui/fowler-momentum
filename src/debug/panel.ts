@@ -16,6 +16,11 @@ export class DebugPanel {
 
   constructor(hooks: PanelHooks) {
     this.gui = new GUI({ title: 'Tuning  ( ` )', width: 330 }).close();
+    // Buttons and switches give the keyboard back to the game. Only text fields keep it.
+    this.gui.domElement.addEventListener('click', () => {
+      const e = document.activeElement;
+      if (e instanceof HTMLElement && this.gui.domElement.contains(e) && !(e instanceof HTMLInputElement && /text|number/.test(e.type))) e.blur();
+    });
     try {
       applyChanges(JSON.parse(localStorage.getItem(STORE) ?? '{}'));
     } catch {
@@ -68,5 +73,7 @@ export class DebugPanel {
 
   toggle(): void {
     this.gui.open(this.gui._closed);
+    // An open panel needs the mouse.
+    if (!this.gui._closed) document.exitPointerLock?.();
   }
 }

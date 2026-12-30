@@ -1,6 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { C } from '../config';
-import { DEG, clamp } from '../core/math';
+import { DEG, clamp, smoothstep } from '../core/math';
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import type { ModelSpace, Pose, Skeleton } from './skeleton';
@@ -76,6 +76,8 @@ export class Ragdoll {
   private readonly topOffset: Vector3;
   private readonly sk: Skeleton;
   private bank = 0;
+  /** Seconds since the last push. */
+  private since = 0;
   private touching = 0;
   /** Rotation from the animated to the simulated hips and chest. */
   private readonly hips = new Quaternion();
@@ -138,6 +140,7 @@ export class Ragdoll {
       this.bank = 0;
     }
     this.active = true;
+    this.since = 0;
   }
 
   stop(): void {
@@ -147,6 +150,7 @@ export class Ragdoll {
 
   /** Adds speed around a point. The closer a joint, the more it takes. */
   push(dir: Vector3, speed: number, at: Vector3, reach: number): void {
+    this.since = 0;
     for (const [i, p] of this.points.entries()) {
       const d = p.distanceTo(at) / reach;
       this.speeds[i].addScaledVector(dir, speed * (0.25 + 0.75 * Math.exp(-d * d)));
@@ -163,6 +167,7 @@ export class Ragdoll {
     if (!this.active) return;
     this.read(model, at, this.goals);
     for (const [i, g] of this.goals.entries()) this.goalSpeeds[i].subVectors(g, this.lastGoals[i]).multiplyScalar(1 / Math.max(dt, 1e-4)).clampLength(0, 20);
+    this.since += dt;
     this.bank = Math.min(this.bank + dt, 0.1);
     while (this.bank >= STEP) {
       this.bank -= STEP;
@@ -296,8 +301,9 @@ export class Ragdoll {
   }
 
   private collide(world: CollisionWorld, scale: number): void {
+    const down = Math.max(0, -this.facing(new Vector3()).y);
     for (const [i, p] of this.points.entries()) {
-      const r = RADIUS[i] * scale * this.bulk;
+      const r = (RADIUS[i] + (i === NECK ? 0.12 : i === TOP || i === CHEST ? 0.06 : 0) * down) * scale * this.bulk;
       const d = world.distance(p, r, _hit);
       if (d >= r) continue;
       this.touching++;
@@ -323,6 +329,11 @@ export class Ragdoll {
     turn(SHOULDER, CHEST, NECK, this.chest);
   }
 
+  /** 1 right after a push, 0 once the animation has her back. */
+  get grip(): number {
+    return 1 - smoothstep(C.ragdoll.hold, Math.max(C.ragdoll.fade, C.ragdoll.hold + 0.02), this.since);
+  }
+
   /** True while part of the body rests on something. */
   get grounded(): boolean {
     return this.touching > 0;
@@ -337,13 +348,14 @@ export class Ragdoll {
   }
 
   /** Turns the bones of an animated pose until its joints meet the simulated ones. */
-  write(pose: Pose, model: ModelSpace, at: Placement, keepFeet: boolean): void {
+  write(pose: Pose, model: ModelSpace, at: Placement, keepFeet: boolean, share = 1): void {
     if (!this.active) return;
     const { sk } = this;
     const { b } = sk;
     _inv.copy(at.rotation).invert();
-    const p = this.points.map((x) => x.clone().sub(at.position).applyQuaternion(_inv).multiplyScalar(1 / at.scale));
+    const p = this.points.map((x, i) => x.clone().addScaledVector(this.speeds[i], this.bank).sub(at.position).applyQuaternion(_inv).multiplyScalar(1 / at.scale));
     const g = this.bones.map((bone, i) => (i === TOP ? this.topOffset.clone().applyQuaternion(model.rot[bone]).add(model.pos[bone]) : model.pos[bone].clone()));
+    if (share < 1) p.forEach((x, i) => x.lerp(g[i], 1 - share));
     const was = model.rot.slice(0, sk.bodyCount).map((q) => q.clone());
 
     const delta = (left: number, low: number, high: number) => {

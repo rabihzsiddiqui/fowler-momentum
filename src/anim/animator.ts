@@ -115,7 +115,7 @@ export class Animator {
     this.model = new ModelSpace(this.sk);
     this.blend = new Inertializer(this.sk);
     this.air = new Airborne(data);
-    this.feet = new Feet(this.sk);
+    this.feet = new Feet(this.sk, data.hull);
     this.body = new BodyLayer(this.sk);
     this.cloth = new Garment(this.sk);
     this.plants = new Plants(this.sk);
@@ -126,6 +126,12 @@ export class Animator {
   }
 
   private use(source: Source, halflife: number): void {
+    // Anything she does on purpose starts from the pose on screen and leaves the physics behind.
+    if (this.ragdoll.active && source !== 'hurt' && source !== 'down') {
+      this.blend.observe(this.pose, 1);
+      this.blend.observe(this.pose, 1);
+      this.ragdoll.stop();
+    }
     this.source = source;
     this.blend.transition(halflife);
   }
@@ -216,6 +222,7 @@ export class Animator {
     this.surface.copy(UP);
     this.onWall.set(0);
     this.source = 'run';
+    this.sinceTrick = 9;
     this.gait.run = 0;
     this.lastVel.set(0, 0, 0);
     this.lastYaw = c.yaw;
@@ -227,6 +234,7 @@ export class Animator {
     if (dt <= 0) return;
     for (const e of events) this.onEvent(e, c);
     this.follow(c);
+    if (this.source !== 'strike') this.fighter.swing = null;
     const grounded = c.ground.on;
 
     // Movement in her own space
@@ -324,6 +332,7 @@ export class Animator {
         model: this.model,
         position: this.position,
         rotation: this.rotation,
+        above: this.source === 'wall' ? 0 : this.stepOffset,
         up: this.up,
         steps: this.steps,
         stance: this.stance,
@@ -339,7 +348,7 @@ export class Animator {
     );
     this.sinceTrick = this.source === 'trick' ? 0 : this.sinceTrick + dt;
     if (c.trick && this.sinceTrick < 0.4) this.plants.clearLegs(this.pose, this.model, this.position, this.rotation, c.trick.over);
-    this.plants.solve(this.pose, this.model, this.position, this.rotation, dt);
+    this.plants.solve(this.pose, this.model, this.position, this.rotation, dt, world);
     this.physics(c, view, world, dt);
 
     this.around.setFromCenterAndSize(_v.copy(this.position).setY(this.position.y + 0.8), _w.set(3, 3.4, 3));
@@ -367,6 +376,12 @@ export class Animator {
   /** Picks the source of the base pose from the movement state. */
   private follow(c: Character): void {
     const { state } = c;
+    // Guard, charge and both styles stand differently, and none of them may pop in.
+    const kind = state === 'guard' || state === 'charge' ? state : c.fight.style;
+    if (kind !== this.stanceKind) {
+      this.stanceKind = kind;
+      if (this.source === 'run') this.blend.transition(0.06);
+    }
     if (FIGHT.has(state)) {
       if (this.source === state) return;
       if (state === 'down' && c.landing.kind === 'crash' && c.landing.since < 0.1) this.crash(c);
@@ -415,8 +430,8 @@ export class Animator {
       doll.stop();
     } else if (doll.active) {
       doll.update(this.model, this, { limp: 0, anchor: view.pos, settle: 0 }, world, dt);
-      doll.write(this.pose, this.model, this, true);
-      if (doll.strain < 0.006) doll.stop();
+      doll.write(this.pose, this.model, this, true, doll.grip);
+      if (doll.grip <= 0) doll.stop();
     }
   }
 
@@ -471,13 +486,14 @@ export class Animator {
       const point = _w.copy(h.hands[k]).addScaledVector(h.out, -0.055);
       this.plants.hands[k].set({ point, normal: UP, along: _v.copy(h.out).negate() }, ease, glide);
       // Balls of the feet on the wall, one a little higher. They lift off while she swings out.
-      point.copy(h.edge).addScaledVector(left, s * 0.12).addScaledVector(UP, -1.5 - (k === 0 ? 0 : 0.17));
+      point.copy(h.edge).addScaledVector(left, s * 0.12).addScaledVector(UP, -C.ledge.footDrop - (k === 0 ? 0 : C.ledge.footSplit));
       const pressed = Math.max(0, 1 - Math.abs(1 - this.swing.x) * 3.5) * ease;
       this.plants.feet[k].set({ point, normal: h.out, along: UP }, pressed, glide);
     }
   }
 
   private lastStrike: Strike | null = null;
+  private stanceKind = 'lock';
   private sinceTrick = 9;
   private lift = 0;
   private lying = 0;
@@ -575,17 +591,18 @@ export class Animator {
   private flailClock = 0;
   /** Long drops: arms come up and out for balance and the legs search for the ground. */
   private brace(vy: number, dt: number): void {
-    const w = this.flail.update(smoothstep(9, 24, -vy), 0.12, dt);
+    const w = this.flail.update(smoothstep(C.fall.from, Math.max(C.fall.full, C.fall.from + 0.1), -vy), 0.12, dt);
     if (w < 0.01) return;
     this.flailClock += dt;
     const { b } = this.sk;
-    const wave = Math.sin(this.flailClock * TAU * 1.3);
-    add(this.pose, b.upperarm_l, Z, (0.95 + 0.16 * wave) * w);
-    add(this.pose, b.upperarm_r, Z, -(0.95 - 0.16 * wave) * w);
-    add(this.pose, b.upperarm_l, X, 0.25 * wave * w);
-    add(this.pose, b.upperarm_r, X, -0.25 * wave * w);
-    add(this.pose, b.spine_02, X, 0.16 * w);
-    add(this.pose, b.head, X, 0.2 * w);
+    const wave = Math.sin(this.flailClock * TAU * C.fall.rate) * C.fall.arms;
+    const up = C.fall.arms;
+    add(this.pose, b.upperarm_l, Z, (up + 0.17 * wave) * w);
+    add(this.pose, b.upperarm_r, Z, -(up - 0.17 * wave) * w);
+    add(this.pose, b.upperarm_l, X, 0.26 * wave * w);
+    add(this.pose, b.upperarm_r, X, -0.26 * wave * w);
+    add(this.pose, b.spine_02, X, 0.17 * up * w);
+    add(this.pose, b.head, X, 0.21 * up * w);
   }
 
   private dropBelow(world: CollisionWorld, p: Vector3): number {

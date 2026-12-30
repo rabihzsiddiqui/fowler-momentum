@@ -141,13 +141,15 @@ export function tryMantle(c: Character, edge: Edge, hanging = false): boolean {
       .key(0, c.pos, pace.clone().setY((1.6 * height) / over))
       .key(over, at, pace.clone().setY(0.2))
       .key(T, goal, pace.clone().setY(0));
+    // The hand goes down when she is within an arm of the spot, and never faster than it can get there.
+    const hand = clamp(path.passes(edge.point, inward, -cfg.lowReach), Math.min(C.hands.ease, T * 0.4), T * 0.45);
     begin(c, {
       kind: 'hop',
       path,
       duration: T,
       hands: side === 1
-        ? [plant(offset(edge.point, alongEdge, 0.27, inward, 0.12), edge.top, inward, T * 0.12, T * 0.72), null]
-        : [null, plant(offset(edge.point, alongEdge, -0.27, inward, 0.12), edge.top, inward, T * 0.12, T * 0.72)],
+        ? [plant(offset(edge.point, alongEdge, 0.27, inward, 0.12), edge.top, inward, hand, T * 0.72), null]
+        : [null, plant(offset(edge.point, alongEdge, -0.27, inward, 0.12), edge.top, inward, hand, T * 0.72)],
       feet: side === 1
         ? [null, plant(offset(edge.point, alongEdge, -0.1, inward, 0.24), edge.top, inward, T * 0.55, T)]
         : [plant(offset(edge.point, alongEdge, 0.1, inward, 0.24), edge.top, inward, T * 0.55, T), null],

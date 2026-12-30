@@ -5,15 +5,18 @@ const MAX_FRAME = 0.1;
 export class FixedLoop {
   private bank = 0;
   private readonly tick: (dt: number) => void;
-  private readonly frame: (dt: number, alpha: number, real: number) => void;
+  private readonly frame: (dt: number, alpha: number, real: number, raw: number) => void;
   timeScale = 1;
   /** Seconds left in which the game only crawls. A heavy hit asks for this. */
   hold = 0;
   /** Speed of time during a hold. */
   crawl = 0.04;
 
-  /** `frame` gets the time that passed in the game, and the time that passed on the clock. */
-  constructor(tick: (dt: number) => void, frame: (dt: number, alpha: number, real: number) => void) {
+  /**
+   * `frame` gets the time that passed in the game, the time without hitstop, and what the frame
+   * really took. Only the last one says how fast the machine is.
+   */
+  constructor(tick: (dt: number) => void, frame: (dt: number, alpha: number, real: number, raw: number) => void) {
     this.tick = tick;
     this.frame = frame;
   }
@@ -34,7 +37,7 @@ export class FixedLoop {
         this.bank = 0;
       }
     }
-    this.frame(dt, this.bank / TICK, real);
+    this.frame(dt, this.bank / TICK, real, realDt);
   }
 
   start(): void {

@@ -131,7 +131,7 @@ export const dodge: State = {
     c.vel.set(dx * speed, ((4 * height) / time) * (1 - 2 * u), dz * speed);
     c.move(dt);
     c.peakY = Math.max(c.peakY, c.pos.y);
-    if (u > 0.5 && c.probeGround(C.body.step * 0.8, 0.02)) return touch(c);
+    if (u > 0.5 && c.probeGround(C.body.step + 0.02, 0.02)) return touch(c);
     if (c.time < time) return;
     if (c.probeGround(C.body.step, C.body.snap)) touch(c);
     else c.go('air');
@@ -183,7 +183,7 @@ export const dive: State = {
     c.vel.set(Math.sin(yaw) * forward, hang ? cfg.rise * (1 - c.time / cfg.delay) : -cfg.speed, Math.cos(yaw) * forward);
     c.move(dt);
     c.peakY = Math.max(c.peakY, c.pos.y);
-    if (hang || !c.probeGround(C.body.step * 0.8, 0.02)) return;
+    if (hang || !c.probeGround(C.body.step + 0.02, 0.02)) return;
     if (c.peakY - c.ground.y > C.land.ragdollHeight) return c.land();
     c.pos.y = c.ground.y;
     c.ground.on = true;
