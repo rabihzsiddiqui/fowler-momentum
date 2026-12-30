@@ -31,7 +31,7 @@ import { type GarmentInput, Skirt } from './skirt';
 import { WallRun } from './wallRun';
 import { Wings } from './wings';
 
-type Source = 'run' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll' | 'wall' | 'cling' | 'strike' | 'dodge' | 'dive' | 'hurt' | 'down' | 'rise';
+type Source = 'run' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll' | 'wall' | 'cling' | 'strike' | 'dodge' | 'dive' | 'fuse' | 'hurt' | 'down' | 'rise';
 /** States with a pose source of their own in the fight. */
 const FIGHT: ReadonlySet<string> = new Set(['strike', 'rush', 'dodge', 'dive', 'hurt', 'down', 'rise']);
 
@@ -364,6 +364,8 @@ export class Animator {
       this.lastStrike = c.fight.strike ?? this.lastStrike;
     } else if (this.source === 'dodge') {
       this.fighter.dodge(c, view, this.pose);
+    } else if (this.source === 'fuse') {
+      this.fighter.fuse(this.pose);
     } else if (this.source === 'dive') {
       this.fighter.dive(c, view, this.dropBelow(world, view.pos), this.pose);
     } else if (this.source === 'hurt') {
@@ -384,7 +386,7 @@ export class Animator {
     // Where the clips want her feet, before any layer moves the hips
     this.model.solve(this.pose);
     const { b } = this.sk;
-    const planted = (this.source === 'strike' && c.state !== 'rush') || this.source === 'hurt' || (this.source === 'dive' && c.fight.landed >= 0);
+    const planted = this.source === 'fuse' || (this.source === 'strike' && c.state !== 'rush') || this.source === 'hurt' || (this.source === 'dive' && c.fight.landed >= 0);
     for (const k of [0, 1] as const) {
       const foot = k === 0 ? b.foot_l : b.foot_r;
       this.ankles[k].copy(this.model.pos[foot]);
@@ -529,12 +531,21 @@ export class Animator {
     } else if (state === 'roll' && this.source !== 'roll') {
       this.side = c.lead;
       this.use('roll', C.blend.trick);
+    } else if (this.fuses(c)) {
+      if (this.source !== 'fuse') this.use('fuse', C.blend.strike);
     } else if (GROUNDED.has(state) && this.source !== 'run' && this.source !== 'settle') {
       // Out of a trick on the foot that is in front.
       const front = this.source === 'trick' && (c.trick?.kind === 'vault' || c.trick?.kind === 'kong') ? 1 : 0;
       if (c.speed > 1.5) this.gait.stepInto((this.side === 1 ? front : 1 - front) as 0 | 1);
       this.use('run', FIGHT.has(this.source) ? C.blend.strikeOut : C.blend.trickOut);
     }
+  }
+
+  /** Standing still she joins or parts her blades with her whole body. It never holds her back: one step, and only her arms go on. */
+  private fuses(c: Character): boolean {
+    const { fusion, casting } = this.fighter;
+    if (c.state !== 'ground' || casting || !fusion.moving) return false;
+    return this.source === 'fuse' ? c.speed < 1.2 : (this.source === 'run' || this.source === 'settle') && c.speed < 0.6 && fusion.time < 0.12;
   }
 
   /** Hits the ground too hard to stay on her feet. */

@@ -59,7 +59,11 @@
   position: absolute;
   left: calc(12 * var(--h) + var(--left));
   top: calc(8 * var(--h) + var(--top));
-  width: calc(390 * var(--h));
+  width: calc(405 * var(--h));
+}
+/* On a phone the line in the middle of the top starts right behind it. */
+:root[data-device='touch'] #hud .health {
+  zoom: 0.9;
 }
 .health .trough {
   fill: #12080f;
@@ -88,8 +92,15 @@
   fill: #a9c4ff;
   opacity: 0.35;
 }
-.health .wing {
+.health .head path {
   fill: #fff;
+  stroke: #1f3cb8;
+  stroke-width: 1.2;
+  paint-order: stroke;
+  stroke-linejoin: round;
+}
+.health.low .head path {
+  stroke: #a81c31;
 }
 .health.low .fill {
   animation: throb 0.7s ease-in-out infinite alternate;
@@ -136,12 +147,15 @@
 .spells {
   --spell: #5c93ff;
   position: absolute;
-  left: calc(10 * var(--h) + var(--left));
-  bottom: calc(10 * var(--h) + var(--bottom));
+  left: calc(8 * var(--h) + var(--left));
+  bottom: calc(18 * var(--h) + var(--bottom));
   display: flex;
   align-items: center;
   transform: perspective(700px) rotateY(16deg);
   transform-origin: left;
+}
+.spells .bolt {
+  --spell: #5c93ff;
 }
 .spells[data-spell='ember'],
 .spells .ember {
@@ -151,23 +165,45 @@
 .spells .ray {
   --spell: #86dcff;
 }
-.spells .bolt {
-  --spell: #5c93ff;
+.spells > svg {
+  width: calc(216 * var(--h));
+  height: calc(118 * var(--h));
 }
-.spells svg {
-  width: calc(200 * var(--h));
-  height: calc(200 * var(--h));
+.spells[data-layout='pad'] > svg {
+  width: calc(196 * var(--h));
+  height: calc(150 * var(--h));
 }
-.spells :is(.wheel, .upright) {
-  transition: transform 0.42s cubic-bezier(0.3, 1.35, 0.5, 1);
+/* Level with the arms, not with the spell on top. */
+.spells[data-layout='pad'] > div {
+  margin-top: calc(58 * var(--h));
 }
-#hud :is(.edges, .pointer) {
+.spells:not([data-layout='pad']) .cross,
+.spells[data-layout='pad'] .row {
+  display: none;
+}
+#hud .edges {
   fill: var(--gold);
   stroke: #2b1b0c;
 }
+.spells .arm {
+  fill: #17142b;
+  stroke: var(--bronze);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.spells .arrow {
+  fill: #a08a64;
+}
+.spells .lit .arm {
+  fill: color-mix(in srgb, var(--spell) 45%, #0a0b1c);
+  stroke: #edc987;
+}
+.spells .lit .arrow {
+  fill: #fff;
+}
 .spells .socket {
   transform: scale(0.82);
-  transition: transform 0.3s, opacity 0.3s;
+  transition: transform 0.32s cubic-bezier(0.3, 1.35, 0.5, 1), opacity 0.3s;
 }
 .spells .plate {
   fill: var(--bronze);
@@ -198,37 +234,39 @@
   fill: #fff;
 }
 /* The one cast of a jump is used up. */
-.spells.spent .socket {
+.spells.spent :is(.socket, .cast) {
   opacity: 0.5;
 }
-.spells .heart .plate {
-  fill: #12132a;
-  stroke: var(--bronze);
-  stroke-width: 1.5;
-}
-#hud .heart .tab path:first-child {
-  fill: none;
-  stroke: none;
-}
-#hud .heart .key {
-  font-size: 17px;
-}
-.spells .heart.flash .plate {
+.spells.flash .current .well {
   animation: flash 0.4s;
 }
 @keyframes flash {
   from {
-    fill: var(--spell);
-    stroke: #fff;
+    fill: #fff;
   }
 }
 #hud strong {
   display: block;
   font: 600 calc(32 * var(--h)) / 1 var(--display);
 }
+#hud span {
+  color: var(--gold);
+  font-size: calc(18 * var(--h));
+}
+.spells > div {
+  margin-left: calc(4 * var(--h));
+}
 .spells strong {
-  margin-left: calc(6 * var(--h));
   color: color-mix(in srgb, var(--spell) 35%, white);
+}
+.spells span {
+  display: flex;
+  align-items: center;
+  gap: calc(5 * var(--h));
+}
+.spells .cast {
+  width: calc(22 * var(--h));
+  height: calc(22 * var(--h));
 }
 
 /* Weapons */
@@ -249,10 +287,6 @@
 }
 .weapons strong {
   color: #dfe8ff;
-}
-.weapons span {
-  color: var(--gold);
-  font-size: calc(18 * var(--h));
 }
 .weapons .slot {
   transform: scale(0.78);
@@ -357,7 +391,7 @@
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .spells :is(.wheel, .upright),
+  .spells .socket,
   .weapons .slot {
     transition: none;
   }

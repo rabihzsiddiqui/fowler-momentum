@@ -209,7 +209,7 @@ Not measured yet: the frame rate on a real graphics card.
 
 - Two sets of three strikes for every direction: none held for thrusts, forward for verticals, left and right for horizontals. The third strike of set one leads into set two and back. 24 with the daggers, 24 more with the sword.
 - X swaps the daggers for a curved sword. It is slower, reaches further, hits several opponents in a sweep, and has its own heavy spin and jump attack.
-- The sword is the two daggers in one. When she changes, her arms open like wings, the blades meet in a flash, and her left hand draws the long blade out of them. Changing back takes the same way in reverse. It happens in her arms only (`src/anim/fusion.ts`), so she keeps running and jumping, and an attack in the middle of it has the finished weapon at once. `Weapons` in the panel has its length.
+- The sword is the two daggers in one (`src/anim/fusion.ts`, `src/anim/strikes/fuse.ts`). Standing still she coils, leaps into a full turn with her arms open like wings, the blades meet over her head in a flash, and she lands in a cut with the sword. To part them she gathers the sword in front of her and tears it open with a lunge. On the run and in the air the same swing goes through her chest and arms only. It never holds her back: one step and her legs are free, and an attack in the middle of it has the finished weapon at once. `Weapons` in the panel has its length.
 - Both weapons are modelled after Rabih's pictures. The daggers are larger than before.
 - Every strike is drawn around the moment of the hit: that is where the picture freezes, the blade is on the target, its edge leads and her eyes are on the opponent.
 - Side attacks step 0.15 m, before it was 0.75 m each time (`travel` of the horizontals in the panel).
@@ -322,10 +322,10 @@ The rendering look of Peak Fowler, brought over to the citadel. Nothing she can 
 
 ### HUD
 
-The gilding, type and spell triangle of Peak Fowler, laid out for a game seen from behind.
+The gilding, type and spells of Peak Fowler, laid out for a game seen from behind.
 
-- **Health**, top left. A gilded wing that empties from the tip towards the gem. What a blow took stays pale for a moment. Below 30% the gem turns red and the bar pulses.
-- **Spells**, bottom left. Peak Fowler's turning triangle. The mouse wheel turns it without casting, E casts, and 1, 2, 3 still cast at once. The ring fills until the next cast is ready, and the triangle dims when the one cast of a jump is used up.
+- **Health**, top left. A straight gilded bar next to Peak Fowler's silhouette of Kestrel. What a blow took stays pale for a moment. Below 30% the gem turns red and the bar pulses.
+- **Spells**, bottom left, laid out like the inputs: on the keyboard 1, 2 and 3 in a row, on a controller around a D-pad. The mouse wheel moves along the row without casting, E casts, and 1, 2, 3 still cast at once. The ring fills until the next cast is ready, and the spells dim when the one cast of a jump is used up.
 - **Weapons**, bottom right. Unarmed, Janah, Janahayn, drawn after Rabih's pictures. Janah and Janahayn are linked twice, because the sword is the two knives fused. A light crosses between them when she switches.
 - Every key or button is printed next to what it does, for keyboard, Xbox, PlayStation and Nintendo controllers.
 - **Phone:** the three weapons are buttons at the top right, one tap each. The three spell buttons stay as they were.

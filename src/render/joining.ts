@@ -53,13 +53,15 @@ export class Joining {
   }
 
   private meet(vel: Vector3): void {
-    const { base, tip } = this.daggers[1];
-    _a.lerpVectors(base, tip, 0.5);
+    const [other, { base, tip }] = this.daggers;
+    // Between the two blades
+    _a.copy(base).add(tip).add(other.base).add(other.tip).multiplyScalar(0.25);
     this.flashes.add(_a, PALE, 0.8, 0.16, 1, vel);
     this.flashes.add(_a, BLUE, 1.2, 0.26, 0, vel);
     this.lights.flash(_a, BLUE, { strength: 14, reach: 9, seconds: 0.35, soft: 0.8 });
     for (let i = 0; i < 34; i++) {
-      _a.lerpVectors(base, tip, Math.random() * 1.1);
+      const from = this.daggers[i % 2];
+      _a.lerpVectors(from.base, from.tip, Math.random() * 1.1);
       _v.randomDirection().multiplyScalar(0.6 + 1.8 * Math.random()).add(vel);
       this.sparks.emit(_a, _v, i % 3 ? BLUE : GOLD, 0.03 + 0.04 * Math.random(), 0.25 + 0.25 * Math.random(), 2.5, 2);
     }
