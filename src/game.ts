@@ -1,13 +1,16 @@
-import type { Vector3 } from 'three';
+import { Vector3 } from 'three';
+import { C } from './config';
+import { Animator } from './anim/animator';
+import type { KestrelData } from './anim/kestrel';
 import { Input } from './core/input';
 import { FixedLoop } from './core/loop';
+import { DebugDraw } from './debug/draw';
 import { DebugPanel } from './debug/panel';
 import { Readout } from './debug/readout';
 import { buildGreybox } from './level/greybox';
 import { buildPlayground } from './level/playground';
 import { CollisionWorld } from './physics/world';
 import { FollowCamera } from './render/camera';
-import { Placeholder } from './render/placeholder';
 import { Stage } from './render/stage';
 import { Character } from './sim/character';
 import { View } from './sim/view';
@@ -22,18 +25,20 @@ export class Game {
   readonly view = new View();
   readonly follow = new FollowCamera();
   readonly loop: FixedLoop;
-  readonly avatar = new Placeholder();
-  readonly options = { readout: true, 'time scale': 1 };
+  readonly animator: Animator;
+  readonly options = { readout: true, 'show body and velocity': false, 'show foot locks': false, 'time scale': 1 };
+  private readonly draw = new DebugDraw();
   private readonly readout: Readout;
-  private readonly canvas: HTMLCanvasElement;
+  readonly canvas: HTMLCanvasElement;
   /** Lets tests drive the intent instead of the keyboard. */
   driver: ((dt: number) => void) | null = null;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, kestrel: KestrelData) {
     this.canvas = canvas;
     this.stage = new Stage(canvas);
     for (const c of this.level.colliders) this.world.add(c);
-    this.stage.scene.add(buildGreybox(this.level), this.avatar.object);
+    this.animator = new Animator(kestrel);
+    this.stage.scene.add(buildGreybox(this.level), this.animator.rig.object, this.draw.object);
     this.input = new Input(canvas);
     this.player = new Character(this.world);
     this.readout = new Readout(document.body);
@@ -86,16 +91,39 @@ export class Game {
       if (e.type === 'land') this.follow.kick(e.impact);
       if (e.type === 'respawn') this.follow.snap(e.at);
     }
-    this.avatar.update(player, view, dt);
+    this.animator.update(player, view, player.events, this.world, dt);
     player.events.length = 0;
     this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, roll: 0 }, this.input, this.world, dt);
     this.stage.followShadow(view.pos);
+    this.drawDebug();
     this.readout.visible = this.options.readout;
     this.readout.update(player, dt);
     this.stage.renderer.render(this.stage.scene, this.follow.camera);
+  }
+
+  private drawDebug(): void {
+    const { player, view, draw, options } = this;
+    if (options['show body and velocity']) {
+      const r = C.body.radius;
+      const p = _p.copy(view.pos);
+      draw.ring(p.setY(view.pos.y + C.body.step), r, 0x66ddff);
+      draw.ring(p.setY(view.pos.y + player.height), r, 0x66ddff);
+      p.copy(view.pos).setY(view.pos.y + 0.9);
+      draw.ray(p, view.vel, 0.15, 0xffd34d);
+      if (player.ground.on) draw.ray(view.pos, player.ground.normal, 0.8, 0x7dff8a);
+    }
+    if (options['show foot locks']) {
+      for (const f of this.animator.feet.feet) {
+        draw.cross(f.shown, 0.06, f.locked ? 0x7dff8a : 0xff7a6b);
+        if (f.locked) draw.cross(_p.copy(f.lock), 0.12, 0xffffff);
+      }
+    }
+    draw.flush();
   }
 
   start(): void {
     this.loop.start();
   }
 }
+
+const _p = new Vector3();

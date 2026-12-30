@@ -1,0 +1,149 @@
+import { Quaternion, Vector3 } from 'three';
+import { C } from '../config';
+import { DEG, Spring, TAU, UP, clamp, damp, dampTo, lerp } from '../core/math';
+import type { Locomotion } from './locomotion';
+import type { Pose, Skeleton } from './skeleton';
+
+const X = new Vector3(1, 0, 0);
+const Z = new Vector3(0, 0, 1);
+const _q = new Quaternion();
+const _v = new Vector3();
+
+/** Rotates a bone on top of its pose, in the space of its parent. */
+export function add(pose: Pose, bone: number, axis: Vector3, angle: number): void {
+  if (angle !== 0) pose.rot[bone].premultiply(_q.setFromAxisAngle(axis, angle));
+}
+
+/**
+ * Whole body motion layered on the baked clips: leaning, shoulder and hip counter
+ * swing, parts that trail behind, and the knee bend of a landing.
+ */
+export class BodyLayer {
+  /** Tilt of the whole body around her feet: x forward, z towards her right. */
+  readonly tiltX = new Spring();
+  readonly tiltZ = new Spring();
+  private readonly trailX = new Spring();
+  private readonly trailY = new Spring();
+  private readonly trailZ = new Spring();
+  private readonly look = new Spring();
+  /** Knee bend in metres. */
+  readonly bend = new Spring();
+  private accelF = 0;
+  private accelL = 0;
+  private readonly sk: Skeleton;
+
+  constructor(sk: Skeleton) {
+    this.sk = sk;
+  }
+
+  reset(): void {
+    for (const s of [this.tiltX, this.tiltZ, this.trailX, this.trailY, this.trailZ, this.look, this.bend]) s.set(0);
+    this.accelF = this.accelL = 0;
+  }
+
+  /** `impact` is the speed she hit the ground with. */
+  land(impact: number): void {
+    const peak = Math.min(C.land.kneeMax, impact * C.land.kneeBend);
+    // Peak travel of a critically damped spring that starts with speed v is v / (y e).
+    const y = (2 * Math.LN2) / Math.max(C.land.kneeHalflife, 1e-3);
+    this.bend.v += peak * y * Math.E;
+  }
+
+  /**
+   * Feeds the springs. `step` is this frame's velocity change in her own space.
+   * `crouch` is a wanted knee bend, `grade` the slope along her facing.
+   */
+  drive(dt: number, step: Vector3, speed: number, yawRate: number, grade: number, grounded: boolean, crouch: number, fast: number): void {
+    const cfg = C.lean;
+    const inv = 1 / Math.max(dt, 1e-4);
+    const k = damp(0.045, dt);
+    this.accelF += (step.z * inv - this.accelF) * k;
+    this.accelL += (step.x * inv - this.accelL) * k;
+    const max = cfg.max * DEG;
+    const squash = (a: number, gain: number) => max * Math.tanh((gain * a) / 26);
+    const pitch = grounded ? squash(this.accelF, cfg.accel) + cfg.sprint * DEG * fast + Math.atan(grade) * cfg.slope : squash(this.accelF, cfg.accel) * 0.4;
+    // Leaning left turns her around +z by a negative angle.
+    const roll = -squash(this.accelL, cfg.turn) * (grounded ? 1 : 0.45);
+    this.tiltX.update(clamp(pitch, -max, max), cfg.halflife, dt);
+    this.tiltZ.update(roll, cfg.halflife, dt);
+    this.look.update(clamp(yawRate * 0.09 * cfg.look * Math.min(1, speed / 4), -0.6, 0.6), 0.09, dt);
+
+    const o = C.overlap;
+    // Limbs behave like weights on springs: they get left behind by every change of speed.
+    this.trailX.v -= step.x;
+    this.trailY.v -= step.y;
+    this.trailZ.v -= step.z;
+    this.trailX.updateBouncy(0, o.halflife, o.bounce, dt);
+    this.trailY.updateBouncy(0, o.halflife, o.bounce, dt);
+    this.trailZ.updateBouncy(0, o.halflife, o.bounce, dt);
+    for (const s of [this.trailX, this.trailY, this.trailZ]) s.x = clamp(s.x, -0.5, 0.5);
+
+    this.bend.update(crouch, C.land.kneeHalflife, dt);
+  }
+
+  /** Adds everything to the pose. The feet are pinned afterwards, so hips can move freely here. */
+  apply(pose: Pose, gait: Locomotion, amount: number): void {
+    const { b } = this.sk;
+    const t = C.twist;
+    const run = gait.run * amount;
+    if (run > 0.01) {
+      const gain = run * lerp(Math.min(1, gait.stride), t.sprintGain, gait.fast);
+      // The left foot is furthest forward just before it lands, a little before phase 0.
+      const a = (gait.phase + 0.1) * TAU;
+      const swing = Math.cos(a);
+      const hips = -t.hips * DEG * gain * swing;
+      const shoulders = t.shoulders * DEG * gain * swing;
+      add(pose, b.pelvis, UP, hips);
+      add(pose, b.pelvis, Z, -t.hipDrop * DEG * gain * Math.sin(a));
+      const back = (shoulders - hips) / 3;
+      for (const s of [b.spine_01, b.spine_02, b.spine_03]) add(pose, s, UP, back);
+      // Her gaze stays level and ahead.
+      add(pose, b.neck_01, UP, -shoulders * 0.5);
+      add(pose, b.head, UP, -shoulders * 0.5);
+      pose.pos[b.pelvis].y -= 0.03 * C.gait.bounce * gait.fast * run * Math.cos(2 * TAU * gait.phase);
+    }
+
+    const chest = C.lean.chest;
+    for (const [bone, w] of [[b.spine_01, 0.3], [b.spine_02, 0.35], [b.spine_03, 0.35]] as const) {
+      add(pose, bone, Z, this.tiltZ.x * chest * w);
+      add(pose, bone, X, Math.max(0, this.tiltX.x) * chest * w * 0.5);
+      add(pose, bone, UP, this.look.x * 0.35 * w);
+    }
+    // The head turns into the corner and rolls back towards the horizon.
+    add(pose, b.neck_01, UP, this.look.x * 0.35);
+    add(pose, b.head, UP, this.look.x * 0.4);
+    add(pose, b.head, Z, -this.tiltZ.x * 0.45);
+    add(pose, b.head, X, -this.tiltX.x * 0.4);
+
+    const o = C.overlap;
+    const { x, y, z } = _v.set(this.trailX.x, this.trailY.x, this.trailZ.x);
+    for (const s of [b.spine_01, b.spine_02, b.spine_03]) {
+      add(pose, s, X, (z - y * 0.8) * 0.3 * o.spine);
+      add(pose, s, Z, -x * 0.25 * o.spine);
+    }
+    add(pose, b.neck_01, X, (z * 0.6 - y * 0.6) * 0.5 * o.head);
+    add(pose, b.head, X, (z * 0.6 - y * 0.6) * 0.5 * o.head);
+    add(pose, b.head, Z, -x * 0.4 * o.head);
+    for (const side of [1, -1]) {
+      const arm = side > 0 ? b.upperarm_l : b.upperarm_r;
+      const fore = side > 0 ? b.lowerarm_l : b.lowerarm_r;
+      add(pose, arm, Z, side * y * 1.1 * o.arms + x * 0.7 * o.arms);
+      add(pose, arm, X, -z * 1.2 * o.arms);
+      add(pose, fore, X, -y * 0.5 * o.arms);
+    }
+
+    // Knees bend, the trunk folds over them.
+    const bend = this.bend.x;
+    pose.pos[b.pelvis].y -= bend;
+    pose.pos[b.pelvis].z -= bend * 0.16;
+    add(pose, b.pelvis, X, bend * 0.7);
+    add(pose, b.spine_02, X, bend * 0.5);
+    add(pose, b.neck_01, X, -bend * 0.7);
+  }
+
+  /** Smoothly forgets the lean, for poses that place her body themselves. */
+  relax(dt: number, halflife = 0.06): void {
+    this.tiltX.x = dampTo(this.tiltX.x, 0, halflife, dt);
+    this.tiltZ.x = dampTo(this.tiltZ.x, 0, halflife, dt);
+  }
+}

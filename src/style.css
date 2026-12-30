@@ -42,3 +42,10 @@ body {
 .lil-gui {
   --font-size: 11px;
 }
+#status {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #dfe8f6;
+}

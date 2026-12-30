@@ -1,0 +1,127 @@
+import { Quaternion, Vector3 } from 'three';
+import { quatExp, quatLog } from '../core/math';
+import { Pose, type Skeleton } from './skeleton';
+
+const _q = new Quaternion();
+const _v = new Vector3();
+const MAX_SPIN = 24;
+
+class Offset {
+  readonly x = new Vector3();
+  readonly v = new Vector3();
+
+  /** Critically damped decay towards zero. */
+  decay(y: number, e: number, dt: number): void {
+    _v.copy(this.x).multiplyScalar(y).add(this.v);
+    this.x.addScaledVector(_v, dt).multiplyScalar(e);
+    this.v.addScaledVector(_v, -y * dt).multiplyScalar(e);
+  }
+}
+
+/**
+ * Inertialization. A switch never crossfades two poses. The new pose plays at once
+ * and the difference to what was on screen, with its velocity, is carried over and
+ * dies away. Nothing pops and only one source is ever evaluated.
+ */
+export class Inertializer {
+  private readonly rot: Offset[];
+  private readonly pos: Offset[];
+  private readonly scl: Offset[];
+  private readonly face: Float32Array;
+  private readonly shown: Pose;
+  private readonly shownBefore: Pose;
+  private readonly sourceBefore: Pose;
+  private shownDt = 1 / 60;
+  private frames = 0;
+  private pending = false;
+  private settle = false;
+  private halflife = 0.1;
+
+  constructor(sk: Skeleton) {
+    const make = (n: number) => Array.from({ length: n }, () => new Offset());
+    this.rot = make(sk.count + 4);
+    this.pos = make(sk.count);
+    this.scl = make(sk.count);
+    this.shown = new Pose(sk);
+    this.shownBefore = new Pose(sk);
+    this.sourceBefore = new Pose(sk);
+    this.face = new Float32Array(this.shown.face.length);
+  }
+
+  /** Call when the source of the pose changes. The next `apply` absorbs the jump. */
+  transition(halflife: number): void {
+    this.pending = true;
+    this.halflife = halflife;
+  }
+
+  /** Forget everything, for teleports. */
+  reset(): void {
+    this.frames = 0;
+    this.pending = this.settle = false;
+    for (const set of [this.rot, this.pos, this.scl]) {
+      for (const o of set) {
+        o.x.set(0, 0, 0);
+        o.v.set(0, 0, 0);
+      }
+    }
+    this.face.fill(0);
+  }
+
+  apply(pose: Pose, dt: number): void {
+    if (dt <= 0) dt = 1e-4;
+    const n = pose.pos.length;
+    const rots = pose.allRot;
+    const y = (2 * 0.6931471805599453) / Math.max(this.halflife, 1e-3);
+    const e = Math.exp(-y * dt);
+
+    if (this.settle) {
+      // One frame later the speed of the new source is known, so take it out of the carried velocity.
+      for (let i = 0; i < rots.length; i++) {
+        quatLog(_q.copy(this.sourceBefore.allRot[i]).invert().premultiply(rots[i]), _v);
+        this.rot[i].v.addScaledVector(_v, -1 / dt).clampLength(0, MAX_SPIN);
+      }
+      for (let i = 0; i < n; i++) {
+        this.pos[i].v.addScaledVector(_v.subVectors(pose.pos[i], this.sourceBefore.pos[i]), -1 / dt).clampLength(0, 8);
+      }
+      this.settle = false;
+    }
+
+    if (this.pending && this.frames >= 2) {
+      const back = 1 / this.shownDt;
+      for (let i = 0; i < rots.length; i++) {
+        quatLog(_q.copy(rots[i]).invert().premultiply(this.shown.allRot[i]), this.rot[i].x);
+        quatLog(_q.copy(this.shownBefore.allRot[i]).invert().premultiply(this.shown.allRot[i]), this.rot[i].v).multiplyScalar(back).clampLength(0, MAX_SPIN);
+      }
+      for (let i = 0; i < n; i++) {
+        this.pos[i].x.subVectors(this.shown.pos[i], pose.pos[i]);
+        this.pos[i].v.subVectors(this.shown.pos[i], this.shownBefore.pos[i]).multiplyScalar(back).clampLength(0, 8);
+        this.scl[i].x.subVectors(this.shown.scl[i], pose.scl[i]);
+        this.scl[i].v.set(0, 0, 0);
+      }
+      for (let m = 0; m < this.face.length; m++) this.face[m] = this.shown.face[m] - pose.face[m];
+      this.settle = true;
+    }
+    this.pending = false;
+
+    this.sourceBefore.copy(pose);
+    for (let i = 0; i < rots.length; i++) {
+      this.rot[i].decay(y, e, dt);
+      rots[i].premultiply(quatExp(this.rot[i].x, _q));
+    }
+    for (let i = 0; i < n; i++) {
+      this.pos[i].decay(y, e, dt);
+      this.scl[i].decay(y, e, dt);
+      pose.pos[i].add(this.pos[i].x);
+      pose.scl[i].add(this.scl[i].x);
+    }
+    for (let m = 0; m < this.face.length; m++) {
+      this.face[m] *= e;
+      pose.face[m] += this.face[m];
+    }
+
+    this.shownBefore.copy(this.shown);
+    this.shown.copy(pose);
+    this.shownDt = dt;
+    this.frames++;
+  }
+}

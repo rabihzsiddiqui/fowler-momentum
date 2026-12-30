@@ -32,9 +32,18 @@ npm run build    # type check and production build in dist/
 | `src/sim` | Movement state machine and physics. No rendering in here |
 | `src/physics` | Exact boxes and bent walls, ray, sphere and capsule queries |
 | `src/level` | The playground as plain data, plus its greybox look |
+| `src/anim` | Reads the movement state and poses Kestrel. Never writes back |
 | `src/render` | Stage, camera |
 | `src/debug` | Tuning panel and readout |
 | `assets` | Kestrel and the README that describes her |
+
+Each drawn frame goes through these steps in `src/anim/animator.ts`:
+
+1. Baked clip or blend of clips, sampled at a time the physics decides
+2. Inertialization, which absorbs every switch between clips
+3. Body layers: lean, counter swing, trailing limbs, knee bend
+4. Foot locking and leg IK
+5. Skirt and cape: baked movement plus trailing, hanging and leg contact
 
 The simulation runs in fixed ticks of 1/120 s. Drawing interpolates between ticks.
 
@@ -47,3 +56,13 @@ The simulation runs in fixed ticks of 1/120 s. Drawing interpolates between tick
 - Jump with a take-off crouch, light apex, heavy fall, early release cut, coyote time, jump buffer, one air jump.
 - Follow camera with look-ahead, sprint FOV, wall avoidance and landing dip.
 - Measured: 1.65 m full jump, 0.43 s up and 0.36 s down. 6.0 m of distance at a run, 9.3 m at a sprint. Every gap on the course is cleared by a test.
+
+### Session 2: Kestrel and the animation layers
+
+- `kestrel.glb` loads per its README. All 159 bone names, 15 clips and 6 face shapes are checked at start, and a mismatch stops with a clear message.
+- The baked clips are the base everywhere. The four runs are lined up on foot contacts measured from the clips, then blended by direction.
+- Jumps follow the physics: the rise of the clip is spread over the real rise, the drop over the real drop, so she reaches for the ground on time at any gravity setting. The running jump is mirrored when she takes off from her right foot.
+- Every switch goes through inertialization, there is no crossfade.
+- On top: stride warping, foot locking, feet on slopes and steps, lean into turns, speed changes and slopes, hip and shoulder counter swing, trailing arms, spine and head, landing knee bend.
+- Skirt and cape keep their baked movement and also trail behind turns, hang when she tilts and follow legs that IK moved.
+- Measured foot slip while planted: 0.00 m/s at 1.9, 3.8, 5.7, 7.6 and 11.8 m/s, on stairs, uphill and in circles. Up to 0.11 m/s on the downhill ramp. One frame on the tilted rooftops still slips.
