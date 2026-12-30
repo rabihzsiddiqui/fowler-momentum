@@ -1,5 +1,5 @@
 import {
-  Bone, Box3, BufferAttribute, BufferGeometry, CylinderGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial,
+  Bone, Box3, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial,
   OctahedronGeometry, Quaternion, Skeleton as Bones, SkinnedMesh, Uint16BufferAttribute, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -7,6 +7,7 @@ import { TAU, smoothstep } from '../core/math';
 import { C } from '../config';
 import type { Cape } from './cape';
 import { COLS, HALF, PARTS, ROWS, along, curve, sew } from './capeCut';
+import { CHANGE } from './wingMesh';
 import type { Skeleton } from './skeleton';
 
 /** Pieces of the drawn cloth between two particles, across and down. */
@@ -40,6 +41,9 @@ export class CapeMesh {
   /** The grid with all its drawn rows, but only the columns of particles. */
   private readonly rows = new Float64Array(2 * TALL * COLS * 3);
   private readonly smooth = new Float64Array(2 * SIDE * 3);
+  /** How much of the cloth is wings, and the light along the edge between the two. */
+  private readonly melt = { value: 0 };
+  private readonly glow = { value: new Color() };
 
   constructor(
     private readonly cape: Cape,
@@ -122,6 +126,7 @@ export class CapeMesh {
       m[k]!.repeat.set(1, 0.84);
       m[k]!.offset.set(0, 0.16);
     }
+    this.dissolve(m);
     this.cloth = new Mesh(g, m);
     this.cloth.name = 'Cloak';
     this.cloth.frustumCulled = false;
@@ -129,8 +134,42 @@ export class CapeMesh {
     this.object.add(this.cloth, this.band(suit, sk, bones, look.gold));
   }
 
-  /** `rotation` is the one of the group she is drawn in. The cloth is calculated in world directions. */
-  update(rotation: Quaternion): void {
+  /** Lets the cloth disappear in shreds with a bright edge, from her shoulders to the hem. The collar stays. */
+  private dissolve(m: MeshStandardMaterial): void {
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, { melt: this.melt, meltGlow: this.glow });
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vCloth;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = uv;');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec2 vCloth;
+          uniform float melt;
+          uniform vec3 meltGlow;
+          float shred(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            vec4 h = fract(sin(vec4(dot(i, vec2(12.9, 78.2)), dot(i + vec2(1, 0), vec2(12.9, 78.2)), dot(i + vec2(0, 1), vec2(12.9, 78.2)), dot(i + vec2(1, 1), vec2(12.9, 78.2)))) * 43758.5);
+            return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+          }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          if (melt > 0.0) {
+            float gone = clamp(melt * 1.6 - vCloth.y * 0.6, 0.0, 1.0) * smoothstep(0.08, 0.2, vCloth.y) * 1.15;
+            float shreds = 0.65 * shred(vCloth * vec2(16.0, 22.0)) + 0.35 * shred(vCloth * vec2(41.0, 57.0));
+            if (shreds < gone) discard;
+            totalEmissiveRadiance += meltGlow * smoothstep(0.14, 0.0, shreds - gone) * smoothstep(0.0, 0.1, gone);
+          }`);
+    };
+    m.customProgramCacheKey = () => 'melt';
+  }
+
+  /** `rotation` is the one of the group she is drawn in. The cloth is calculated in world directions. `melt` is how much of it is wings. */
+  update(rotation: Quaternion, melt = 0): void {
+    this.melt.value = melt;
+    this.glow.value.copy(CHANGE).multiplyScalar(1.4 * C.wings.glow);
+    // What is gone must not leave a shadow on the feathers.
+    this.cloth.castShadow = melt < 0.3;
     this.cloth.quaternion.copy(rotation).invert();
     const { rows, smooth, position, normal, column, blend, pleat } = this;
     const p = this.cape.shown;

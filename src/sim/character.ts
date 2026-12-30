@@ -333,7 +333,8 @@ export class Character {
 
   // Jumping and landing, shared by several states
 
-  launch(height: number, isAir: boolean, wall = 0): void {
+  /** `wings` for the second jump, the one her cape carries her up in. */
+  launch(height: number, isAir: boolean, wall = 0, wings = false): void {
     const grade = this.ground.on ? this.grade() : 0;
     this.vel.y = jumpSpeed(height) + Math.max(0, grade) * this.speed * C.jump.slopeBoost;
     this.ground.on = false;
@@ -341,7 +342,7 @@ export class Character {
     this.cutDone = false;
     this.jumpBuffer = 0;
     this.peakY = this.pos.y;
-    this.events.push({ type: 'jump', air: isAir, speed: this.speed, wall });
+    this.events.push({ type: 'jump', air: isAir, speed: this.speed, wall, wings });
     this.go('air');
   }
 

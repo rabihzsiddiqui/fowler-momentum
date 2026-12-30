@@ -29,7 +29,7 @@ export const air: State = {
           vel.x = intent.move.x * Math.max(speed, C.run.speed * 0.6);
           vel.z = intent.move.z * Math.max(speed, C.run.speed * 0.6);
         }
-        c.launch(C.jump.airJumpHeight, true);
+        c.launch(C.jump.airJumpHeight, true, 0, true);
       }
     }
 
