@@ -2,8 +2,9 @@ import { Vector3 } from 'three';
 import { C } from './config';
 import { Animator } from './anim/animator';
 import type { KestrelData } from './anim/kestrel';
+import { Sound } from './audio/sound';
 import { Input } from './core/input';
-import { DEG } from './core/math';
+import { DEG, saturate, yawOf } from './core/math';
 import { FixedLoop } from './core/loop';
 import { DebugDraw } from './debug/draw';
 import { DebugPanel } from './debug/panel';
@@ -13,9 +14,12 @@ import { ARENA, buildPlayground } from './level/playground';
 import { CollisionWorld } from './physics/world';
 import { FollowCamera } from './render/camera';
 import { Dagger } from './render/dagger';
+import { Effects } from './render/effects';
+import { Opponents } from './render/opponents';
 import { Stage } from './render/stage';
 import type { Character } from './sim/character';
 import { Battle } from './sim/combat/battle';
+import type { SimEvent } from './sim/events';
 import { View } from './sim/view';
 
 /** Wires simulation, input, camera and drawing together. */
@@ -31,10 +35,18 @@ export class Game {
   readonly follow = new FollowCamera();
   readonly loop: FixedLoop;
   readonly animator: Animator;
+  readonly opponents: Opponents;
+  readonly effects: Effects;
+  readonly sound: Sound;
   readonly options = { readout: true, 'show body and velocity': false, 'show foot locks': false, 'time scale': 1 };
   private readonly draw = new DebugDraw();
   private readonly readout: Readout;
   readonly canvas: HTMLCanvasElement;
+  /** Red edge of the picture after a blow. */
+  private readonly pain = document.createElement('div');
+  private ache = 0;
+  /** Length of the current hitstop. */
+  private stopped = 0;
   /** Lets tests drive the intent instead of the keyboard. */
   driver: ((dt: number) => void) | null = null;
 
@@ -43,7 +55,8 @@ export class Game {
     this.stage = new Stage(canvas);
     for (const c of this.level.colliders) this.world.add(c);
     this.animator = new Animator(kestrel);
-    this.stage.scene.add(buildGreybox(this.level), this.animator.rig.object, this.draw.object);
+    this.opponents = new Opponents(kestrel);
+    this.stage.scene.add(buildGreybox(this.level), this.animator.rig.object, this.opponents.object, this.draw.object);
     this.input = new Input(canvas);
     this.battle = new Battle(this.world);
     this.player = this.battle.player;
@@ -51,8 +64,13 @@ export class Game {
     this.daggers = [new Dagger(grips[0]), new Dagger(grips[1])];
     this.animator.rig.bones[this.animator.sk.b.hand_l].add(this.daggers[0].object);
     this.animator.rig.bones[this.animator.sk.b.hand_r].add(this.daggers[1].object);
+    this.effects = new Effects(this.battle, this.animator, this.daggers, this.opponents);
+    this.stage.scene.add(this.effects.object);
+    this.sound = new Sound(this.follow.camera);
+    this.pain.className = 'pain';
     this.readout = new Readout(document.body);
-    this.loop = new FixedLoop((dt) => this.tick(dt), (dt, alpha) => this.frame(dt, alpha));
+    document.body.append(this.pain);
+    this.loop = new FixedLoop((dt) => this.tick(dt), (dt, alpha, real) => this.frame(dt, alpha, real));
 
     const panel = new DebugPanel({
       view: this.options,
@@ -91,27 +109,58 @@ export class Game {
   private tick(dt: number): void {
     this.driver?.(dt);
     this.battle.tick(dt);
+    if (this.battle.stop > 0) {
+      this.stopped = this.loop.hold = Math.max(this.loop.hold, this.battle.stop);
+      this.battle.stop = 0;
+    }
   }
 
-  private frame(dt: number, alpha: number): void {
-    if (!this.driver) this.input.sample(this.player.intent, dt);
-    this.loop.timeScale = this.options['time scale'];
+  /** What a moment does to the camera. */
+  private feel(e: SimEvent): void {
+    const { follow, player } = this;
+    const kick = C.impact.shake;
+    if (e.type === 'land') follow.kick(e.impact);
+    else if (e.type === 'respawn') follow.snap(e.at);
+    else if (e.type === 'lock' && e.on) follow.acquire();
+    else if (e.type === 'hit') follow.jolt(e.dir, kick * (e.weight === 'heavy' ? 2 : e.weight === 'finisher' ? 1.6 : e.weight === 'light' ? 0.8 : 0.35));
+    else if (e.type === 'hurt') follow.jolt(e.dir, kick * 2);
+    else if (e.type === 'guard' && e.what !== 'up') follow.jolt(_p.subVectors(player.pos, e.at).setY(0).normalize(), kick * (e.what === 'break' ? 2.2 : 1));
+    else if (e.type === 'slam') follow.jolt(_p.set(0, -1, 0), (kick * 14) / Math.max(4, e.at.distanceTo(player.pos)));
+    else if (e.type === 'dive' && e.landed) follow.jolt(_p.set(0, -1, 0), kick * 1.4);
+    if (e.type === 'hurt') this.ache = Math.max(this.ache, 0.45 + 0.55 * (1 - saturate(player.fight.health / C.kestrel.health)));
+  }
+
+  private frame(dt: number, alpha: number, real: number): void {
     const { player, view } = this;
+    const { target } = player.fight;
+    this.input.bearing = target ? yawOf(target.pos.x - player.pos.x, target.pos.z - player.pos.z) : null;
+    if (!this.driver) this.input.sample(player.intent, real);
+    this.loop.timeScale = this.options['time scale'];
+    this.loop.crawl = C.impact.crawl;
     view.update(player, alpha);
-    for (const e of player.events) {
-      if (e.type === 'land') this.follow.kick(e.impact);
-      if (e.type === 'respawn') this.follow.snap(e.at);
-    }
+    for (const e of player.events) this.feel(e);
     this.animator.update(player, view, player.events, this.world, dt);
+    this.opponents.update(this.battle, this.world, view.pos, alpha, dt, this.loop.hold > 0 ? saturate(this.loop.hold / this.stopped) : 0);
     const { fighter } = this.animator;
     this.daggers.forEach((d, k) => d.update(fighter.daggers[k], fighter.glow));
+    for (const e of player.events) {
+      this.effects.handle(e, view);
+      this.sound.handle(e);
+    }
     player.events.length = 0;
+    this.sound.update(player.state === 'charge');
     const roll = player.state === 'wall' && player.wall!.run ? player.wall!.side * C.wall.camera * DEG : 0;
-    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, roll }, this.input, this.world, dt);
+    const heavy = player.state === 'charge' ? player.fight.charge : player.fight.strike?.series === 'heavy' ? 1 : 0;
+    // A blow freezes the fighters, the camera keeps breathing.
+    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, roll, target: player.fight.target?.pos ?? null, heavy }, this.input, this.world, real);
+    this.follow.camera.updateMatrixWorld();
+    this.effects.update(view, this.follow.camera, this.stage.renderer.domElement.height, alpha, dt, real);
+    this.ache *= Math.exp(-real * 2.6);
+    this.pain.style.opacity = this.ache < 0.01 ? '0' : this.ache.toFixed(3);
     this.stage.followShadow(view.pos);
     this.drawDebug();
     this.readout.visible = this.options.readout;
-    this.readout.update(player, dt);
+    this.readout.update(player, real);
     this.stage.renderer.render(this.stage.scene, this.follow.camera);
   }
 

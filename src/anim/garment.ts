@@ -17,6 +17,8 @@ export interface GarmentInput {
   solids: readonly Collider[];
   /** 1 lets cloth hang freely, 0 glues it to her, for tight spins. */
   loose: number;
+  /** Multiplies how far cloth trails behind, 1 is normal. */
+  whip: number;
 }
 
 interface Capsule {
@@ -162,8 +164,8 @@ export class Garment {
         // Trail: points keep part of where they were before she turned.
         _v.copy(pose.pos[p.index]).applyQuaternion(pose.clothFrame[f]);
         _w.copy(_v).applyQuaternion(this.before[f]).sub(_v.applyQuaternion(this.turn[f]));
-        p.offset.addScaledVector(_w, cfg.turnLag * flex);
-        p.speed.addScaledVector(input.velocityStep, -cfg.accelLag * flex);
+        p.offset.addScaledVector(_w, cfg.turnLag * input.whip * flex);
+        p.speed.addScaledVector(input.velocityStep, -cfg.accelLag * input.whip * flex);
         const fall = Math.min(0, input.velocity.y + 7);
         _w.set(0, -fall * cfg.airflow * flex * loose, 0);
         settle(p.offset, p.speed, _w, cfg.halflife * (0.45 + 0.55 * flex), cfg.bounce, dt);

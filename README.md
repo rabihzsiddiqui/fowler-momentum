@@ -9,7 +9,7 @@ Movement feel and animation quality come first. Content comes after.
 ```sh
 npm install
 npm run dev      # http://127.0.0.1:5173
-npm test         # movement checks, no browser needed
+npm test         # movement and fight checks, no browser needed
 npm run build    # type check and production build in dist/
 ```
 
@@ -29,6 +29,14 @@ npm run build    # type check and production build in dist/
 | Wall jump | Jump on the wall, or shortly after leaving it | |
 | On a ledge | Sideways to shimmy, C to drop, away and Space to kick off | |
 | Restart at the current station | R | |
+| Switch fight style | Tab | Back |
+| Strike, hold for a heavy | Left click or F | X |
+| Guard | Right click or G | RB |
+| Lock on, flick the camera to switch | Q or middle click | LT |
+| Side hop or backflip while locked, roll otherwise | C or Ctrl | B |
+| Diving strike | Attack in the air | X |
+| Cast | E | Y |
+| Bolt, ember, ray | 1, 2, 3 (selects and casts) | D-pad left, up, right |
 | Tuning panel | ` | |
 
 ## How it is put together
@@ -37,10 +45,12 @@ npm run build    # type check and production build in dist/
 |---|---|
 | `src/config.ts` | Every tuning value. The debug panel is generated from it |
 | `src/sim` | Movement state machine and physics. No rendering in here |
+| `src/sim/combat` | Strikes, spells, opponents and who hits whom |
 | `src/physics` | Exact boxes and bent walls, ray, sphere and capsule queries |
 | `src/level` | The playground as plain data, plus its greybox look |
-| `src/anim` | Reads the movement state and poses Kestrel. Never writes back |
-| `src/render` | Stage, camera |
+| `src/anim` | Reads the state and poses Kestrel and her opponents. Never writes back |
+| `src/render` | Stage, camera, opponents' bodies, daggers, effects |
+| `src/audio` | Placeholder sound cues, made in the browser. No files, no music |
 | `src/debug` | Tuning panel and readout |
 | `assets` | Kestrel and the README that describes her |
 
@@ -93,3 +103,17 @@ The simulation runs in fixed ticks of 1/120 s. Drawing interpolates between tick
 - Wall jumps plant and compress for 0.07 s first. They also work for a moment after a wall ends. A press just before a wall waits for the contact instead of spending the air jump.
 - The same wall cannot be used twice in a row.
 - Her steps are the baked run laid flat against the wall: feet lock onto the wall like they do on the ground, the body tilts away from it, the chest rolls back and the inner hand runs along the surface. Measured on the wall: soles flat at contact, palm within 2 cm.
+
+### Session 5: fight
+
+Both styles are in, Tab switches between them at any time.
+
+- **Daggers and lock-on.** Twin curved daggers, lock-on with a framing camera, a three-hit series that follows the held direction (thrusts, verticals, horizontals, spin to finish), charged heavy, guard with a ward that can break, side hop, backflip, diving strike.
+- **Light, bare hands.** Quick three-hit chain without lock-on. She finds whoever she is heading for.
+- Casts work in both: bolt, lobbed ember, ray. They fly, nothing hits at once. One cast per jump in the air.
+- Strikes have wind-up, active and recovery times, a buffer for the next press, and cancel into a dodge only during recovery.
+- Kinetic chain: hips start, torso, upper arm, forearm and blade follow, each with its own delay in the panel. The baked cast clips stay underneath.
+- Active ragdoll on hits, knockdowns and defeat, for her and for them: 16 joints that muscles pull towards the animation. Inertialization takes her back out of it. The tower drop uses it too.
+- Dummies, one slow brute with a slam that marks its spot, one hooded caster that keeps its distance and lobs orbs. Only one of them attacks at a time.
+- Feel: hitstop by weight, camera jolt, sliding knockback, blade trails, sparks, a sound for every wind-up, strike, guard and lock.
+- No health bars. The lock marker carries a small arc, she shows her own state by how she takes a hit.

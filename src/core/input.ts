@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { C } from '../config';
 import type { Intent } from '../sim/intent';
-import { clamp } from './math';
+import { DEG, angleTo, clamp, smoothstep } from './math';
 
 const DEAD = 0.18;
 
@@ -57,6 +57,8 @@ export class Input {
   }
   private dragging = false;
   /** The page may not capture the mouse. Buttons then act at once and dragging turns the camera. */
+  /** Direction from her to the locked opponent, or null. */
+  bearing: number | null = null;
   private free = false;
   /** Recent sideways camera movement, for flicking between targets. */
   private swipe = 0;
@@ -116,8 +118,14 @@ export class Input {
     }
 
     // Camera space to world: the camera looks along (sin yaw, cos yaw), its right is (-cos yaw, sin yaw).
-    const s = Math.sin(this.yaw);
-    const c = Math.cos(this.yaw);
+    // With a target, forward is towards the target as long as the camera looks roughly that way.
+    let steer = this.yaw;
+    if (this.bearing !== null) {
+      const off = angleTo(this.yaw, this.bearing);
+      steer += off * (1 - smoothstep(45 * DEG, 75 * DEG, Math.abs(off)));
+    }
+    const s = Math.sin(steer);
+    const c = Math.cos(steer);
     this.rawMove.set(x, 0, y);
     intent.move.set(s * y - c * x, 0, c * y + s * x);
     intent.lookYaw = this.yaw;

@@ -24,6 +24,13 @@ body {
   font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace;
   pointer-events: none;
 }
+.pain {
+  position: fixed;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 52%, rgb(150 12 8 / 62%) 118%);
+}
 .help {
   position: fixed;
   left: 14px;

@@ -28,6 +28,8 @@ export class Readout {
       `state   ${c.state}  ${c.time.toFixed(2)}\n` +
       `speed   ${c.speed.toFixed(1)} m/s\n` +
       `rise    ${c.vel.y.toFixed(1)} m/s\n` +
-      `landing ${c.landing.kind} ${c.landing.fall.toFixed(1)} m${extra}`;
+      `landing ${c.landing.kind} ${c.landing.fall.toFixed(1)} m\n` +
+      `fight   ${c.fight.style === 'lock' ? 'daggers and lock-on' : 'light, bare hands'}  (Tab)\n` +
+      `spell   ${c.fight.spell}${extra}`;
   }
 }

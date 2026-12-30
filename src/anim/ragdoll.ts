@@ -1,5 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { C } from '../config';
+import { DEG, clamp } from '../core/math';
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import type { ModelSpace, Pose, Skeleton } from './skeleton';
@@ -80,7 +81,12 @@ export class Ragdoll {
   private readonly hips = new Quaternion();
   private readonly chest = new Quaternion();
 
-  constructor(sk: Skeleton, scale = 1) {
+  constructor(
+    sk: Skeleton,
+    scale = 1,
+    /** Thickness of the body next to hers. */
+    private readonly bulk = 1,
+  ) {
     this.sk = sk;
     this.bones = JOINTS.map((n) => sk.index(n === 'top' ? 'head' : n));
     this.topOffset = new Vector3(0, 0.13, 0.02);
@@ -214,6 +220,7 @@ export class Ragdoll {
     for (let pass = 0; pass < 7; pass++) {
       for (const l of this.links) this.hold(l);
       this.bendRight(scale);
+      this.untwist();
       if (limp > 0.02) this.collide(world, scale);
     }
     for (const [i, p] of points.entries()) speeds[i].subVectors(p, before[i]).multiplyScalar(1 / STEP);
@@ -231,6 +238,28 @@ export class Ragdoll {
     _v.multiplyScalar((d - want) / d / (wa + wb));
     a.addScaledVector(_v, wa);
     b.addScaledVector(_v, -wb);
+  }
+
+  /** The shoulders can only turn so far against the hips. */
+  private untwist(): void {
+    const p = this.points;
+    const axis = _y.subVectors(p[NECK], p[PELVIS]).normalize();
+    _x.subVectors(p[HIP], p[HIP + 1]);
+    _x.addScaledVector(axis, -_x.dot(axis));
+    _z.subVectors(p[SHOULDER], p[SHOULDER + 1]);
+    _z.addScaledVector(axis, -_z.dot(axis));
+    const angle = Math.atan2(_v.crossVectors(_x, _z).dot(axis), _x.dot(_z));
+    const over = angle - clamp(angle, -C.ragdoll.twist * DEG, C.ragdoll.twist * DEG);
+    if (Math.abs(over) < 1e-3) return;
+    for (const [first, middle, turn] of [[SHOULDER, CHEST, -over * 0.3], [HIP, PELVIS, over * 0.3]] as const) {
+      _q.setFromAxisAngle(axis, turn);
+      for (const i of [first, first + 1]) {
+        _v.subVectors(p[i], p[middle]);
+        _w.copy(_v).applyQuaternion(_q).sub(_v);
+        p[i].add(_w);
+        this.before[i].add(_w);
+      }
+    }
   }
 
   /** Knees only bend forwards and elbows only backwards. */
@@ -268,7 +297,7 @@ export class Ragdoll {
 
   private collide(world: CollisionWorld, scale: number): void {
     for (const [i, p] of this.points.entries()) {
-      const r = RADIUS[i] * scale;
+      const r = RADIUS[i] * scale * this.bulk;
       const d = world.distance(p, r, _hit);
       if (d >= r) continue;
       this.touching++;

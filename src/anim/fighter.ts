@@ -268,7 +268,7 @@ export class Fighter {
       const o = 32 + k * 4;
       const heel = this.keys[o + 3] * DEG;
       this.ankleY[k] = 0.02 + 0.125 * Math.sin(heel) + (ANKLE - 0.02) * Math.cos(heel);
-      this.free[k] = free ? 1 - smoothstep(free[0], free[0] + 0.3, stage) * (1 - smoothstep(free[1] - 0.35, free[1], stage)) : 1;
+      this.free[k] = free ? 1 - smoothstep(free[0], free[0] + 0.5, stage) * (1 - smoothstep(free[1] - 0.35, free[1], stage)) : 1;
     }
 
   }

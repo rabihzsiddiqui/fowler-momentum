@@ -389,14 +389,14 @@ const HOOK: Key[] = [
 const KICK: Key[] = [
   { t: 0, ...READY_HANDS },
   {
-    t: 0.5,
+    t: 0.35,
     pelvis: [0.02, 0.86, 0.02], turn: [6, -34, 4], spine: [4, -16, 2], head: [-6, 46, 0],
     armL: [56, 20, -20, 70, 10], armR: [30, 30, -10, 90, 10],
     footL: [0.08, 0.2, 24, 0], footR: [-0.16, -0.24, -40, 20],
     legL: [10, 4, 10, 20, 0], legR: [-6, 8, 10, 40, 30],
   },
   {
-    t: 0.95,
+    t: 0.85,
     pelvis: [0.08, 0.93, 0.08], turn: [-6, 30, 16], spine: [2, 12, 6], head: [-2, -36, -14],
     armL: [40, 40, -20, 74, 10], armR: [-6, 40, -10, 60, 0],
     footL: [0.06, 0.18, 70, 0], legL: [4, 2, 10, 14, 0], legR: [82, 30, 0, 108, 24],
@@ -446,7 +446,7 @@ export const STRIKES: Record<'thrust' | 'chop' | 'right' | 'light', readonly [St
   light: [
     pose(CROSS, { steps: STEP, clip: 'Cast_Bolt_Quick', at: 0.1, hand: 'r' }),
     pose(HOOK, { steps: STEP, clip: 'Cast_Bolt_Quick', at: 0.1, swap: true, hand: 'l' }),
-    pose(KICK, { steps: { r: [0.55, 2.7], l: [0.6, 0.62] }, free: { r: [0.6, 2.5] }, clip: 'Cast_Ember', at: 0.1, hand: 'foot' }),
+    pose(KICK, { steps: { r: [0.2, 2.7], l: [0.6, 0.62] }, free: { r: [0.25, 2.5] }, clip: 'Cast_Ember', at: 0.1, hand: 'foot' }),
   ],
 };
 export const HEAVY = pose(CROSSED_SLASH, { steps: { l: [0.3, 1.1], r: [2.4, 2.9] }, clip: 'Cast_Bolt_Gold', at: 1.5, hand: 'both' });

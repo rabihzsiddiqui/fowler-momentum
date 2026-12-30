@@ -176,6 +176,7 @@ const _q = new Quaternion();
 const _u = new Quaternion();
 const _f = new Quaternion();
 const _palm = new Vector3();
+const _knee = new Vector3();
 const _goal = new Vector3();
 /** Furthest a wrist bends. */
 const WRIST = 80 * DEG;
@@ -316,9 +317,9 @@ export class Poser {
       footAt(ch[o], ch[o + 1], ch[o + 2], ch[o + 3], _goal, _f);
       const was = _u.copy(model.rot[foot]);
       this.target.position.copy(model.pos[foot]).lerp(_goal, weight[k]);
-      // Knees follow the toes.
-      this.target.pole = _palm.set(Math.sin(ch[o + 2] * DEG), 0.1, Math.cos(ch[o + 2] * DEG));
-      if (weight[k] < 0.6) this.target.pole = null;
+      // Knees follow the toes, or the thigh once the foot is free.
+      _palm.set(Math.sin(ch[o + 2] * DEG), 0.1, Math.cos(ch[o + 2] * DEG));
+      this.target.pole = _knee.set(0, 0, 1).applyQuaternion(model.rot[thigh]).lerp(_palm, weight[k]);
       solveLimb(this.sk, out, model, thigh, calf, foot, this.target);
       setModelRotation(this.sk, out, model, foot, was.slerp(_f, weight[k]));
     }

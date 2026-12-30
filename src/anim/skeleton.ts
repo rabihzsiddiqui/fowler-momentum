@@ -91,6 +91,14 @@ export class Skeleton {
   get count(): number {
     return this.names.length;
   }
+
+  /** The same bones in a body of other proportions. `change` moves the joints, measured from their parents. */
+  reshape(change: (name: string, p: Vector3) => void): Skeleton {
+    const other = Object.create(this) as Skeleton;
+    const restPos = this.restPos.map((p) => p.clone());
+    this.names.forEach((n, i) => change(n, restPos[i]));
+    return Object.defineProperty(other, 'restPos', { value: restPos });
+  }
   index(name: string): number {
     const i = this.byName.get(name);
     if (i === undefined) throw new Error(`Bone "${name}" is missing from the model`);

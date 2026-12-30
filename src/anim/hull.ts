@@ -12,6 +12,21 @@ const SOLID = ['Hands', 'Head', 'Bodice', 'Boots'];
 const DIRECTIONS: Vector3[] = [];
 for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) if (x || y || z) DIRECTIONS.push(new Vector3(x, y, z).normalize());
 
+/** The points of a rigid part that stick out furthest, so contact needs no more than a handful of them. */
+export function outline(points: Iterable<Vector3>): Vector3[] {
+  const found = DIRECTIONS.map(() => ({ score: -Infinity, point: new Vector3() }));
+  for (const p of points) {
+    DIRECTIONS.forEach((d, n) => {
+      const score = d.dot(p);
+      if (score > found[n].score) {
+        found[n].score = score;
+        found[n].point.copy(p);
+      }
+    });
+  }
+  return [...new Map(found.map((f) => [f.point.toArray().join(), f.point])).values()];
+}
+
 /** Reads her outline from the skinned meshes, so contact with the ground uses her real shape. Hair and cloth are left out. */
 export function readHull(scene: Object3D, sk: Skeleton): BoneHull[] {
   const best = new Map<number, { score: number; point: Vector3 }[]>();

@@ -129,7 +129,7 @@ export class Dagger {
   constructor(grip: Grip) {
     const p = (Dagger.parts ??= { blade: bladeGeometry(), grip: gripGeometry(), gold: goldGeometry(), gem: gem(0.0135, 0, -0.084, 0, 1.45) });
     this.steel = new MeshStandardMaterial({ color: 0xcfd9e6, metalness: 1, roughness: 0.22, flatShading: true, emissive: BLUE.clone(), emissiveIntensity: 0 });
-    this.gem = new MeshStandardMaterial({ color: 0x9cc4ff, metalness: 0, roughness: 0.1, emissive: BLUE.clone(), emissiveIntensity: 2.4, flatShading: true });
+    this.gem = new MeshStandardMaterial({ color: 0x1c4fd0, metalness: 0, roughness: 0.12, emissive: BLUE.clone(), emissiveIntensity: 1.3, flatShading: true });
     const parts = [
       new Mesh(p.blade, this.steel),
       new Mesh(p.grip, new MeshStandardMaterial({ color: 0x1d3fb4, metalness: 0.1, roughness: 0.55 })),
@@ -153,7 +153,7 @@ export class Dagger {
     const s = 0.55 + 0.45 * here;
     this.object.scale.set(s * here ** 0.5, s, s * here ** 0.5);
     this.steel.emissiveIntensity = (1 - here) * 3 + glow * 1.6;
-    this.gem.emissiveIntensity = 2.4 + glow * 6 + (1 - here) * 4;
+    this.gem.emissiveIntensity = 1.3 + glow * 6 + (1 - here) * 4;
     this.object.updateWorldMatrix(true, false);
     this.tip.set(0, BLADE_TIP, 0.055).applyMatrix4(this.object.matrixWorld);
     this.base.set(0, BLADE_START + 0.02, 0).applyMatrix4(this.object.matrixWorld);

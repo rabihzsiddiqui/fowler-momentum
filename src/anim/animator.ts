@@ -1,6 +1,6 @@
 import { Box3, Euler, Quaternion, Vector3 } from 'three';
 import { C } from '../config';
-import { DEG, TAU, UP, Spring, angleTo, clamp, damp, smoothstep } from '../core/math';
+import { DEG, TAU, UP, Spring, angleTo, clamp, damp, lerp, saturate, smooth, smoothstep } from '../core/math';
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import type { Character } from '../sim/character';
@@ -81,6 +81,10 @@ export class Animator {
   private lastY = 0;
   private stepOffset = 0;
   private readonly pivot = new Spring();
+  /** How much each foot belongs to the floor during fight moves, and whether it stands there. */
+  private readonly floor: [number, number] = [0, 0];
+  private readonly stands: [boolean, boolean] = [false, false];
+  private wasPlanted = false;
   private readonly ankles: [Vector3, Vector3] = [new Vector3(), new Vector3()];
   private readonly soles: [Quaternion, Quaternion] = [new Quaternion(), new Quaternion()];
   /** How far stride warping moved each ankle. Fades when another source takes over. */
@@ -289,8 +293,14 @@ export class Animator {
       }
       this.ankles[k].add(this.warp[k]);
       // Standing feet stay on the floor while the switch from the last pose still fades.
-      if (planted && this.fighter.contact[k]) this.ankles[k].y = this.fighter.ankleY[k];
+      // A foot that was in the air needs a moment to get there, and one that leaves lets go softly.
+      if (!planted) this.floor[k] = 0;
+      else if (!this.wasPlanted && this.feet.feet[k].locked) this.floor[k] = 1;
+      else this.floor[k] = saturate(this.floor[k] + (this.fighter.contact[k] ? dt / 0.07 : -dt / 0.07));
+      this.ankles[k].y = lerp(this.ankles[k].y, this.fighter.ankleY[k], smooth(this.floor[k]));
+      this.stands[k] = this.floor[k] >= 1;
     }
+    this.wasPlanted = planted;
 
     // Body layers
     const pushing = c.state === 'wall' && c.wall!.run && c.wall!.push >= 0;
@@ -319,7 +329,7 @@ export class Animator {
         stance: this.stance,
         ankles: this.ankles,
         soles: this.soles,
-        contact: this.source === 'run' || this.source === 'wall' ? this.gait.contact : planted ? this.fighter.contact : BOTH,
+        contact: this.source === 'run' || this.source === 'wall' ? this.gait.contact : planted ? this.stands : BOTH,
         grounded: standing,
         standing: this.source === 'hurt' || this.source === 'settle' || (this.source === 'run' && this.gait.run < 0.3),
         velocity: view.vel,
@@ -344,6 +354,7 @@ export class Animator {
         velocityStep: step,
         solids,
         loose: this.source === 'roll' || this.source === 'down' ? 0.2 : 1,
+        whip: this.fighter.swing ? C.chain.cloth : 1,
       },
       dt,
     );

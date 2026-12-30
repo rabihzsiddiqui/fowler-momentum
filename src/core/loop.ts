@@ -5,22 +5,36 @@ const MAX_FRAME = 0.1;
 export class FixedLoop {
   private bank = 0;
   private readonly tick: (dt: number) => void;
-  private readonly frame: (dt: number, alpha: number) => void;
+  private readonly frame: (dt: number, alpha: number, real: number) => void;
   timeScale = 1;
+  /** Seconds left in which the game only crawls. A heavy hit asks for this. */
+  hold = 0;
+  /** Speed of time during a hold. */
+  crawl = 0.04;
 
-  constructor(tick: (dt: number) => void, frame: (dt: number, alpha: number) => void) {
+  /** `frame` gets the time that passed in the game, and the time that passed on the clock. */
+  constructor(tick: (dt: number) => void, frame: (dt: number, alpha: number, real: number) => void) {
     this.tick = tick;
     this.frame = frame;
   }
 
   advance(realDt: number): void {
-    const dt = Math.min(realDt, MAX_FRAME) * this.timeScale;
+    const real = Math.min(realDt, MAX_FRAME) * this.timeScale;
+    const held = Math.min(this.hold, real);
+    this.hold -= held;
+    let dt = real - held + held * this.crawl;
     this.bank += dt;
     while (this.bank >= TICK) {
+      const before = this.hold;
       this.tick(TICK);
       this.bank -= TICK;
+      if (this.hold > before && this.bank >= TICK) {
+        // A hit freezes the very tick it lands on. What was left of this frame is dropped.
+        dt -= this.bank;
+        this.bank = 0;
+      }
     }
-    this.frame(dt, this.bank / TICK);
+    this.frame(dt, this.bank / TICK, real);
   }
 
   start(): void {

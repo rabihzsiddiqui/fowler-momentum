@@ -1,11 +1,13 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { C } from '../config';
 import type { Input } from '../core/input';
-import { DEG, Spring, angleTo, clamp, damp, dampTo, invLerp, yawOf } from '../core/math';
+import { DEG, Spring, Spring3, angleTo, clamp, damp, dampTo, invLerp, lerp, yawOf } from '../core/math';
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 
 const _pivot = new Vector3();
+const _focus = new Vector3();
+const _dir = new Vector3();
 const _back = new Vector3();
 const _right = new Vector3();
 const _hit = new RayHit();
@@ -18,6 +20,10 @@ export interface CameraSubject {
   grounded: boolean;
   /** Extra roll in radians, for wall runs. */
   roll: number;
+  /** Feet of the locked opponent, or null. */
+  target: Vector3 | null;
+  /** 0 to 1 while she winds up something heavy: the camera backs off a little. */
+  heavy: number;
 }
 
 /** Orbit camera that follows softly, widens with speed and never clips into walls. */
@@ -27,14 +33,44 @@ export class FollowCamera {
   private readonly ahead = new Vector3();
   private readonly dip = new Spring();
   private readonly roll = new Spring();
+  private readonly shake = new Spring3();
+  private readonly shaken = new Vector3();
   private pull = 0;
+  /** 0 to 1: how far it has gone over to framing two fighters. */
+  private readonly lock = new Spring();
+  private readonly backOff = new Spring();
+  /** Point between the fighters, seen from her. */
+  private readonly between = new Vector3();
+  private apart = 0;
+  /** Which of her shoulders it looks past: 1 or -1. */
+  private side: 1 | -1 = 1;
+  /** Keeps swinging to a new target even while the player still moves the camera. */
+  private eager = 0;
+  /** Share of the arm that fits between the walls. */
+  private room = 1;
   private arm = 5;
   private fov = 62;
+
+  /** A new target was picked. */
+  acquire(): void {
+    this.eager = 0.45;
+  }
+
+  /** Short jolt along a blow. */
+  jolt(dir: Vector3, metres: number): void {
+    this.shake.x.v += dir.x * metres * 75;
+    this.shake.y.v += dir.y * metres * 75;
+    this.shake.z.v += dir.z * metres * 75;
+  }
 
   snap(pos: Vector3): void {
     this.follow.copy(pos);
     this.ahead.set(0, 0, 0);
     this.arm = C.camera.distance;
+    this.lock.set(0);
+    this.between.set(0, 0, 0);
+    this.apart = 0;
+    this.room = 1;
   }
 
   kick(impact: number): void {
@@ -49,8 +85,10 @@ export class FollowCamera {
     this.follow.y = clamp(this.follow.y, subject.pos.y - 1.2, subject.pos.y + 1.2);
     this.ahead.lerp(_pivot.copy(subject.vel).setY(0).multiplyScalar(cfg.lookAhead), damp(0.25, dt));
 
+    this.frame(subject, input, dt);
+
     // Swings behind her when she steers sideways and the player leaves the camera alone.
-    if (cfg.autoAlign > 0 && subject.speed > 2 && input.lookIdle > 0.7) {
+    if (!subject.target && cfg.autoAlign > 0 && subject.speed > 2 && input.lookIdle > 0.7) {
       const off = angleTo(input.yaw, yawOf(subject.vel.x, subject.vel.z));
       if (Math.abs(off) < 150 * DEG) input.yaw += off * damp(0.6931 / cfg.autoAlign, dt) * Math.min(1, subject.speed / 8);
     }
@@ -60,27 +98,66 @@ export class FollowCamera {
     this.pull = dampTo(this.pull, cfg.sprintPull * fast, 0.3, dt);
     this.dip.update(0, 0.09, dt);
     this.roll.update(subject.roll, 0.12, dt);
+    this.shake.update(_dir.set(0, 0, 0), 0.05, dt, this.shaken);
+    const lock = clamp(this.lock.x, 0, 1);
 
     const cp = Math.cos(input.pitch);
     _back.set(-Math.sin(input.yaw) * cp, Math.sin(input.pitch), -Math.cos(input.yaw) * cp);
     _right.set(-Math.cos(input.yaw), 0, Math.sin(input.yaw));
-    _pivot.copy(this.follow).add(this.ahead);
-    _pivot.y += cfg.height + this.dip.x;
-    _pivot.addScaledVector(_right, cfg.shoulder);
+    _pivot.copy(this.follow).addScaledVector(this.ahead, 1 - lock);
+    _pivot.y += lerp(cfg.height, C.lockCamera.height, lock) + this.dip.x;
+    _pivot.addScaledVector(_right, cfg.shoulder * (1 - lock));
+    // The point it looks at slides towards the target, but never through a wall.
+    _dir.copy(this.between).multiplyScalar(lock * this.room);
+    const slide = _dir.length();
+    if (slide > 1e-3) {
+      _dir.multiplyScalar(1 / slide);
+      _pivot.addScaledVector(_dir, world.sphereCast(_pivot, _dir, 0.2, slide, _hit) ? _hit.distance : slide);
+    }
 
-    const want = cfg.distance + this.pull;
+    const want = lerp(cfg.distance + this.pull, C.lockCamera.distance + this.apart * C.lockCamera.spread, lock) + this.backOff.x * C.lockCamera.heavyPull;
     let arm = want;
     if (world.sphereCast(_pivot, _back, 0.2, want, _hit)) arm = Math.max(0.6, _hit.distance);
+    // With a wall at her back it looks at her instead of the middle, so she stays in the picture.
+    this.room = dampTo(this.room, clamp((arm / want) * 1.6 - 0.6, 0, 1), 0.12, dt);
     // In fast when something is in the way, out slowly afterwards.
     this.arm = arm < this.arm ? arm : dampTo(this.arm, arm, 0.16, dt);
 
     const cam = this.camera;
-    cam.position.copy(_pivot).addScaledVector(_back, this.arm);
+    cam.position.copy(_pivot).addScaledVector(_back, this.arm).add(this.shaken);
     cam.up.set(0, 1, 0).addScaledVector(_right, this.roll.x);
-    cam.lookAt(_pivot);
+    cam.lookAt(_focus.copy(_pivot).addScaledVector(this.shaken, 0.4));
     if (Math.abs(cam.fov - this.fov) > 1e-3) {
       cam.fov = this.fov;
       cam.updateProjectionMatrix();
     }
+  }
+
+  /** Turns towards the locked opponent, past the shoulder that is nearer to the current view. */
+  private frame(subject: CameraSubject, input: Input, dt: number): void {
+    const cfg = C.lockCamera;
+    const { target } = subject;
+    this.eager = Math.max(0, this.eager - dt);
+    this.lock.update(target ? 1 : 0, target ? cfg.halflife : 0.2, dt);
+    this.backOff.update(subject.heavy, 0.1, dt);
+    if (!target) return;
+    _dir.subVectors(target, subject.pos);
+    const flat = Math.hypot(_dir.x, _dir.z);
+    this.apart = dampTo(this.apart, flat, cfg.halflife, dt);
+    _dir.setY(clamp(_dir.y, -2, 2)).multiplyScalar(cfg.middle);
+    this.between.lerp(_dir, damp(cfg.halflife * 0.7, dt));
+    if (flat < 0.4) return;
+
+    const bearing = yawOf(_dir.x, _dir.z);
+    const off = angleTo(bearing, input.yaw);
+    // Changes shoulders only when the view is clearly on the other side.
+    if (off * this.side < -cfg.side * DEG * 0.6) this.side = this.side === 1 ? -1 : 1;
+    if (input.lookIdle < cfg.returnDelay && this.eager <= 0) return;
+    const soft = this.eager > 0 ? 1 : clamp((input.lookIdle - cfg.returnDelay) / 0.3, 0, 1);
+    // Looks more along the line between them the further they are apart.
+    const past = this.side * cfg.side * DEG * clamp(4 / Math.max(flat, 1), 0.45, 1.7);
+    const k = damp(cfg.halflife, dt) * soft;
+    input.yaw += angleTo(input.yaw, bearing + past) * k;
+    input.pitch += (cfg.pitch - input.pitch) * k;
   }
 }
