@@ -212,6 +212,12 @@ const schema = {
     names: [true, 'Names under the buttons until they were used'],
     buzz: [0.6, 0, 1, 0.05, 'Vibration, where the phone allows it'],
   },
+  hud: {
+    size: [1, 0.6, 1.6, 0.05, 'Size'],
+    ghost: [0.45, 0, 2, 0.05, 'Lost health stays pale for (s)'],
+    low: [0.3, 0, 1, 0.05, 'Warns below this share of her health'],
+    help: [25, 0, 120, 5, 'Controls are listed for (s) at the start, H brings them back'],
+  },
   gait: {
     strideShare: [0.52, 0, 1, 0.01, 'Speed taken by longer strides, the rest by cadence'],
     sprintStride: [0.1, 0, 0.6, 0.01, 'Extra stride at sprint'],

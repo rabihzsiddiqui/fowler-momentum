@@ -1,5 +1,6 @@
 import type { Action } from '../core/actions';
 import type { Tool } from '../core/touch';
+import { WEAPONS } from './hud/weapons';
 
 // What the buttons on the glass look like. They are drawn in a square from -50 to 50, and belong to the
 // same set as Kestrel's phone controls in Peak Fowler: gilded settings around enamel in the colour of
@@ -23,7 +24,10 @@ const diamond = (r: number) => `M0${-r}L${r} 0 0 ${r}-${r} 0Z`;
 /** A smaller round stone in a plain setting. */
 const gem: Art = [['gold', circle(48)], ['dark', circle(42.5)], ['enamel', circle(37)]];
 
-export const LOOKS: Readonly<Record<Exclude<Action, 'sprint' | 'cast'>, Look>> = {
+/** A frame for one of the weapons, as on the HUD of a computer. */
+const frame: Look = { body: [['plate', diamond(50)], ['well', diamond(43)]], tint: '#10142a' };
+
+export const LOOKS: Readonly<Record<Exclude<Action, 'sprint' | 'cast' | 'nextSpell' | 'lastSpell' | 'weapon' | 'style'>, Look>> = {
   // A shield that points up, with wings.
   jump: {
     sides: [
@@ -68,8 +72,9 @@ export const LOOKS: Readonly<Record<Exclude<Action, 'sprint' | 'cast'>, Look>> =
   bolt: { body: gem, tint: '#2c5fd0' },
   ember: { body: gem, tint: '#b8601a' },
   ray: { body: gem, tint: '#2d8fb5' },
-  weapon: { body: [['dark', circle(46)], ['rim', circle(46)]], tint: '#10142a' },
-  style: { body: [['dark', circle(46)], ['rim', circle(46)]], tint: '#10142a' },
+  hands: frame,
+  daggers: frame,
+  sword: frame,
 };
 export type Button = keyof typeof LOOKS;
 
@@ -84,7 +89,7 @@ export const KNOB: Look = {
 };
 
 /** Signs in one colour, in a square from -12 to 12. Holes follow the even-odd rule. */
-export const SIGNS: Readonly<Record<Exclude<Button, 'weapon' | 'style' | 'strike'> | Tool | 'daggers' | 'sword' | 'hands' | 'hop', string>> = {
+export const SIGNS: Readonly<Record<Exclude<Button, 'strike'> | Tool | 'hop', string>> = {
   // Two arrows that point up.
   jump: 'M0-12.500C2.300-7 5.500-3.700 9.700-1.400C6-1.900 2.800-3.200 0-5.600C-2.800-3.200-6-1.900-9.700-1.400C-5.500-3.700-2.300-7 0-12.500ZM0-3.200C2.300 1.900 5.500 5.100 9.300 6.900C6 6.500 2.800 5.600 0 3.200C-2.800 5.600-6 6.500-9.300 6.900C-5.500 5.100-2.300 1.900 0-3.200Z',
   // Somebody low on the ground, feet first, and the wind behind.
@@ -118,8 +123,9 @@ export const NAMES: Readonly<Record<Button | Tool, string>> = {
   bolt: 'Bolt',
   ember: 'Ember',
   ray: 'Ray',
-  weapon: 'Sword',
-  style: 'Fists',
+  hands: WEAPONS.hands.name,
+  daggers: WEAPONS.daggers.name,
+  sword: WEAPONS.sword.name,
   gate: 'Last gate',
   tuning: 'Tuning',
   full: 'Full screen',

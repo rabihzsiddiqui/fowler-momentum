@@ -30,8 +30,8 @@ npm run build    # type check and production build in dist/
 | On a ledge | Sideways to shimmy, C to drop, away and Space to kick off | | |
 | Back to the last gate, or to the current station | R | Menu | Arch, top left |
 | New lap from the start | T | Hold Menu | Hold the arch |
-| Daggers or sword | X | D-pad down | Weapon, top right |
-| Switch fight style | Tab | View | Fists or weapon, top right |
+| Janah (knives) or Janahayn (sword) | X | D-pad down | Tap one of the three, top right |
+| Unarmed (fists) and back | Tab | View | Tap one of the three, top right |
 | Strike, hold for a heavy | Left click or F. Keep pressing for two sets of three | X | Strike |
 | Direction of the strike | None: thrusts. Forward: verticals. Left or right: horizontals | Left stick | Stick |
 | Guard | Right click or G | RB | Guard, there when somebody is near |
@@ -39,11 +39,13 @@ npm run build    # type check and production build in dist/
 | Side hop or backflip while locked, roll otherwise | C | B or LB | Dodge |
 | Diving strike | Attack in the air | X | Strike |
 | Momentum attacks | Bare hands: strike while running, sprinting, turning, sliding, rolling, jumping or running along a wall | X | Strike |
-| Cast | E | Y | |
-| Bolt, ember, ray | 1, 2, 3 (selects and casts) | D-pad left, up, right | Bolt, Ember, Ray |
+| Choose a spell | Mouse wheel | | |
+| Cast the chosen spell | E | Y | |
+| Bolt, ember, ray at once | 1, 2, 3 | D-pad left, up, right | Bolt, Ember, Ray |
 | Tuning panel | ` | | Sliders, top left |
+| Hide or show the list of controls | H | | |
 
-The help at the bottom and the buttons on the screen follow whatever was used last. PlayStation and Nintendo controllers get their own button names.
+The list of controls, the keys on the HUD and the buttons on the screen follow whatever was used last. PlayStation and Nintendo controllers get their own button names.
 
 Sound starts with the first click, touch, key or controller button, because browsers do not allow it earlier.
 
@@ -60,6 +62,7 @@ Sound starts with the first click, touch, key or controller button, because brow
 | `src/level` | The playground as plain data, its greybox look and the finished citadel built from the same parts |
 | `src/anim` | Reads the state and poses Kestrel and her opponents. Never writes back |
 | `src/render` | Stage, night sky, glow, camera, gates, lap clock, opponents' bodies, daggers, effects, help and the buttons on a phone |
+| `src/render/hud` | Health bar, spell select and weapon select. The weapons' names are in `weapons.ts`, the look is in `src/hud.css` |
 | `src/audio` | Placeholder sound cues, made in the browser. No files, no music |
 | `src/debug` | Tuning panel and readout |
 | `src/version.ts` | The number in the corner of the game. The rule for raising it and what came with each version is in `CHANGELOG.md` |
@@ -131,7 +134,7 @@ Both styles are in, Tab switches between them at any time.
 - Active ragdoll on hits, knockdowns and defeat, for her and for them: 16 joints that muscles pull towards the animation. Inertialization takes her back out of it. The tower drop uses it too.
 - Dummies, one slow brute with a slam that marks its spot, one hooded caster that keeps its distance and lobs orbs. Only one of them attacks at a time.
 - Feel: hitstop by weight, camera jolt, sliding knockback, blade trails, sparks, a sound for every wind-up, strike, guard and lock.
-- No health bars. The lock marker carries a small arc, she shows her own state by how she takes a hit.
+- No health bars over opponents. The lock marker carries a small arc.
 
 ### Session 6: full loop, timer and art pass
 
@@ -316,3 +319,16 @@ The rendering look of Peak Fowler, brought over to the citadel. Nothing she can 
 - New groups in the panel: `pad` and `touch`.
 - `tests/pad.test.ts` and `tests/touch.test.ts` press every button and play the moves that two thumbs have to manage.
 - Checked in a browser with a simulated controller and simulated fingers. Not yet on a real phone or with a real controller, and the frame rate of phones is unknown.
+
+### HUD
+
+The gilding, type and spell triangle of Peak Fowler, laid out for a game seen from behind.
+
+- **Health**, top left. A gilded wing that empties from the tip towards the gem. What a blow took stays pale for a moment. Below 30% the gem turns red and the bar pulses.
+- **Spells**, bottom left. Peak Fowler's turning triangle. The mouse wheel turns it without casting, E casts, and 1, 2, 3 still cast at once. The ring fills until the next cast is ready, and the triangle dims when the one cast of a jump is used up.
+- **Weapons**, bottom right. Unarmed, Janah, Janahayn, drawn after Rabih's pictures. Janah and Janahayn are linked twice, because the sword is the two knives fused. A light crosses between them when she switches.
+- Every key or button is printed next to what it does, for keyboard, Xbox, PlayStation and Nintendo controllers.
+- **Phone:** the three weapons are buttons at the top right, one tap each. The three spell buttons stay as they were.
+- The list of controls is on the left for 25 s at the start, then H brings it back.
+- The numbers for tuning now show while the tuning panel is open. `View and time` can keep them on while playing, and can hide the HUD. Size and timing are under `HUD`.
+- The typefaces are Grenze and Grenze Gotisch (SIL Open Font License, `src/fonts/LICENSE.txt`).

@@ -26,12 +26,21 @@ const KEYS: Readonly<Record<Action, readonly string[]>> = {
   bolt: ['Digit1'],
   ember: ['Digit2'],
   ray: ['Digit3'],
+  nextSpell: ['WheelDown'],
+  lastSpell: ['WheelUp'],
   weapon: ['KeyX'],
   style: ['Tab'],
+  // Only the phone has a button for each.
+  hands: [],
+  daggers: [],
+  sword: [],
 };
 /** Keys that say somebody plays on the keyboard. The one for the volume does not. */
 const PLAYS: ReadonlySet<string> = new Set([...Object.values(KEYS).flat(), 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'KeyR', 'KeyT']);
 const SPELL_ACTIONS = ['bolt', 'ember', 'ray'] as const;
+const ARMS = ['hands', 'daggers', 'sword'] as const;
+/** A trackpad sends many small steps for one stroke. The wheel turns one spell further at most this often (ms). */
+const NOTCH = 120;
 
 /** Keyboard, mouse, controller and touch, merged into one intent. */
 export class Input {
@@ -85,6 +94,20 @@ export class Input {
       this.held.delete(`Mouse${e.button}`);
     });
     element.addEventListener('contextmenu', (e) => e.preventDefault());
+    let notch = -NOTCH;
+    element.addEventListener(
+      'wheel',
+      (e) => {
+        // With Ctrl it changes the size of the page.
+        if (e.ctrlKey) return;
+        e.preventDefault();
+        if (!e.deltaY || e.timeStamp - notch < NOTCH) return;
+        notch = e.timeStamp;
+        this.device = 'keys';
+        this.pressed.add(e.deltaY > 0 ? 'WheelDown' : 'WheelUp');
+      },
+      { passive: false },
+    );
     addEventListener('mousemove', (e) => {
       if (e.movementX || e.movementY) this.arrow = ARROW;
       if (document.pointerLockElement !== element && !this.dragging) return;
@@ -230,6 +253,9 @@ export class Input {
     if (this.went('lock')) intent.lock = true;
     if (this.went('style')) intent.style = true;
     if (this.went('weapon')) intent.weapon = true;
+    for (const arms of ARMS) if (this.went(arms)) intent.arms = arms;
+    if (this.went('nextSpell')) intent.turnSpell = 1;
+    if (this.went('lastSpell')) intent.turnSpell = -1;
     SPELL_ACTIONS.forEach((action, i) => {
       if (this.went(action)) intent.spell = i + 1;
     });
