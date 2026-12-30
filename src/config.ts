@@ -617,7 +617,7 @@ const schema = {
     stop: [0.055, 0, 0.4, 0.005, 'Hitstop (s)'],
     stopFinisher: [0.12, 0, 0.5, 0.005, 'Hitstop on a finisher (s)'],
     stopHeavy: [0.15, 0, 0.5, 0.005, 'Hitstop on heavies and dives (s)'],
-    crawl: [0.04, 0, 1, 0.01, 'Time still runs at'],
+    crawl: [0.12, 0, 1, 0.01, 'Time still runs at'],
     shake: [0.05, 0, 0.3, 0.005, 'Camera kick (m)'],
   },
   trails: {
