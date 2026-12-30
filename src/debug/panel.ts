@@ -1,0 +1,73 @@
+import GUI from 'lil-gui';
+import { C, applyChanges, changed, entries, resetConfig } from '../config';
+
+const STORE = 'kestrel.tuning';
+const TITLES: Record<string, string> = {};
+
+export interface PanelHooks {
+  view: Record<string, boolean | number>;
+  teleports: { name: string; go: () => void }[];
+  actions: Record<string, () => void>;
+}
+
+/** Sliders for every value in config.ts, built from its table. Changes are kept in this browser. */
+export class DebugPanel {
+  readonly gui: GUI;
+
+  constructor(hooks: PanelHooks) {
+    this.gui = new GUI({ title: 'Tuning  ( ` hides )', width: 330 });
+    try {
+      applyChanges(JSON.parse(localStorage.getItem(STORE) ?? '{}'));
+    } catch {
+      /* no saved tuning */
+    }
+
+    const places = this.gui.addFolder('Go to').close();
+    for (const t of hooks.teleports) places.add({ go: t.go }, 'go').name(t.name);
+
+    const view = this.gui.addFolder('View and time').close();
+    for (const [key, value] of Object.entries(hooks.view)) {
+      if (typeof value === 'number') view.add(hooks.view, key, 0, 1, 0.01);
+      else view.add(hooks.view, key);
+    }
+    for (const [name, fn] of Object.entries(hooks.actions)) view.add({ fn }, 'fn').name(name);
+
+    const live = C as unknown as Record<string, Record<string, number | boolean>>;
+    const folders = new Map<string, GUI>();
+    for (const e of entries()) {
+      let folder = folders.get(e.group);
+      if (!folder) {
+        folder = this.gui.addFolder(TITLES[e.group] ?? e.group[0].toUpperCase() + e.group.slice(1)).close();
+        folders.set(e.group, folder);
+      }
+      const ctl = typeof e.initial === 'boolean' ? folder.add(live[e.group], e.key) : folder.add(live[e.group], e.key, e.min, e.max, e.step);
+      ctl.name(e.label).onChange(() => this.save());
+    }
+
+    const file = this.gui.addFolder('Save').close();
+    file.add({ copy: () => void navigator.clipboard?.writeText(JSON.stringify(changed(), null, 2)) }, 'copy').name('Copy changed values');
+    file.add(
+      {
+        reset: () => {
+          resetConfig();
+          this.save();
+          this.gui.controllersRecursive().forEach((c) => c.updateDisplay());
+        },
+      },
+      'reset',
+    ).name('Back to defaults');
+  }
+
+  private save(): void {
+    try {
+      localStorage.setItem(STORE, JSON.stringify(changed()));
+    } catch {
+      /* storage can be blocked, the sliders still work */
+    }
+  }
+
+  toggle(): void {
+    if (this.gui._hidden) this.gui.show();
+    else this.gui.hide();
+  }
+}

@@ -1,0 +1,319 @@
+import { Vector3 } from 'three';
+import { C } from '../config';
+import { DEG, Spring, approach, angleTo, clamp, lerp, saturate, yawOf } from '../core/math';
+import { type Collider, RayHit } from '../physics/colliders';
+import type { CollisionWorld } from '../physics/world';
+import type { LandingKind, SimEvent } from './events';
+import { Intent } from './intent';
+import { jumpSpeed } from './jump';
+import { air } from './states/air';
+import { ground } from './states/ground';
+import { squat } from './states/squat';
+
+export interface State {
+  enter?(c: Character, from: StateId): void;
+  tick(c: Character, dt: number): void;
+  exit?(c: Character, to: StateId): void;
+}
+
+const STATES = { ground, squat, air } satisfies Record<string, State>;
+export type StateId = keyof typeof STATES;
+
+const _o = new Vector3();
+const _push = new Vector3();
+const _hit = new RayHit();
+const RING = 8;
+
+/**
+ * Kestrel's body: position, velocity, contact with the world and the movement state.
+ * It never touches the rig. The animation layer reads these fields and poses her.
+ */
+export class Character {
+  readonly world: CollisionWorld;
+  readonly intent = new Intent();
+  readonly events: SimEvent[] = [];
+
+  /** Point on the ground between her feet. */
+  readonly pos = new Vector3();
+  readonly vel = new Vector3();
+  readonly prevPos = new Vector3();
+  prevYaw = 0;
+
+  state: StateId = 'air';
+  lastState: StateId = 'air';
+  /** Seconds in the current state. */
+  time = 0;
+  clock = 0;
+
+  readonly ground = { on: false, y: 0, normal: new Vector3(0, 1, 0), collider: null as Collider | null };
+  private readonly facing = new Spring();
+
+  /** Seconds since she last stood on something. */
+  offGround = 0;
+  jumpBuffer = 0;
+  airJumps = 0;
+  /** True while the current air time came from a jump, which is what earns the apex hang. */
+  jumped = false;
+  cutDone = false;
+  /** Highest point since leaving the ground. */
+  peakY = 0;
+  pivoting = false;
+  sprinting = false;
+  readonly landing = { kind: 'soft' as LandingKind, impact: 0, fall: 0, since: 99 };
+
+  readonly spawn = new Vector3();
+  spawnYaw = 0;
+
+  constructor(world: CollisionWorld) {
+    this.world = world;
+  }
+
+  get yaw(): number {
+    return this.facing.x;
+  }
+  get speed(): number {
+    return Math.hypot(this.vel.x, this.vel.z);
+  }
+  /** Current capsule height. Low states shrink it. */
+  get height(): number {
+    return C.body.height;
+  }
+
+  teleport(at: Vector3, yaw: number): void {
+    this.pos.copy(at);
+    this.prevPos.copy(at);
+    this.vel.set(0, 0, 0);
+    this.facing.set(yaw);
+    this.prevYaw = yaw;
+    this.peakY = at.y;
+    this.jumped = false;
+    this.landing.since = 99;
+    this.jumpBuffer = 0;
+    this.go('air');
+    this.events.push({ type: 'respawn', at: at.clone() });
+  }
+
+  respawn(): void {
+    this.teleport(this.spawn, this.spawnYaw);
+  }
+
+  tick(dt: number): void {
+    this.prevPos.copy(this.pos);
+    this.prevYaw = this.yaw;
+    this.clock += dt;
+    this.time += dt;
+    this.landing.since += dt;
+    this.offGround = this.ground.on ? 0 : this.offGround + dt;
+    this.jumpBuffer = this.intent.jump ? C.jump.buffer : Math.max(0, this.jumpBuffer - dt);
+    (STATES[this.state] as State).tick(this, dt);
+    this.intent.clearPresses();
+    if (this.pos.y < -30) this.respawn();
+  }
+
+  go(next: StateId): void {
+    const from = this.state;
+    (STATES[from] as State).exit?.(this, next);
+    this.lastState = from;
+    this.state = next;
+    this.time = 0;
+    (STATES[next] as State).enter?.(this, from);
+  }
+
+  // Steering
+
+  /** Turns and speeds up or slows the flat velocity towards the wish direction. */
+  steer(dt: number, top: number, turnRate: number, accel: number, decel: number): void {
+    const wish = this.intent.move;
+    const want = Math.min(1, wish.length());
+    let speed = this.speed;
+    let heading = speed > 0.05 ? yawOf(this.vel.x, this.vel.z) : this.yaw;
+
+    if (want < 0.05) {
+      this.pivoting = false;
+      speed = approach(speed, 0, decel * dt);
+    } else {
+      const wishYaw = yawOf(wish.x, wish.z);
+      const off = angleTo(heading, wishYaw);
+      if (speed < 0.6) {
+        heading = wishYaw;
+        this.pivoting = false;
+      } else if (!this.pivoting && Math.abs(off) > C.run.pivotAngle * DEG && speed > 3 && this.ground.on) {
+        this.pivoting = true;
+        this.events.push({ type: 'pivot' });
+      }
+      if (this.pivoting && Math.abs(off) < 70 * DEG) this.pivoting = false;
+
+      if (this.pivoting) {
+        speed = approach(speed, 0, C.run.pivotBrake * dt);
+      } else {
+        const turn = clamp(off, -turnRate * DEG * dt, turnRate * DEG * dt);
+        heading += turn;
+        speed *= 1 - C.run.turnLoss * Math.min(1, Math.abs(turn) / (90 * DEG));
+        const target = top * want;
+        if (speed < target) speed = Math.min(target, speed + accel * dt);
+        else speed = approach(speed, target, (speed > C.run.speed ? C.sprint.overspeedDecay : decel) * dt);
+      }
+    }
+    this.vel.x = Math.sin(heading) * speed;
+    this.vel.z = Math.cos(heading) * speed;
+  }
+
+  /** In the air she can bend her path and brake, and keeps any speed she took off with. */
+  steerAir(dt: number): void {
+    const wish = this.intent.move;
+    const want = Math.min(1, wish.length());
+    let speed = this.speed;
+    let heading = speed > 0.05 ? yawOf(this.vel.x, this.vel.z) : this.yaw;
+    if (want < 0.05) {
+      speed = approach(speed, 0, C.jump.airDrag * dt);
+    } else {
+      const off = angleTo(heading, yawOf(wish.x, wish.z));
+      if (speed < 0.8) heading += off;
+      else if (Math.abs(off) > 105 * DEG) speed = approach(speed, 0, C.jump.airAccel * dt);
+      else heading += clamp(off, -C.jump.airTurnRate * DEG * dt, C.jump.airTurnRate * DEG * dt);
+      const top = C.run.speed * want;
+      if (Math.abs(off) < 105 * DEG && speed < top) speed = Math.min(top, speed + C.jump.airAccel * dt);
+    }
+    this.vel.x = Math.sin(heading) * speed;
+    this.vel.z = Math.cos(heading) * speed;
+  }
+
+  /** Springs her facing towards `yaw`. */
+  face(yaw: number, dt: number, halflife = C.run.facingHalflife): void {
+    this.facing.update(this.yaw + angleTo(this.yaw, yaw), halflife, dt);
+  }
+
+  setFacing(yaw: number): void {
+    this.facing.set(this.yaw + angleTo(this.yaw, yaw));
+  }
+
+  // Contact with the world
+
+  /** Rise over run of the ground along the direction of travel. Positive is uphill. */
+  grade(): number {
+    const s = this.speed;
+    const n = this.ground.normal;
+    if (s < 0.1 || n.y < 0.2) return 0;
+    return -(n.x * this.vel.x + n.z * this.vel.z) / (s * n.y);
+  }
+
+  /** Looks for footing between `above` and `below` her feet. Rays keep step edges sharp and predictable. */
+  probeGround(above: number, below: number): boolean {
+    const limit = Math.cos(C.body.slopeLimit * DEG);
+    const g = this.ground;
+    const reach = above + below;
+    let found = false;
+    _o.set(this.pos.x, this.pos.y + above, this.pos.z);
+    if (this.world.down(_o, reach, _hit) && _hit.normal.y >= limit) {
+      g.y = _hit.point.y;
+      g.normal.copy(_hit.normal);
+      g.collider = _hit.collider;
+      return true;
+    }
+    const r = C.body.radius * 0.8;
+    let best = -Infinity;
+    for (let i = 0; i < RING; i++) {
+      const a = (i / RING) * Math.PI * 2;
+      _o.set(this.pos.x + Math.sin(a) * r, this.pos.y + above, this.pos.z + Math.cos(a) * r);
+      if (this.world.down(_o, reach, _hit) && _hit.normal.y >= limit && _hit.point.y > best) {
+        best = _hit.point.y;
+        g.y = best;
+        g.normal.copy(_hit.normal);
+        g.collider = _hit.collider;
+        found = true;
+      }
+    }
+    return found;
+  }
+
+  /**
+   * Moves by velocity and slides along whatever is in the way. The capsule floats a
+   * step above her feet, so stairs and kerbs never catch it.
+   */
+  move(dt: number, scale = 1): void {
+    const r = C.body.radius;
+    const dist = this.vel.length() * dt * scale;
+    const steps = Math.max(1, Math.ceil(dist / (r * 0.5)));
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      this.pos.x += this.vel.x * h * scale;
+      this.pos.z += this.vel.z * h * scale;
+      if (!this.ground.on) this.pos.y += this.vel.y * h;
+      this.depenetrate();
+    }
+  }
+
+  depenetrate(): void {
+    const lift = Math.min(C.body.step, this.height * 0.5);
+    for (let pass = 0; pass < 4; pass++) {
+      let deepest = 0;
+      _o.set(this.pos.x, this.pos.y + lift, this.pos.z);
+      const grounded = this.ground.on;
+      this.world.capsuleContacts(_o, this.height - lift, C.body.radius, (c) => {
+        if (c.depth <= deepest) return;
+        deepest = c.depth;
+        _push.copy(c.normal);
+        if (grounded) {
+          // On her feet the ground decides her height, so walls only push sideways.
+          _push.y = 0;
+          const flat = _push.length();
+          if (flat < 0.05) _push.set(-this.vel.x, 0, -this.vel.z).normalize();
+          else _push.multiplyScalar(1 / flat);
+        }
+        _push.multiplyScalar(c.depth);
+      });
+      if (deepest < 1e-4) break;
+      this.pos.add(_push);
+      _push.multiplyScalar(1 / deepest);
+      const into = this.vel.dot(_push);
+      if (into < 0) this.vel.addScaledVector(_push, -into);
+    }
+  }
+
+  // Jumping and landing, shared by several states
+
+  launch(height: number, isAir: boolean): void {
+    const grade = this.ground.on ? this.grade() : 0;
+    this.vel.y = jumpSpeed(height) + Math.max(0, grade) * this.speed * C.jump.slopeBoost;
+    this.ground.on = false;
+    this.jumped = true;
+    this.cutDone = false;
+    this.jumpBuffer = 0;
+    this.peakY = this.pos.y;
+    this.events.push({ type: 'jump', air: isAir, speed: this.speed });
+    this.go('air');
+  }
+
+  land(): void {
+    const impact = -this.vel.y;
+    const fall = Math.max(0, this.peakY - this.ground.y);
+    const kind: LandingKind = fall < C.land.softHeight ? 'soft' : 'hard';
+    this.pos.y = this.ground.y;
+    this.vel.y = 0;
+    this.ground.on = true;
+    this.landing.kind = kind;
+    this.landing.impact = impact;
+    this.landing.fall = fall;
+    this.landing.since = 0;
+    if (kind === 'hard') {
+      this.vel.x *= C.land.hardKeep;
+      this.vel.z *= C.land.hardKeep;
+    }
+    this.events.push({ type: 'land', impact, fall, kind });
+    this.go('ground');
+  }
+
+  /** 0 right after a hard landing, 1 once she has recovered. */
+  recovery(): number {
+    if (this.landing.kind === 'soft') return 1;
+    return saturate(this.landing.since / Math.max(C.land.hardTime, 1e-3));
+  }
+
+  topSpeed(): number {
+    let top = this.sprinting ? C.sprint.speed : C.run.speed;
+    const g = this.grade();
+    if (g > 0) top *= 1 - C.run.slopeUphill * Math.min(1, g);
+    else top *= 1 + C.run.slopeDownhill * Math.min(1, -g);
+    return top * lerp(0.45, 1, this.recovery());
+  }
+}

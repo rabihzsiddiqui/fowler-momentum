@@ -1,0 +1,24 @@
+<!doctype html><html><body style="margin:0;background:#445"><canvas id="c"></canvas><script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const W=1600,H=500;
+const r=new THREE.WebGLRenderer({canvas:document.getElementById('c'),antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);
+r.toneMapping=THREE.ACESFilmicToneMapping;
+const s=new THREE.Scene();s.background=new THREE.Color(0x556070);
+s.environment=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),0.04).texture;
+const d=new THREE.DirectionalLight(0xffffff,2);d.position.set(2,4,3);s.add(d);
+s.add(new THREE.GridHelper(10,20));
+const g=await new GLTFLoader().loadAsync('/assets/kestrel.glb');
+s.add(g.scene);g.scene.traverse(o=>{if(o.isMesh)o.frustumCulled=false});
+const m=new THREE.AnimationMixer(g.scene);
+window.THREE=THREE;window.g=g;
+window.strip=(name,times,yaw=90,yy=0.95,hh=1.25)=>{
+ m.stopAllAction();const a=m.clipAction(THREE.AnimationClip.findByName(g.animations,name));a.play();
+ const n=times.length,w=W/n;const cam=new THREE.OrthographicCamera(-hh*w/H,hh*w/H,hh,-hh,0.1,50);
+ const y=yaw*Math.PI/180;cam.position.set(Math.sin(y)*6,yy,Math.cos(y)*6);cam.lookAt(0,yy,0);
+ r.autoClear=false;r.setScissorTest(true);
+ times.forEach((t,i)=>{m.setTime(t);r.setViewport(i*w,0,w,H);r.setScissor(i*w,0,w,H);r.clear();r.render(s,cam);});
+};
+window.ready=true;
+</script></body></html>

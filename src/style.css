@@ -1,0 +1,44 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0d14;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+#view {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  outline: none;
+}
+.readout {
+  position: fixed;
+  left: 14px;
+  top: 12px;
+  margin: 0;
+  padding: 8px 10px;
+  color: #eef3fa;
+  background: rgb(10 14 24 / 55%);
+  border-radius: 6px;
+  font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace;
+  pointer-events: none;
+}
+.help {
+  position: fixed;
+  left: 14px;
+  bottom: 12px;
+  padding: 8px 10px;
+  color: #eef3fa;
+  background: rgb(10 14 24 / 55%);
+  border-radius: 6px;
+  font-size: 12px;
+  pointer-events: none;
+}
+.help b {
+  color: #9cc4ff;
+  font-weight: 600;
+}
+.lil-gui {
+  --font-size: 11px;
+}
