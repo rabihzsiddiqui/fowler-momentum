@@ -171,8 +171,15 @@ export class TouchControls {
         return;
       }
       if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+      // A pen would come again as a mouse.
+      e.preventDefault();
       // The first touch on a computer only brings the buttons up.
       input.device = 'touch';
+      if (document.pointerLockElement) {
+        // While the mouse is captured, every finger is said to be where the mouse was.
+        document.exitPointerLock();
+        return;
+      }
       const { x, y } = spotOf(e);
       const at = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-does], [data-tool]') : null;
       const tool = at?.dataset.tool as Tool | undefined;

@@ -138,8 +138,9 @@ export class Game {
     this.help = new Help(document.body);
     const arch = () => {
       back();
-      if (this.course.running && !this.toldAboutLaps) this.lapClock.say('Hold the arch for a new lap', '', 3);
+      if (!this.course.running || this.toldAboutLaps) return;
       this.toldAboutLaps = true;
+      this.lapClock.say('Hold the arch for a new lap', '', 3);
     };
     this.glass = new TouchControls(document.body, this.input, { gate: arch, lap: again, tuning: () => panel.toggle() });
 

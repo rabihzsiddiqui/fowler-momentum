@@ -29,6 +29,8 @@ const KEYS: Readonly<Record<Action, readonly string[]>> = {
   weapon: ['KeyX'],
   style: ['Tab'],
 };
+/** Keys that say somebody plays on the keyboard. The one for the volume does not. */
+const PLAYS: ReadonlySet<string> = new Set([...Object.values(KEYS).flat(), 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'KeyR', 'KeyT']);
 const SPELL_ACTIONS = ['bolt', 'ember', 'ray'] as const;
 
 /** Keyboard, mouse, controller and touch, merged into one intent. */
@@ -56,7 +58,7 @@ export class Input {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if (['Space', 'Tab', 'AltLeft', 'KeyQ'].includes(e.code)) e.preventDefault();
       if (e.repeat) return;
-      this.device = 'keys';
+      if (PLAYS.has(e.code)) this.device = 'keys';
       this.held.add(e.code);
       this.pressed.add(e.code);
       this.onKey?.(e.code);

@@ -103,6 +103,31 @@ describe('controller', () => {
     expect(pad.held('sprint')).toBe(false);
   });
 
+  it('goes on sprinting when the stick is clicked again in a quick turn, and stops with a click on the run', () => {
+    const hw = fakePad();
+    const pad = held(hw);
+    const click = () => {
+      hw.press(10);
+      read(pad);
+      hw.let(10);
+      read(pad);
+    };
+    hw.axes[1] = -1;
+    read(pad, 0.5);
+    click();
+    expect(pad.held('sprint')).toBe(true);
+    read(pad, 0.5);
+    hw.axes[1] = 0;
+    read(pad, 0.05);
+    hw.axes[1] = 1;
+    read(pad, 0.05);
+    click();
+    expect(pad.held('sprint')).toBe(true);
+    read(pad, 0.5);
+    click();
+    expect(pad.held('sprint')).toBe(false);
+  });
+
   it('takes the click for a sprint right before the stick is pushed', () => {
     const hw = fakePad();
     const pad = held(hw);
@@ -216,6 +241,19 @@ describe('controller', () => {
     read(pad, 0.5);
     expect([pad.yaw, pad.pitch]).toEqual([0, 0]);
     expect(pad.held('jump')).toBe(true);
+  });
+
+  it('uses an unknown controller after its first press, which is when browsers show it', () => {
+    const odd = fakePad('Unknown');
+    odd.mapping = '';
+    const pad = held(odd);
+    odd.press(0);
+    read(pad);
+    odd.let(0);
+    read(pad);
+    odd.axes[1] = -1;
+    read(pad);
+    expect([pad.used, pad.y]).toEqual([true, 1]);
   });
 
   it('is not taken over by a throttle whose switch is on and whose lever is down', () => {
@@ -454,6 +492,22 @@ describe('controller in her hands', () => {
     play(s, 1);
     expect(s.c.vel.z).toBeGreaterThan(C.run.speed * 0.95);
     expect(input.lookIdle).toBeGreaterThan(1);
+  });
+
+  it('keeps walking gently when somebody turns the volume up', () => {
+    const hw = fakePad();
+    const { input, key, play } = hands(hw);
+    const s = Sim.flat().place(0, 0, 0);
+    hw.axes[1] = -0.6;
+    play(s, 0.5);
+    hw.axes[1] = -0.38;
+    play(s, 0.5);
+    const { speed } = s.c;
+    key('keydown', 'AudioVolumeUp');
+    play(s, 0.5);
+    expect(speed).toBeGreaterThan(1);
+    expect(s.c.speed).toBeCloseTo(speed, 1);
+    expect(input.device).toBe('pad');
   });
 
   it('hands over to the keyboard and back', () => {

@@ -25,6 +25,8 @@ const TAKEN = 0.5;
 const STEERS = 0.1;
 /** Below this the player has let go of the left stick, which ends a sprint that was clicked on. */
 const LET_GO = 0.3;
+/** Turning around takes this long (s). */
+const TURN = 0.3;
 
 /** What a device did in the last frame, to tell a press from a switch that is simply on. */
 interface Known {
@@ -70,6 +72,8 @@ export class Pad {
   /** Sprint was clicked on, and for how long the stick has been let go since (s). */
   private running = false;
   private slack = 0;
+  /** How long ago the stick was in the middle (s). */
+  private away = 0;
   private rim = 0;
   private cocked = true;
   private menuTime = -1;
@@ -149,10 +153,12 @@ export class Pad {
     const old = before?.id === p.id ? before : null;
     // Browsers show a usual controller after its first press, so that one counts.
     const stuck = old?.stuck ?? new Set(usual ? [] : down);
-    for (const i of stuck) if (!down.has(i)) stuck.delete(i);
+    // One that comes up was a button after all.
+    let freed = false;
+    for (const i of stuck) if (!down.has(i)) freed = stuck.delete(i);
     const rested = usual || !!old?.rested || Math.hypot(p.axes[0] ?? 0, p.axes[1] ?? 0) < LET_GO;
     this.known.set(p.index, { id: p.id, down, out, stuck, rested });
-    return (out && !old?.out) || [...down].some((i) => !stuck.has(i) && !old?.down.has(i));
+    return freed || (out && !old?.out) || [...down].some((i) => !stuck.has(i) && !old?.down.has(i));
   }
 
   private buttons(pad: Gamepad, dt: number): void {
@@ -175,7 +181,8 @@ export class Pad {
       if (BUTTONS[i]) this.fresh.add(BUTTONS[i]);
       if (i === MENU) this.menuTime = 0;
       if (i === LEFT_CLICK) {
-        this.running = !this.running;
+        // On the way out of the middle or through it, a click always means faster.
+        this.running = !this.running || this.away < TURN;
         this.slack = 0;
       }
       if (i === RIGHT_CLICK) this.behind = true;
@@ -200,6 +207,7 @@ export class Pad {
     if (push > AWAKE) this.used = true;
     // A quick turn takes the stick through the middle. That is not letting go.
     this.slack = push < LET_GO ? this.slack + dt : 0;
+    this.away = push < LET_GO ? 0 : this.away + dt;
     if (this.slack > C.pad.letGo) this.running = false;
   }
 
