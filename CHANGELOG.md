@@ -8,7 +8,7 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
-## 5.10 (December 30, 2026, 2:55 PM)
+## 5.10 (December 30, 2026, 2:50 PM)
 
 - Janah, the two knives, fuse into the sword Janahayn when you switch, and part again when you switch back. On the run and in the air too
 
