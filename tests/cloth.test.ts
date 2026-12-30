@@ -2,6 +2,9 @@ import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { GroundSheet } from '../src/anim/groundSheet';
 import { BoxCollider } from '../src/physics/colliders';
+import { CollisionWorld } from '../src/physics/world';
+import { Her, readModel } from './her';
+import { Sim } from './sim';
 
 const box = (at: [number, number, number], size: [number, number, number], tilt = 0) =>
   new BoxCollider(new Vector3(...at), new Vector3(...size), new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), tilt));
@@ -41,5 +44,44 @@ describe('The ground as cloth feels it', () => {
     const edge = sheet(0, 2, 0, floor, box([-5, 1, 0], [10.4, 2, 10]));
     expect(edge.height(0, 0)).toBeCloseTo(2, 4);
     expect(edge.height(0.5, 0)).toBeLessThan(0.1);
+  });
+});
+
+// These draw hundreds of pictures, which takes a while on a busy machine.
+describe('Her skirt', { timeout: 60_000 }, async () => {
+  const model = await readModel();
+
+  it('hangs the same on stairs at every picture rate', () => {
+    // She stands on the fourth step and looks down.
+    const [slow, fast] = [60, 240].map((fps) => {
+      const world = new CollisionWorld();
+      for (const s of [floor, ...stairs]) world.add(s);
+      const sim = new Sim(world).place(0, 1, 1.15, 180);
+      return new Her(model, sim).play(1.5, fps).skirt(true);
+    });
+    slow.forEach((y, i) => expect(Math.abs(y - fast[i])).toBeLessThan(0.02));
+    // Nothing is in front of her, so it covers her thighs there.
+    for (const y of [...slow, ...fast]) expect(y).toBeLessThan(-0.1);
+  });
+
+  it('lies on her when she lies, and does not jump when she gets up', () => {
+    for (const fps of [60, 144]) {
+      const sim = Sim.flat().place(0, 16, 0);
+      const her = new Her(model, sim);
+      let down = 0;
+      let last = 0;
+      let up = false;
+      her.play(4.5, fps, () => {
+        const top = Math.max(...her.skirt());
+        if (sim.c.state === 'down' && sim.c.ground.on) down += 1 / fps;
+        if (down > 0.8 && sim.c.state === 'down') expect(top).toBeLessThan(0.25);
+        if (down > 0 && sim.c.state === 'rise' && !up) {
+          up = true;
+          expect(Math.abs(top - last)).toBeLessThan(0.05);
+        }
+        last = top;
+      });
+      expect(up).toBe(true);
+    }
   });
 });

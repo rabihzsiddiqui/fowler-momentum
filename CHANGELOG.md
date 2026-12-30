@@ -8,6 +8,12 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 6.30 (December 30, 2026, 3:35 PM)
+
+- New double jump: the cape turns into two wings, they beat once, and it is a cape again
+- Second round on every attack with Janah. With that all attacks have had it
+- The skirt lies down flat when Kestrel falls, and rises with her
+
 ## 6.20 (December 30, 2026, 3:19 PM)
 
 - Straight health bar with Kestrel's silhouette next to it
