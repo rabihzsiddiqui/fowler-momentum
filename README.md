@@ -110,7 +110,8 @@ The simulation runs in fixed ticks of 1/120 s. Drawing interpolates between tick
 - Meeting a wall head on, she catches it with hands and feet and coils. Jump from there to climb a shaft from side to side.
 - Wall jumps plant and compress for 0.07 s first. They also work for a moment after a wall ends. A press just before a wall waits for the contact instead of spending the air jump.
 - The same wall cannot be used twice in a row.
-- Her steps are the baked run laid flat against the wall: feet lock onto the wall like they do on the ground, the body tilts away from it, the chest rolls back and the inner hand runs along the surface. Measured on the wall: soles flat at contact, palm within 2 cm.
+- Her run on the wall has its own step cycle on top of the baked run (`src/anim/wallRun.ts`), driven by the way she covers: strides of 2.3 m with a moment of flight between them. The leg that is in front takes the wall first. The ball of the foot lands flat, stays exactly where it is while she passes over it and leaves with the toes of a leg that has opened again. Hips hang out from the wall, sink into each step and rise in between, shoulders turn against the hips, the head stays level. Steps follow her real direction, also when she climbs or sinks.
+- For a wall jump one foot takes the wall under her hips, she coils on it, and that leg stretches towards the wall while her body opens into the jump. From a wall she met head on both feet push, each until its leg is straight, and the last one keeps pointing at the wall while she turns round. Off the end of a wall the leg in front lands first.
 
 ### Session 5: fight
 

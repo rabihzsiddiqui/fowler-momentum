@@ -1,6 +1,6 @@
 import { Box3, Euler, Quaternion, Vector3 } from 'three';
 import { C } from '../config';
-import { DEG, TAU, UP, Spring, angleTo, clamp, damp, lerp, saturate, smooth, smoothstep } from '../core/math';
+import { DEG, TAU, UP, Spring, angleTo, clamp, damp, lerp, saturate, smooth, smoothstep, yawOf } from '../core/math';
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import type { Character } from '../sim/character';
@@ -18,13 +18,14 @@ import { Garment } from './garment';
 import { lowest } from './hull';
 import { Inertializer } from './inertialize';
 import { type KestrelData, Rig } from './kestrel';
-import { Locomotion } from './locomotion';
+import { ANKLE, Locomotion } from './locomotion';
 import { LIE_BACK, LIE_FRONT, RISE_BACK, RISE_FRONT } from './fightMoves';
-import { CLING, HANG, HOP, KONG, MANTLE, ROLL, SLIDE, SLIDE_LOW, VAULT } from './moves';
-import { Plants, basis, plantWeight } from './plants';
-import { type Move, Poser, mixChannels, newChannels } from './poser';
+import { CLING, HANG, HOP, KONG, LEAP, MANTLE, ROLL, SLIDE, SLIDE_LOW, SPRING, VAULT } from './moves';
+import { Plants, isBelow, plantWeight } from './plants';
+import { type Move, Poser, mirrorChannels, mixChannels, newChannels } from './poser';
 import { Ragdoll } from './ragdoll';
 import { ModelSpace, Pose, type Skeleton } from './skeleton';
+import { WallRun } from './wallRun';
 
 type Source = 'run' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll' | 'wall' | 'cling' | 'strike' | 'dodge' | 'dive' | 'hurt' | 'down' | 'rise';
 /** States with a pose source of their own in the fight. */
@@ -34,9 +35,19 @@ const _q = new Quaternion();
 const _v = new Vector3();
 const _e = new Euler(0, 0, 0, 'YXZ');
 const _w = new Vector3();
+const _u = new Vector3();
+/** Heels off the wall she clings to. */
+const HEELS = 0.6;
+/** Off a wall: how far she leans out of it, and how much more the pushing leg points at it, in degrees. */
+const LEAN = 25;
+const REACH = 10;
 const _hit = new RayHit();
 const X = new Vector3(1, 0, 0);
 const Z = new Vector3(0, 0, 1);
+/** A knee bent less than this counts as straight. */
+const KNEE = 6 * DEG;
+/** How far a knee is bent. */
+const bend = (calf: Quaternion) => 2 * Math.atan2(calf.x, calf.w);
 const TRICKS: Record<TrickKind, Move> = { vault: VAULT, kong: KONG, hop: HOP, mantle: MANTLE };
 
 /**
@@ -59,6 +70,10 @@ export class Animator {
   private readonly air: Airborne;
   private readonly cloth: Garment;
   readonly plants: Plants;
+  readonly wallRun: WallRun;
+  private readonly legs: number[];
+  /** Legs, arms, hands and fingers. */
+  private readonly limbs: number[];
   private readonly poser: Poser;
   readonly fighter: Fighter;
   readonly ragdoll: Ragdoll;
@@ -96,16 +111,15 @@ export class Animator {
   private readonly swing = new Spring(1);
   private side: 1 | -1 = 1;
   private readonly around = new Box3();
-  /** How far she is laid out against a wall, and the wall itself. Fades after she leaves it. */
-  private readonly onWall = new Spring();
-  private readonly wallNormal = new Vector3(1, 0, 0);
-  private readonly wallAlong = new Vector3(0, 0, 1);
-  private wallSide: 1 | -1 = 1;
-  private wallGap = 0;
   private readonly coil = new Spring();
-  private readonly steps = new Quaternion();
-  private readonly stance = new Quaternion();
-  private readonly up = new Vector3(0, 1, 0);
+  /** The pose of a jump off a wall, whether her right leg pushes last, and the way out of that wall. */
+  private leaping: Move | null = null;
+  private leapRight = false;
+  private readonly away = new Vector3();
+  /** The foot that catches a wall last. */
+  private second: 0 | 1 = 0;
+  /** Seconds since she last ran on a wall. */
+  private offWall = 9;
 
   constructor(data: KestrelData) {
     this.data = data;
@@ -120,6 +134,11 @@ export class Animator {
     this.body = new BodyLayer(this.sk);
     this.cloth = new Garment(this.sk);
     this.plants = new Plants(this.sk);
+    this.wallRun = new WallRun(this.sk);
+    const { b } = this.sk;
+    this.legs = [b.thigh_l, b.calf_l, b.foot_l, b.thigh_r, b.calf_r, b.foot_r];
+    const arms = [b.upperarm_l, b.upperarm_r];
+    this.limbs = this.sk.parents.map((_, i) => i).filter((i) => i < this.sk.bodyCount && (this.legs.includes(i) || arms.some((a) => isBelow(this.sk, i, a))));
     this.poser = new Poser(this.sk);
     this.fighter = new Fighter(data, this.poser);
     this.scratch = new Pose(this.sk);
@@ -134,12 +153,32 @@ export class Animator {
       this.ragdoll.stop();
     }
     this.source = source;
+    if (source !== 'air') this.leaping = null;
     this.blend.transition(halflife);
   }
 
-  private onEvent(e: SimEvent, c: Character): void {
+  private onEvent(e: SimEvent, c: Character, view: View, dt: number): void {
     switch (e.type) {
       case 'jump': {
+        if (e.wall && c.lastWall) {
+          this.away.copy(c.lastWall.normal);
+          if (this.source === 'cling') this.shove();
+          else this.wallRun.leave();
+          const turn = angleTo(view.yaw, yawOf(this.away.x, this.away.z));
+          if (Math.abs(turn) > 2) {
+            // She faces the wall and has to come round. It ends up on the outside of her turn, and that leg points at it all the way.
+            this.leapRight = turn > 0;
+            this.leaping = SPRING;
+          } else {
+            this.leapRight = this.wallRun.kick === null ? e.wall < 0 : this.wallRun.kick === 1;
+            this.leaping = LEAP;
+          }
+          this.air.start('running', c.vel.y, this.leapRight);
+          this.use('air', C.blend.jump);
+          break;
+        }
+        this.leaping = null;
+        this.wallRun.stop();
         // The running clip takes off from the left foot. Swap sides when the right one is closer.
         const mirrored = !e.air && Math.abs(((this.gait.phase + 0.5) % 1) - 0.5) > 0.25;
         this.air.start(e.air ? 'double' : e.speed > 3 ? 'running' : 'standing', c.vel.y, mirrored);
@@ -150,7 +189,9 @@ export class Animator {
         this.body.land(e.kind === 'roll' ? e.impact * 0.35 : e.impact);
         if (e.kind === 'roll' || c.state === 'slide') break;
         if (c.speed > 1.5) {
-          this.gait.stepInto(this.air.mirrored ? 1 : 0);
+          // Straight off a wall her legs are in the middle of a step, so the one in front lands first.
+          const right = this.offWall < 0.4 ? this.ankles[1].z > this.ankles[0].z : this.air.mirrored;
+          this.gait.stepInto(right ? 1 : 0);
           this.use('run', C.blend.land);
         } else {
           this.settleTime = JUMP_TIMES.land;
@@ -167,13 +208,13 @@ export class Animator {
         this.use('hang', C.blend.trick);
         break;
       case 'wall':
-        this.wallSide = e.side;
         this.coil.set(0);
-        if (e.run) {
-          this.gait.stepInto(e.side === 1 ? 0 : 1);
-          this.use('wall', C.blend.trick);
+        if (e.run && c.wall) {
+          this.wallRun.begin(c.wall, view, this.ankles, dt);
+          this.use('wall', C.wall.halflife);
         } else {
-          // She lands on the wall with both feet and gives way.
+          // She lands on the wall with one foot after the other and gives way.
+          this.second = this.ankles[1].z < this.ankles[0].z ? 1 : 0;
           this.coil.v = Math.min(9, e.speed * 1.4);
           this.use('cling', C.blend.trick);
         }
@@ -224,7 +265,10 @@ export class Animator {
     this.fighter.reset();
     this.ragdoll.stop();
     this.surface.copy(UP);
-    this.onWall.set(0);
+    this.wallRun.stop();
+    this.offWall = 9;
+    this.leaping = null;
+    this.flail.set(0);
     this.source = 'run';
     this.sinceTrick = 9;
     this.gait.run = 0;
@@ -236,7 +280,7 @@ export class Animator {
 
   update(c: Character, view: View, events: readonly SimEvent[], world: CollisionWorld, dt: number): void {
     if (dt <= 0) return;
-    for (const e of events) this.onEvent(e, c);
+    for (const e of events) this.onEvent(e, c, view, dt);
     this.follow(c);
     if (this.source !== 'strike') this.fighter.swing = null;
     const grounded = c.ground.on;
@@ -258,16 +302,23 @@ export class Animator {
     if (this.fighter.update(c, view, dt, held ? BOTH : busy)) this.blend.transition(0.09);
 
     // Base pose
-    if (this.source === 'wall') this.gait.advance(dt, view.vel.length(), 0);
-    else this.gait.advance(dt, grounded ? forward : 0, grounded ? left : 0);
+    const wall = this.source === 'wall' ? c.wall : null;
+    if (wall) {
+      this.wallRun.advance(wall, view, world, c.time - view.time, dt);
+      this.gait.advance(dt, view.vel.length(), 0);
+      this.gait.phase = this.wallRun.phase;
+      this.gait.run = 1;
+    } else this.gait.advance(dt, grounded ? forward : 0, grounded ? left : 0);
     if (this.source === 'air') {
       this.air.evaluate(this.pose, view.vel.y, this.dropBelow(world, view.pos), c.jumped, dt);
+      this.leap(view);
     } else if (this.source === 'settle') {
       this.settleTime += dt;
       this.data.clips.Jump.sample(this.settleTime, this.pose);
       if (view.speed > 0.8 || this.settleTime > this.data.clips.Jump.duration - 0.25) this.use('run', view.speed > 0.8 ? 0.07 : 0.14);
     } else if (this.source === 'run' || this.source === 'wall') {
       this.gait.evaluate(this.pose, this.source === 'run' ? this.fighter.stance(c) : null);
+      if (wall) this.wallRun.write(this.pose, this.poser, view);
     } else if (this.source === 'strike') {
       this.fighter.strike(c.fight.strike ?? this.lastStrike!, view.time, this.pose);
       this.lastStrike = c.fight.strike ?? this.lastStrike;
@@ -284,7 +335,7 @@ export class Animator {
     if (this.source === 'run' || this.source === 'air' || this.source === 'settle') this.fighter.overlay(c, this.pose, this.source === 'run' ? this.gait.run : 0);
     this.fighter.grip(this.pose);
     this.fighter.shiver(this.pose);
-    if (this.source !== 'down') this.blend.apply(this.pose, dt);
+    if (this.source !== 'down') this.blendIn(dt);
 
     // Where the clips want her feet, before any layer moves the hips
     this.model.solve(this.pose);
@@ -294,7 +345,7 @@ export class Animator {
       const foot = k === 0 ? b.foot_l : b.foot_r;
       this.ankles[k].copy(this.model.pos[foot]);
       this.soles[k].copy(this.model.rot[foot]);
-      if (this.source === 'run' || this.source === 'wall') {
+      if (this.source === 'run') {
         this.warpWeight = Math.min(1, this.warpWeight + dt / 0.12);
         this.warp[k].copy(this.ankles[k]);
         this.gait.warp(this.warp[k], k);
@@ -315,34 +366,29 @@ export class Animator {
     this.wasPlanted = planted;
 
     // Body layers
-    const pushing = c.state === 'wall' && c.wall!.run && c.wall!.push >= 0;
-    const crouch = c.state === 'squat' ? C.blend.crouch : pushing ? C.wall.crouch : 0;
+    const crouch = c.state === 'squat' ? C.blend.crouch : 0;
     this.body.drive(dt, localStep, view.speed, yawRate, grounded ? c.grade() : 0, grounded, crouch, this.gait.fast);
-    this.body.apply(this.pose, this.gait, this.source === 'run' || this.source === 'wall' ? 1 : 0);
-    this.lay(c, view, dt);
-    if (this.source === 'air') this.brace(view.vel.y, dt);
+    this.body.apply(this.pose, this.gait, this.source === 'run' ? 1 : 0);
+    this.brace(this.source === 'air' ? -view.vel.y : 0, dt);
     this.model.solve(this.pose);
 
     this.rest(c, dt);
 
-    const standing = (grounded && (this.source === 'run' || this.source === 'settle' || planted)) || this.source === 'wall';
+    const standing = grounded && (this.source === 'run' || this.source === 'settle' || planted);
     this.place(view, grounded, dt, c);
     this.position.addScaledVector(this.surface, this.lift);
-    if (this.source === 'wall') this.touchWall(view);
-    else this.plants.reach(this.model, this.position, this.rotation, dt);
+    this.plants.reach(this.model, this.position, this.rotation, dt);
     this.feet.update(
       {
         pose: this.pose,
         model: this.model,
         position: this.position,
         rotation: this.rotation,
-        above: this.source === 'wall' ? 0 : this.stepOffset,
-        up: this.up,
-        steps: this.steps,
-        stance: this.stance,
+        above: this.stepOffset,
+        stance: this.yawTurn,
         ankles: this.ankles,
         soles: this.soles,
-        contact: this.source === 'run' || this.source === 'wall' ? this.gait.contact : planted ? this.stands : BOTH,
+        contact: this.source === 'run' ? this.gait.contact : planted ? this.stands : BOTH,
         grounded: standing,
         standing: this.source === 'hurt' || this.source === 'settle' || (this.source === 'run' && this.gait.run < 0.3),
         velocity: view.vel,
@@ -351,9 +397,12 @@ export class Animator {
       world,
       dt,
     );
+    this.offWall = this.source === 'wall' ? 0 : this.offWall + dt;
+    this.stepOnWall(dt);
     this.sinceTrick = this.source === 'trick' ? 0 : this.sinceTrick + dt;
     if (c.trick && this.sinceTrick < 0.4) this.plants.clearLegs(this.pose, this.model, this.position, this.rotation, c.trick.over);
     this.plants.solve(this.pose, this.model, this.position, this.rotation, dt, world);
+    if (this.source === 'cling') this.blend.correct(this.pose, this.limbs);
     this.physics(c, view, world, dt);
 
     this.around.setFromCenterAndSize(_v.copy(this.position).setY(this.position.y + 0.8), _w.set(3, 3.4, 3));
@@ -376,6 +425,22 @@ export class Animator {
     this.rig.object.position.copy(this.position);
     this.rig.object.quaternion.copy(this.rotation);
     this.rig.apply(this.pose);
+  }
+
+  /**
+   * Takes over from the pose before. The blend carries the speed of every joint on, and a knee that was
+   * thrown open must not swing past straight with it.
+   */
+  private blendIn(dt: number): void {
+    const [left, right] = [this.legs[1], this.legs[4]];
+    const { rot } = this.pose;
+    const from = [Math.min(bend(rot[left]), KNEE), Math.min(bend(rot[right]), KNEE)];
+    this.blend.apply(this.pose, dt);
+    [left, right].forEach((calf, k) => {
+      const now = bend(rot[calf]);
+      const over = from[k] - now;
+      if (over > 0) add(this.pose, calf, X, over - KNEE * (1 - Math.exp(-over / KNEE)));
+    });
   }
 
   /** Picks the source of the base pose from the movement state. */
@@ -464,7 +529,7 @@ export class Animator {
       this.side = 1;
       this.coil.updateBouncy(c.wall.push >= 0 ? 1 : 0.25, 0.05, 0.3, dt);
       CLING.sample(clamp(this.coil.x, 0, 1), this.keys);
-      this.clingPlants(c, dt);
+      this.clingPlants(c, view.time, dt);
     } else if (this.source === 'slide') {
       SLIDE.sample(0, this.keys);
       mixChannels(this.keys, SLIDE_LOW.sample(0, this.keysB), smoothstep(6, 13, view.speed));
@@ -513,46 +578,63 @@ export class Animator {
   }
 
   /** Hands and feet against a wall she met head on. */
-  private clingPlants(c: Character, dt: number): void {
+  private clingPlants(c: Character, time: number, dt: number): void {
     const w = c.wall!;
     const left = leftAlong(w.normal);
-    const ease = smoothstep(0, 0.07, c.time);
+    const ease = smoothstep(0, 0.07, time);
     const glide = damp(0.02, dt);
     for (const k of [0, 1] as const) {
       const s = k === 0 ? 1 : -1;
       const point = _w.copy(w.point).addScaledVector(left, s * 0.2).addScaledVector(UP, C.wall.handHeight + s * 0.05);
       this.plants.hands[k].set({ point, normal: w.normal, along: UP }, ease * C.wall.hand, glide);
-      point.copy(w.point).addScaledVector(left, s * 0.13).addScaledVector(UP, 0.32 + s * 0.13);
-      this.plants.feet[k].set({ point, normal: w.normal, along: UP }, ease, glide);
+      // On the balls of her feet, or no ankle could do it
+      const along = _v.copy(UP).multiplyScalar(Math.cos(HEELS)).addScaledVector(w.normal, -Math.sin(HEELS));
+      const normal = _u.copy(w.normal).multiplyScalar(Math.cos(HEELS)).addScaledVector(UP, Math.sin(HEELS));
+      point.copy(w.point).addScaledVector(left, s * 0.13).addScaledVector(UP, 0.46 + s * 0.13).addScaledVector(along, -0.13);
+      this.plants.feet[k].set({ point, normal, along }, k === this.second ? smoothstep(0, 0.12, time) : ease, glide);
     }
   }
 
-  /** Wall runs: works out how far she lies against the wall and rolls chest and head back towards upright. */
-  private lay(c: Character, view: View, dt: number): void {
-    const running = this.source === 'wall' && c.wall;
-    if (running) {
-      this.wallNormal.copy(c.wall!.normal);
-      this.wallAlong.copy(c.wall!.along);
-      this.wallGap = Math.max(0, _v.subVectors(view.pos, c.wall!.point).dot(this.wallNormal));
-    }
-    const w = this.onWall.update(running ? 1 : 0, running ? C.wall.halflife : C.wall.halflife * 1.6, dt);
-    if (w < 0.002) return;
+  /** The feet that have reached the wall push her off it, the hands let go. */
+  private shove(): void {
+    const { feet, hands } = this.plants;
+    this.wallRun.shove(this.away, feet.map((f) => (f.weight > 0.9 ? f.point.clone().addScaledVector(f.normal, ANKLE) : null)), HEELS / DEG);
+    for (const limb of [...feet, ...hands]) limb.clear();
+  }
+
+  /** Feet on a wall she runs along, and the ones that push her off a wall. */
+  private stepOnWall(dt: number): void {
+    const run = this.wallRun;
+    const before = run.pushing;
+    const off = this.source === 'air' && before > 0;
+    if (this.source !== 'wall' && !off) return run.stop();
+    if (off) run.extend(dt);
+    run.pin(this.pose, this.model, this.position, this.rotation, off);
+    this.blend.correct(this.pose, this.legs);
+    // A push is over: from here on that leg follows the jump.
+    if (off && run.pushing < before) this.blend.transition(C.wall.follow);
+  }
+
+  /** Off a wall: her body leans out of it and opens, the leg that pushed last keeps pointing at it. Then the baked jump takes over. */
+  private leap(view: View): void {
+    const w = this.leaping ? 1 - smoothstep(0.16, 0.42, view.time) : 0;
+    if (w <= 0) return;
     const { b } = this.sk;
-    const lean = this.wallSide * C.wall.tilt * DEG * w;
-    for (const bone of [b.spine_01, b.spine_02, b.spine_03]) add(this.pose, bone, Z, (-lean * C.wall.chest) / 3);
-    add(this.pose, b.neck_01, Z, -lean * (1 - C.wall.chest) * 0.35);
-    add(this.pose, b.head, Z, -lean * (1 - C.wall.chest) * 0.35);
-  }
-
-  /** The hand next to the wall runs along it. */
-  private touchWall(view: View): void {
-    const k = this.wallSide === 1 ? 0 : 1;
-    const n = this.wallNormal;
-    const ahead = this.wallAlong;
-    const sway = 0.16 + 0.07 * Math.sin(this.gait.phase * TAU);
-    const point = view.pos.clone().addScaledVector(n, -this.wallGap).addScaledVector(ahead, sway).addScaledVector(UP, C.wall.handHeight);
-    const along = _v.copy(UP).addScaledVector(ahead, 0.8);
-    this.plants.hands[k].set({ point, normal: n, along }, smoothstep(0.35, 0.95, this.onWall.x) * C.wall.hand);
+    this.leaping!.sample(view.time, this.keys);
+    if (this.leapRight) mirrorChannels(this.keys);
+    const out = this.scratch.copy(this.pose);
+    this.poser.write(this.keys, out);
+    // The way out of the wall in her own space. It moves while she turns.
+    const axis = _v.copy(this.away).applyAxisAngle(UP, -view.yaw).cross(UP).negate();
+    const hips = out.rot[b.pelvis];
+    const thigh = out.rot[this.leapRight ? b.thigh_r : b.thigh_l];
+    thigh.premultiply(hips).premultiply(_q.setFromAxisAngle(axis, (LEAN + REACH) * DEG));
+    hips.premultiply(_q.setFromAxisAngle(axis, LEAN * DEG));
+    thigh.premultiply(_q.copy(hips).invert());
+    axis.applyQuaternion(_q.copy(hips).invert());
+    add(out, b.neck_01, axis, -0.25 * LEAN * DEG);
+    add(out, b.head, axis, -0.35 * LEAN * DEG);
+    this.pose.blend(out, w);
   }
 
   /** Puts the model at her feet, tilted by the lean, with step edges smoothed out. */
@@ -573,33 +655,19 @@ export class Animator {
     // Low moves lie along the slope instead of standing upright on it.
     this.surface.lerp(flat && grounded ? c.ground.normal : UP, damp(0.05, dt)).normalize();
     this.rotation.premultiply(_q.setFromUnitVectors(UP, this.surface));
-    this.steps.copy(this.rotation);
-    this.stance.copy(this.yawTurn);
-    this.up.copy(UP);
-    const w = clamp(this.onWall.x, 0, 1);
-    if (w > 0.002) {
-      // Tilt away from the wall around her direction of travel, with the steps laid flat against it.
-      const n = this.wallNormal;
-      this.rotation.premultiply(_q.setFromAxisAngle(_v.crossVectors(UP, n).normalize(), C.wall.tilt * DEG * w));
-      basis(n, this.wallAlong, _q);
-      this.steps.copy(this.rotation).slerp(_q, w);
-      this.stance.copy(this.rotation).slerp(_q, C.wall.soles * w);
-      if (this.source === 'wall') this.up.copy(n);
-    }
     // On the ground she leans around her feet, in the air around her hips.
-    this.pivot.update(grounded || this.source === 'wall' ? 0 : 0.95, 0.05, dt);
+    this.pivot.update(grounded ? 0 : 0.95, 0.05, dt);
     _v.set(0, this.pivot.x, 0);
     this.position.copy(view.pos).add(_v);
     this.position.sub(_v.applyQuaternion(this.rotation));
     this.position.y += this.stepOffset;
-    this.position.addScaledVector(this.wallNormal, -this.wallGap * w);
   }
 
   private readonly flail = new Spring();
   private flailClock = 0;
-  /** Long drops: arms come up and out for balance and the legs search for the ground. */
-  private brace(vy: number, dt: number): void {
-    const w = this.flail.update(smoothstep(C.fall.from, Math.max(C.fall.full, C.fall.from + 0.1), -vy), 0.12, dt);
+  /** Long drops: arms come up and out for balance. They come down again once she has something to hold on to. */
+  private brace(falling: number, dt: number): void {
+    const w = this.flail.update(smoothstep(C.fall.from, Math.max(C.fall.full, C.fall.from + 0.1), falling), falling > 0 ? 0.12 : 0.05, dt);
     if (w < 0.01) return;
     this.flailClock += dt;
     const { b } = this.sk;

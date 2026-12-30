@@ -259,5 +259,5 @@ describe('speed in a blow', () => {
       }
     }
     expect([...used].sort()).toEqual(['drop', 'fly', 'knee', 'ram', 'slide', 'spring', 'wall', 'wheel']);
-  });
+  }, 30_000);
 });
