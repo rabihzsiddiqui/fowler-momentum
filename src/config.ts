@@ -273,7 +273,7 @@ const schema = {
     assist: [3.4, 0, 8, 0.1, 'Aims strikes at targets within, unlocked (m)'],
   },
   thrust: {
-    startup: [6, 1, 30, 1, 'Startup (frames)'],
+    startup: [7, 1, 30, 1, 'Startup (frames)'],
     active: [4, 1, 20, 1, 'Active (frames)'],
     recovery: [15, 1, 60, 1, 'Recovery (frames)'],
     damage: [8, 0, 60, 1, 'Damage'],
@@ -293,7 +293,7 @@ const schema = {
     knock: [2, 0, 14, 0.1, 'Knockback (m/s)'],
     reach: [1.4, 0.5, 4, 0.05, 'Reach (m)'],
     arc: [60, 10, 360, 5, 'Width (°)'],
-    endStartup: [11, 1, 30, 1, 'Finisher startup (frames)'],
+    endStartup: [13, 1, 30, 1, 'Finisher startup (frames)'],
     endRecovery: [27, 1, 60, 1, 'Finisher recovery (frames)'],
     endDamage: [22, 0, 80, 1, 'Finisher damage'],
     endKnock: [6, 0, 20, 0.1, 'Finisher knockback (m/s)'],

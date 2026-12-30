@@ -35,6 +35,8 @@ class Track {
   time = -1;
   /** Of the tip (m/s). */
   speed = 0;
+  /** How much it flew along its own length. */
+  along = 0;
   strike: Strike | null = null;
 }
 
@@ -163,6 +165,8 @@ export class Trails {
           _v.divideScalar(far);
           const along = band ? smoothstep(0.7, 0.95, Math.abs(_v.dot(_w.subVectors(q, p).normalize()))) : 1;
           if (along > 0) line.tail(q, _v, eye, width * (0.3 + 0.7 * along), bright * along, age);
+          else if (track.along > 0) line.cut();
+          track.along = along;
         }
         before.copy(q);
       }
