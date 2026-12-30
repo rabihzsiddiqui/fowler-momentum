@@ -51,9 +51,10 @@ export class BodyLayer {
 
   /**
    * Feeds the springs. `step` is this frame's velocity change in her own space.
-   * `crouch` is a wanted knee bend, `grade` the slope along her facing.
+   * `crouch` is a wanted knee bend, `grade` the slope along her facing. `upright` lets go of the lean, for poses
+   * that place her body and her feet themselves.
    */
-  drive(dt: number, step: Vector3, speed: number, yawRate: number, grade: number, grounded: boolean, crouch: number, fast: number): void {
+  drive(dt: number, step: Vector3, speed: number, yawRate: number, grade: number, grounded: boolean, crouch: number, fast: number, upright = false): void {
     const cfg = C.lean;
     const inv = 1 / Math.max(dt, 1e-4);
     const k = damp(0.045, dt);
@@ -64,8 +65,8 @@ export class BodyLayer {
     const pitch = grounded ? squash(this.accelF, cfg.accel) + cfg.sprint * DEG * fast + Math.atan(grade) * cfg.slope : squash(this.accelF, cfg.accel) * 0.4;
     // Leaning left turns her around +z by a negative angle.
     const roll = -squash(this.accelL, cfg.turn) * (grounded ? 1 : 0.45);
-    this.tiltX.update(clamp(pitch, -max, max), cfg.halflife, dt);
-    this.tiltZ.update(roll, cfg.halflife, dt);
+    this.tiltX.update(upright ? 0 : clamp(pitch, -max, max), cfg.halflife, dt);
+    this.tiltZ.update(upright ? 0 : roll, cfg.halflife, dt);
     this.look.update(clamp(yawRate * 0.09 * cfg.look * Math.min(1, speed / 4), -0.6, 0.6), 0.09, dt);
 
     const o = C.overlap;

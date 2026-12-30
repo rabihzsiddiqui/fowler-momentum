@@ -9,7 +9,7 @@ import { add } from './body';
 import { Contact, type Mark } from './contact';
 import { type CastPose, CASTS } from './casts';
 import { Fusion } from './fusion';
-import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, DROP_AIR, DROP_LAND, DROP_ONTO, DROP_ONTO_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
+import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, DIVE_STEPS, DROP_AIR, DROP_LAND, DROP_ONTO, DROP_ONTO_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import type { KestrelData } from './kestrel';
 import { ANKLE } from './locomotion';
@@ -115,7 +115,7 @@ export class Fighter {
   readonly ankleY: Pair<number> = [ANKLE, ANKLE];
   /** How high the stepping feet are above their spots (m). */
   private readonly lifts: Pair<number> = [0, 0];
-  /** How far each step goes, from where the foot stood (m). */
+  /** How far each step goes, from where the foot stood, with the way she has come since (m). */
   private readonly strides: Pair<number> = [0, 0];
   /** 0 to 1: how much each dagger is there. They dissolve when a hand is needed for something else. */
   readonly daggers: Pair<number> = [0, 0];
@@ -167,8 +167,9 @@ export class Fighter {
   /** Whether keys moved her in the last picture, and in this one. */
   private keyedBefore = false;
   private keyedNow = false;
-  /** Length of this picture (s). */
+  /** Length of this picture (s), and how fast she goes (m/s). */
   private dt = 0;
+  private speed = 0;
   /** How far the sword of a dive is on its way down, 0 to 1. */
   slam = 0;
   /** The plane each blade cuts in at the moment of the hit, and how much of a cut it is. */
@@ -279,6 +280,7 @@ export class Fighter {
     const f = c.fight;
     this.breath += dt;
     this.dt = dt;
+    this.speed = view.speed;
     this.keyedBefore = this.keyedNow;
     this.keyedNow = false;
     this.mark = null;
@@ -558,7 +560,7 @@ export class Fighter {
     this.contacts.meet(written, this.model, pose);
     if (s.arms !== 'hands') this.poser.aimBlades(this.keys, written, this.model, this.grips, this.cutting(pose, now, this.cuts));
     if (s.arms === 'sword') this.hold(written);
-    if (!pose.spins) this.watch(written, C.chain.eyes);
+    if (!pose.spins || s.series !== 'rush') this.watch(written, C.chain.eyes);
     if (mirrored) {
       out.mirrorFrom(written, this.sk);
       this.contact.reverse();
@@ -701,7 +703,9 @@ export class Fighter {
     const { b } = this.sk;
     const { model } = this;
     _v.set(0, 0, 1).applyQuaternion(model.rot[b.head]);
-    const back = clamp(angleTo(Math.atan2(_v.x, _v.z), at), -1.3, 1.3) * weight;
+    const off = angleTo(Math.atan2(_v.x, _v.z), at);
+    // In a full turn she loses sight of it for a moment.
+    const back = clamp(off, -1.3, 1.3) * weight * (1 - smoothstep(1.6, 2.5, Math.abs(off)));
     for (const [bone, share] of [[b.neck_01, 0.45], [b.head, 0.55]] as const) {
       model.solveOne(out, bone);
       setModelRotation(this.sk, out, model, bone, _q.setFromAxisAngle(UP, back * share).multiply(model.rot[bone]));
@@ -719,7 +723,7 @@ export class Fighter {
         const o = FOOT + k * 4;
         const to = pose.move.sample(step[1], _spots);
         this.strides[k] = Math.hypot(to[o] - this.keys[o], to[o + 1] - this.keys[o + 1]);
-      }
+      } else this.strides[k] += this.speed * this.dt;
       this.contact[k] = !step;
       // A long step goes higher than a short one.
       this.lifts[k] = step ? C.chain.lift * clamp(this.strides[k] / 0.35, 1, 2.2) * arch(step, stage) : 0;
@@ -788,7 +792,7 @@ export class Fighter {
     const { delay, recovery } = C.dive;
     const sword = arms === 'sword';
     if (landed >= 0) {
-      this.keyed(sword ? SWORD_DIVE_LAND : DIVE_LAND, landed / Math.max(recovery, 1e-3), true, BOTH, false, out, TOUCHDOWN, C.weight.fall, sword ? SWORD_DIVE_STEPS : undefined);
+      this.keyed(sword ? SWORD_DIVE_LAND : DIVE_LAND, landed / Math.max(recovery, 1e-3), true, BOTH, false, out, TOUCHDOWN, C.weight.fall, sword ? SWORD_DIVE_STEPS : DIVE_STEPS);
     } else if (sword) this.plunge(view, drop, out);
     else {
       // 0 to 1 while she hangs in the air, up to 2 on the way down

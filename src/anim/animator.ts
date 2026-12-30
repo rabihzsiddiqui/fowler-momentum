@@ -392,7 +392,7 @@ export class Animator {
 
     // Body layers
     const crouch = c.state === 'squat' ? C.blend.crouch : 0;
-    this.body.drive(dt, localStep, view.speed, yawRate, grounded ? c.grade() : 0, grounded, crouch, this.gait.fast);
+    this.body.drive(dt, localStep, view.speed, yawRate, grounded ? c.grade() : 0, grounded, crouch, this.gait.fast, planted);
     this.body.apply(this.pose, this.gait, this.source === 'run' ? 1 : 0);
     this.brace(this.source === 'air' ? -view.vel.y : 0, dt);
     this.model.solve(this.pose);
