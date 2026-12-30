@@ -7,6 +7,7 @@ import { Input } from './core/input';
 import { DEG, saturate, yawOf } from './core/math';
 import { FixedLoop } from './core/loop';
 import { pulse } from './core/rumble';
+import { mayTurn } from './core/screen';
 import { DebugDraw } from './debug/draw';
 import { DebugPanel } from './debug/panel';
 import { Readout } from './debug/readout';
@@ -72,6 +73,9 @@ export class Game {
   /** Red edge of the picture after a blow. */
   private readonly pain = document.createElement('div');
   private ache = 0;
+  /** The canvas has a new size. */
+  private resized = false;
+  private toldAboutLaps = false;
   /** Length of the current hitstop. */
   private stopped = 0;
   /** Lets tests drive the intent instead of the keyboard. */
@@ -132,11 +136,17 @@ export class Game {
       if (code === 'KeyT') again();
     };
     this.help = new Help(document.body);
-    this.glass = new TouchControls(document.body, this.input, { gate: back, lap: again, tuning: () => panel.toggle() });
+    const arch = () => {
+      back();
+      if (this.course.running && !this.toldAboutLaps) this.lapClock.say('Hold the arch for a new lap', '', 3);
+      this.toldAboutLaps = true;
+    };
+    this.glass = new TouchControls(document.body, this.input, { gate: arch, lap: again, tuning: () => panel.toggle() });
 
     this.visit(this.level.stations[0]);
-    // Also hears about a phone that is turned, which not every browser reports as a new window size.
-    new ResizeObserver(() => this.resize()).observe(canvas);
+    // Also hears about a phone that is turned, which not every browser reports as a new window size. It is told
+    // after a picture was drawn, and a new size wipes the picture, so the change waits for the next one.
+    new ResizeObserver(() => (this.resized = true)).observe(canvas);
     this.resize();
   }
 
@@ -158,6 +168,7 @@ export class Game {
   }
 
   resize(): void {
+    this.resized = false;
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
     this.stage.resize(w, h);
@@ -212,13 +223,15 @@ export class Game {
     const { input } = this;
     const root = document.documentElement;
     if (root.dataset.device !== input.device) root.dataset.device = input.device;
-    if (root.classList.contains('upright') === C.touch.sideways) root.classList.toggle('upright', !C.touch.sideways);
+    root.classList.toggle('upright', !mayTurn());
+    root.classList.toggle('arrow', input.arrow > 0);
     this.help.update(input.device, input.pad.brand, input.pad.refused);
     if (input.device === 'touch') this.glass.update(this.player, dt);
   }
 
   private frame(dt: number, alpha: number, real: number, raw: number): void {
     const { player, view } = this;
+    if (this.resized) this.resize();
     this.input.facing = player.yaw;
     const { target } = player.fight;
     this.input.bearing = target ? yawOf(target.pos.x - player.pos.x, target.pos.z - player.pos.z) : null;

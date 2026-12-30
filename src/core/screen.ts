@@ -13,8 +13,17 @@ const upright = media('(max-aspect-ratio: 9/10) and (pointer: coarse)');
 
 export const handheld = (): boolean => coarse.matches;
 
+/** The device itself is held sideways. A narrow page on it, such as a panel next to a chat, is fine as it is. */
+function wide(): boolean {
+  const type = typeof screen === 'undefined' ? undefined : screen.orientation?.type;
+  return type ? type.startsWith('landscape') : Math.abs((globalThis as { orientation?: number }).orientation ?? 0) === 90;
+}
+
+/** The page may lie on its side when it is narrow. */
+export const mayTurn = (): boolean => C.touch.sideways && !wide();
+
 /** Whether the page lies on its side right now. */
-export const turned = (): boolean => upright.matches && C.touch.sideways;
+export const turned = (): boolean => upright.matches && mayTurn();
 
 /** How large the page is, in CSS pixels. */
 export function pageSize(): { width: number; height: number } {

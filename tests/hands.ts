@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import { Input } from '../src/core/input';
+import { yawOf } from '../src/core/math';
 import type { Sim } from './sim';
 
 const FRAME = 1 / 60;
@@ -46,10 +47,12 @@ export function hands(...pads: FakePad[]) {
   plug(...pads);
   const input = new Input(canvas as unknown as HTMLElement);
   const key = (type: 'keydown' | 'keyup', code: string) => page.dispatchEvent(Object.assign(new Event(type), { code, repeat: false }));
-  /** Plays on with whatever is held right now. */
+  /** Plays on with whatever is held right now, in the order of the game: her last ticks, then the devices. */
   const play = (s: Sim, seconds: number) => {
     for (let t = 0; t < seconds - 1e-6; t += FRAME) {
       input.facing = s.c.yaw;
+      const { target } = s.c.fight;
+      input.bearing = target ? yawOf(target.pos.x - s.c.pos.x, target.pos.z - s.c.pos.z) : null;
       input.sample(s.c.intent, FRAME);
       s.step(FRAME);
     }

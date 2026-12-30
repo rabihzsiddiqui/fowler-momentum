@@ -12,6 +12,8 @@ import { Touch } from './touch';
 const LEVEL = 0.22;
 /** The camera takes this long to get behind her when it is asked to (s). */
 const BEHIND = 0.45;
+/** The mouse arrow hides again after this long while a controller is in use (s). */
+const ARROW = 2;
 
 const KEYS: Readonly<Record<Action, readonly string[]>> = {
   jump: ['Space'],
@@ -82,6 +84,7 @@ export class Input {
     });
     element.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
+      if (e.movementX || e.movementY) this.arrow = ARROW;
       if (document.pointerLockElement !== element && !this.dragging) return;
       this.mouse.feed(e.movementX, e.movementY, e.timeStamp, C.camera.spikes);
     });
@@ -114,16 +117,26 @@ export class Input {
   facing = 0;
   /** Seconds left in which the camera swings behind her, because the player asked for it. */
   private swing = 0;
+  /** The lock button of the controller was pressed, and it is not known yet if there is somebody to lock on to. */
+  private asked = false;
+  /** Seconds the mouse arrow stays in the picture after the mouse moved. */
+  arrow = 0;
   /** The page may not capture the mouse. Buttons then act at once and dragging turns the camera. */
   private free = false;
   /** Recent sideways camera movement, for flicking between targets. */
   private swipe = 0;
   private flickWait = 0;
+  /** There was a target in the last frame. */
+  private aimed = false;
+
+  private turn(dx: number, dy: number): void {
+    this.yaw -= dx;
+    this.pitch = clamp(this.pitch + dy, -1.1, 1.35);
+  }
 
   private look(dx: number, dy: number): void {
     if (dx === 0 && dy === 0) return;
-    this.yaw -= dx;
-    this.pitch = clamp(this.pitch + dy, -1.1, 1.35);
+    this.turn(dx, dy);
     this.lookIdle = 0;
     this.swipe -= dx;
   }
@@ -169,12 +182,20 @@ export class Input {
     pad.read(dt, this.bearing !== null);
     if (pad.used) this.device = 'pad';
     if (pad.pressed) this.onPad?.();
-    if (pad.x || pad.y) [x, y] = [pad.x, pad.y];
+    this.arrow = pad.used ? 0 : Math.max(0, this.arrow - dt);
+    // One that only lies on the desk may have a worn stick.
+    const inHand = this.device === 'pad';
+    if (inHand && (pad.x || pad.y)) [x, y] = [pad.x, pad.y];
     if (touch.stick) [x, y] = [touch.x, touch.y];
-    // The lock button also brings the camera behind her. With somebody to lock on to, the lock takes over from there.
-    if (pad.behind || (pad.hit('lock') && this.bearing === null)) this.swing = BEHIND;
+    // The lock button brings the camera behind her when a tick found nobody to lock on to.
+    if (pad.behind || (this.asked && !intent.lock && this.bearing === null)) this.swing = BEHIND;
+    if (!intent.lock) this.asked = false;
+    if (pad.hit('lock') && this.bearing === null) this.asked = true;
     // Clicking the stick always tilts it as well.
-    if (this.swing < BEHIND - 0.2) this.look(pad.yaw, pad.pitch);
+    if (inHand && this.swing < BEHIND - 0.2) {
+      this.turn(pad.yaw, pad.pitch);
+      if (pad.steering) this.lookIdle = 0;
+    }
     const drag = touch.drag();
     this.look(drag.x * C.touch.look, drag.y * C.touch.look);
     this.follow(dt);
@@ -193,7 +214,8 @@ export class Input {
     this.rawMove.set(x, 0, y);
     intent.move.set(s * y - c * x, 0, c * y + s * x);
     intent.lookYaw = this.yaw;
-    intent.sprint = this.down('sprint');
+    // A thumb that dodges around somebody goes too far all the time. It sprints again without the lock.
+    intent.sprint = this.any(...KEYS.sprint) || pad.held('sprint') || (touch.held('sprint') && this.bearing === null);
     intent.jumpHeld = this.down('jump');
     intent.crouchHeld = this.down('slide');
     intent.attackHeld = this.down('strike');
@@ -213,6 +235,9 @@ export class Input {
     if (pad.menu) this.onKey?.(pad.menu === 'tap' ? 'KeyR' : 'KeyT');
 
     this.flickWait = Math.max(0, this.flickWait - dt);
+    // Looking for somebody to lock on to is no flick to the next one.
+    if (this.bearing !== null && !this.aimed) this.swipe = 0;
+    this.aimed = this.bearing !== null;
     if (pad.flick) intent.flick = pad.flick;
     else if (Math.abs(this.swipe) > C.lock.flick && this.flickWait === 0) {
       intent.flick = Math.sign(this.swipe);

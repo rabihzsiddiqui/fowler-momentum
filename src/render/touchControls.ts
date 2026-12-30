@@ -52,6 +52,9 @@ function svg(tag: string, attributes: Record<string, string>, parent: Element): 
   return e;
 }
 
+/** Pixels of the page for each pixel in the table above. Short pages get smaller buttons, or they would cover her in a fight. */
+const unitOf = (width: number, height: number) => C.touch.size * clamp(Math.min(height / 390, width / 844), 0.68, 1.15);
+
 /** Draws one button and returns its picture. */
 function picture(look: Look, parent: HTMLElement): SVGElement {
   parent.style.setProperty('--tint', look.tint);
@@ -162,7 +165,11 @@ export class TouchControls {
     // The tuning panel handles its own fingers.
     const ours = (e: Event) => !(e.target instanceof Element && e.target.closest('.lil-gui'));
     addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' || !ours(e)) return;
+      if (!ours(e)) return;
+      if (e.pointerType === 'mouse') {
+        input.device = 'keys';
+        return;
+      }
       if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
       // The first touch on a computer only brings the buttons up.
       input.device = 'touch';
@@ -176,7 +183,7 @@ export class TouchControls {
       }
       const on = (at?.dataset.does ?? null) as Button | null;
       const { width, height } = pageSize();
-      input.touch.down(e.pointerId, x, y, { on, left: x < width * LEFT, ring: STICK.size * RADIUS * this.unit, width, height });
+      input.touch.down(e.pointerId, x, y, { on, left: x < width * LEFT, ring: STICK.size * RADIUS * unitOf(width, height), width, height });
       if (!on) return;
       const n = (this.presses.get(on) ?? 0) + 1;
       this.presses.set(on, n);
@@ -189,6 +196,8 @@ export class TouchControls {
     });
     const lift = (e: PointerEvent, done: boolean) => {
       if (e.pointerType === 'mouse') return;
+      // Touches are kept from the browser, so nobody else gives the game the keyboard of a tablet.
+      if (done && ours(e) && !document.hasFocus()) document.querySelector<HTMLElement>('#view')?.focus({ preventScroll: true });
       input.touch.up(e.pointerId);
       const tool = this.tools.get(e.pointerId);
       if (!tool) return;
@@ -225,7 +234,7 @@ export class TouchControls {
     this.set('hold', this.waiting < 0 ? '0' : Math.min(1, this.waiting / C.pad.hold).toFixed(2), () => this.gate.style.setProperty('--held', this.drawn.get('hold')!));
 
     const { width, height } = pageSize();
-    const unit = C.touch.size * clamp(Math.min(height / 390, width / 620), 0.68, 1.15);
+    const unit = unitOf(width, height);
     if (Math.abs(unit - this.unit) > 1e-3) {
       this.unit = unit;
       this.layer.style.setProperty('--u', `${unit.toFixed(3)}px`);
@@ -243,9 +252,10 @@ export class TouchControls {
       }
     });
     this.set('knob', s ? `translate(${s.dx.toFixed(1)}px, ${s.dy.toFixed(1)}px)` : '', () => (this.knob.style.transform = this.drawn.get('knob')!));
-    this.set('sprint', String(touch.sprint), () => {
-      this.stick.classList.toggle('fast', touch.sprint);
-      if (touch.sprint) this.stick.classList.add('known');
+    const fast = touch.sprint && fight.target === null;
+    this.set('sprint', String(fast), () => {
+      this.stick.classList.toggle('fast', fast);
+      if (fast) this.stick.classList.add('known');
     });
 
     for (const [name, button] of this.buttons) this.set(`down ${name}`, String(touch.pressing(name)), () => button.classList.toggle('down', touch.pressing(name)));
@@ -268,12 +278,13 @@ export class TouchControls {
     this.set('charge', wound.toFixed(2), () => {
       this.charge.style.strokeDasharray = `${wound.toFixed(3)} 2`;
       // Some browsers draw a dot for an empty dash.
-      this.charge.style.visibility = wound > 0.01 ? '' : 'hidden';
+      this.charge.style.visibility = wound > 0.01 ? 'visible' : 'hidden';
     });
   }
 }
 
-const canFill = () => document.fullscreenEnabled === true;
+/** Safari on an iPad leaves fullscreen when a finger flicks down, and no page can prevent it. */
+const canFill = () => document.fullscreenEnabled === true && !('GestureEvent' in window && navigator.maxTouchPoints > 1);
 
 /** Into fullscreen and back. In there a phone may also be told to stay sideways. */
 function fill(): void {

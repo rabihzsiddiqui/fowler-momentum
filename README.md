@@ -15,50 +15,54 @@ npm run build    # type check and production build in dist/
 
 ## Controls
 
-| Action | Keys | Gamepad |
-|---|---|---|
-| Move | WASD | Left stick |
-| Look | Mouse (click to capture) | Right stick |
-| Sprint | Shift | RT or L3 |
-| Jump, and again in the air | Space | A |
-| Slide while running, roll while standing | C | B |
-| Roll out of a drop | C just before landing | B |
-| Vault | Run at anything up to waist height | |
-| Climb | Jump at a wall, keep holding forward to pull up | |
-| Wall run | Jump along a dark wall and keep moving along it | |
-| Wall jump | Space at every dark wall, whatever direction you hold. Also shortly before and after touching it | |
-| On a ledge | Sideways to shimmy, C to drop, away and Space to kick off | |
-| New lap from the start | T | Start |
-| Back to the last gate, or to the current station | R | D-pad down |
-| Daggers or sword | X | LB |
-| Switch fight style | Tab | Back |
-| Strike, hold for a heavy | Left click or F. Keep pressing for two sets of three | X |
-| Direction of the strike | None: thrusts. Forward: verticals. Left or right: horizontals | Left stick |
-| Guard | Right click or G | RB |
-| Lock on, flick the camera to switch | Q or middle click | LT |
-| Side hop or backflip while locked, roll otherwise | C | B |
-| Diving strike | Attack in the air | X |
-| Momentum attacks | Bare hands: strike while running, sprinting, turning, sliding, rolling, jumping or running along a wall | X |
-| Cast | E | Y |
-| Bolt, ember, ray | 1, 2, 3 (selects and casts) | D-pad left, up, right |
-| Tuning panel | ` | |
+| Action | Keys | Controller (Xbox names) | Phone and tablet |
+|---|---|---|---|
+| Move | WASD | Left stick | Left thumb, a stick comes up under it |
+| Look | Mouse (click to capture) | Right stick, click to look ahead | Drag with the right thumb, also from a button you hold |
+| Sprint | Shift | RT, or click the left stick | Push the stick past its ring |
+| Jump, and again in the air | Space | A | Jump |
+| Slide while running, roll while standing | C | B or LB | Slide |
+| Roll out of a drop | C just before landing | B or LB | Slide |
+| Vault | Run at anything up to waist height | | |
+| Climb | Jump at a wall, keep holding forward to pull up | | |
+| Wall run | Jump along a dark wall and keep moving along it | | |
+| Wall jump | Space at every dark wall, whatever direction you hold. Also shortly before and after touching it | A | Jump |
+| On a ledge | Sideways to shimmy, C to drop, away and Space to kick off | | |
+| Back to the last gate, or to the current station | R | Menu | Arch, top left |
+| New lap from the start | T | Hold Menu | Hold the arch |
+| Daggers or sword | X | D-pad down | Weapon, top right |
+| Switch fight style | Tab | View | Fists or weapon, top right |
+| Strike, hold for a heavy | Left click or F. Keep pressing for two sets of three | X | Strike |
+| Direction of the strike | None: thrusts. Forward: verticals. Left or right: horizontals | Left stick | Stick |
+| Guard | Right click or G | RB | Guard, there when somebody is near |
+| Lock on, flick the camera to switch | Q or middle click | LT, flick the right stick | Lock on, there when somebody is near |
+| Side hop or backflip while locked, roll otherwise | C | B or LB | Dodge |
+| Diving strike | Attack in the air | X | Strike |
+| Momentum attacks | Bare hands: strike while running, sprinting, turning, sliding, rolling, jumping or running along a wall | X | Strike |
+| Cast | E | Y | |
+| Bolt, ember, ray | 1, 2, 3 (selects and casts) | D-pad left, up, right | Bolt, Ember, Ray |
+| Tuning panel | ` | | Sliders, top left |
 
-Sound starts with the first click, key or gamepad button, because browsers do not allow it earlier.
+The help at the bottom and the buttons on the screen follow whatever was used last. PlayStation and Nintendo controllers get their own button names.
+
+Sound starts with the first click, touch, key or controller button, because browsers do not allow it earlier.
 
 ## How it is put together
 
 | Folder | Job |
 |---|---|
 | `src/config.ts` | Every tuning value. The debug panel is generated from it |
+| `src/core` | Clock, and the devices: keys, mouse, controller and touch become one set of wishes for her |
 | `src/sim` | Movement state machine and physics. No rendering in here |
 | `src/sim/combat` | Strikes, spells, opponents and who hits whom |
 | `src/sim/course.ts` | Gates, lap time, splits and best lap |
 | `src/physics` | Exact boxes and bent walls, ray, sphere and capsule queries |
 | `src/level` | The playground as plain data, its greybox look and the finished citadel built from the same parts |
 | `src/anim` | Reads the state and poses Kestrel and her opponents. Never writes back |
-| `src/render` | Stage, night sky, glow, camera, gates, lap clock, opponents' bodies, daggers, effects |
+| `src/render` | Stage, night sky, glow, camera, gates, lap clock, opponents' bodies, daggers, effects, help and the buttons on a phone |
 | `src/audio` | Placeholder sound cues, made in the browser. No files, no music |
 | `src/debug` | Tuning panel and readout |
+| `tests/hands.ts` | A controller and two thumbs for tests |
 | `tests/bot.ts` | Runs a whole lap with the inputs a player has |
 | `assets` | Kestrel and the README that describes her |
 
@@ -254,3 +258,28 @@ The rendering look of Peak Fowler, brought over to the citadel. Nothing she can 
 - `shading.full` off is a lighter set for phones: flat joints, mist that stays still, no wavering air, two spell lights.
 - On the software renderer of the build machine a frame takes 1.3 to 1.7 times as long as before, depending on the view, and the lighter set takes about 30% off that. It has not been measured on a real graphics card.
 - Left out: the sky photo of Peak Fowler, because the drawn sky already has its moon behind the mountains, and its flame shapes for Ember.
+
+### Controller and phone
+
+**Controller**
+
+- Every action has a button now. Slide sits on B and on LB, so a finger can hold it while the thumb strikes.
+- Moved: Menu goes back to the last gate, holding it starts a new lap. The D-pad has the three spells and the weapon.
+- Each stick has its own dead zone. The camera turns finely near the middle and faster when the stick stays at the edge.
+- The camera swings behind her sooner than with a mouse. Clicking the right stick, or LT with nobody near, does it at once.
+- Rumble grows with the weight of hits, landings and guards.
+- The controller in use counts. Others that only drift are ignored.
+
+**Phone and tablet**
+
+- After Peak Fowler: gilded buttons, a stick that comes up under the left thumb, and always sideways. A phone held upright shows the game on its side.
+- Pushing the stick past its ring sprints, so jump, slide and strike stay free for the right thumb.
+- A tap on jump gives the full height. A slide goes on for a moment after the thumb left it, so there is time to strike.
+- Guard and lock on show up when somebody is near. Names under the buttons fade after three presses.
+- Phones start with the lighter shading and fewer pixels. The panel can turn both back.
+
+**Tuning and tests**
+
+- New groups in the panel: `pad` and `touch`.
+- `tests/pad.test.ts` and `tests/touch.test.ts` press every button and play the moves that two thumbs have to manage.
+- Checked in a browser with a simulated controller and simulated fingers. Not yet on a real phone or with a real controller, and the frame rate of phones is unknown.

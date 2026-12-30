@@ -90,11 +90,29 @@ describe('controller', () => {
     hw.let(10);
     read(pad, 0.5);
     expect(pad.held('sprint')).toBe(true);
+    // Turning around takes the stick through the middle.
     hw.axes[1] = 0;
+    read(pad, 0.1);
+    hw.axes[1] = 1;
     read(pad);
+    expect(pad.held('sprint')).toBe(true);
+    hw.axes[1] = 0;
+    read(pad, C.pad.letGo + 0.05);
     hw.axes[1] = -1;
     read(pad);
     expect(pad.held('sprint')).toBe(false);
+  });
+
+  it('takes the click for a sprint right before the stick is pushed', () => {
+    const hw = fakePad();
+    const pad = held(hw);
+    hw.press(10);
+    read(pad);
+    hw.axes[1] = -1;
+    read(pad);
+    hw.let(10);
+    read(pad, 0.3);
+    expect(pad.held('sprint')).toBe(true);
   });
 
   it('counts a trigger from its threshold and does not let it flutter', () => {
@@ -193,10 +211,75 @@ describe('controller', () => {
     odd.mapping = '';
     odd.axes = [0, 0, -1, 0, 0, -1];
     const pad = held(odd);
+    read(pad);
     odd.press(0);
     read(pad, 0.5);
     expect([pad.yaw, pad.pitch]).toEqual([0, 0]);
     expect(pad.held('jump')).toBe(true);
+  });
+
+  it('is not taken over by a throttle whose switch is on and whose lever is down', () => {
+    const throttle = fakePad('Throttle', 0);
+    throttle.mapping = '';
+    throttle.axes = [-1, 0, 0, 0];
+    throttle.press(5);
+    const mine = fakePad(undefined, 1);
+    const pad = held(throttle, mine);
+    read(pad, 0.2);
+    expect([pad.used, pad.held('guard'), pad.x]).toEqual([false, false, 0]);
+    mine.press(0);
+    mine.axes[1] = -1;
+    read(pad);
+    expect([pad.hit('jump'), pad.y, pad.held('guard')]).toEqual([true, 1, false]);
+    // Even after somebody used it, a press on the real controller wins.
+    mine.let(0);
+    mine.axes[1] = 0;
+    read(pad);
+    throttle.press(3);
+    read(pad);
+    expect([pad.held('cast'), pad.x]).toEqual([true, 0]);
+    mine.press(2);
+    read(pad);
+    expect([pad.hit('strike'), pad.held('cast')]).toEqual([true, false]);
+  });
+
+  it('counts a press once when a tool shows the same controller twice', () => {
+    const real = fakePad('DualSense Wireless Controller (Vendor: 054c Product: 0ce6)', 0);
+    const twin = fakePad(undefined, 1);
+    const pad = held(real, twin);
+    read(pad);
+    let jumps = 0;
+    const next = () => {
+      read(pad);
+      if (pad.hit('jump')) jumps++;
+    };
+    for (let i = 0; i < 5; i++) {
+      real.press(0);
+      next();
+      twin.press(0);
+      next();
+      real.let(0);
+      next();
+      twin.let(0);
+      next();
+      next();
+    }
+    expect(jumps).toBe(5);
+    expect(pad.brand).toBe('playstation');
+  });
+
+  it('takes over the names of the one that is plugged in next', () => {
+    const first = fakePad();
+    const pad = held(first);
+    first.press(0);
+    read(pad);
+    expect(pad.brand).toBe('xbox');
+    plug(null);
+    read(pad);
+    // Browsers hand out the free place again.
+    plug(fakePad('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', 0));
+    read(pad);
+    expect(pad.brand).toBe('playstation');
   });
 
   it('says so when the page may not read controllers, and lives without the whole feature', () => {
@@ -314,6 +397,63 @@ describe('controller in her hands', () => {
       play(s, 0.5);
       expect(input.yaw).toBeCloseTo(s.c.yaw, 1);
     }
+  });
+
+  it('locks on to the opponent in the middle of the picture, whichever way she faces', () => {
+    for (const facing of [0, 90, 180]) {
+      const hw = fakePad();
+      const { input, play } = hands(hw);
+      const s = Sim.flat().place(0, 0, 0, facing);
+      const middle = s.foe('dummy', 0, 9);
+      s.foe('dummy', 5.2, 7.4);
+      input.yaw = 0;
+      hw.press(6);
+      play(s, 2 * DT);
+      expect(s.c.fight.target, String(facing)).toBe(middle);
+      expect(input.yaw).toBe(0);
+    }
+  });
+
+  it('stays with the first target when the camera is still turning', () => {
+    const hw = fakePad();
+    const { input, play } = hands(hw);
+    const s = Sim.flat().place(0, 0, 0);
+    const first = s.foe('dummy', 0, 6);
+    s.foe('dummy', -3, 6);
+    input.yaw = 1.2;
+    hw.axes[2] = 1;
+    while (input.yaw > 0.05) play(s, DT);
+    hw.press(6);
+    play(s, 0.08);
+    hw.axes[2] = 0;
+    play(s, 0.5);
+    expect(s.c.fight.target).toBe(first);
+  });
+
+  it('leaves the camera to the game when a worn stick rests off the middle', () => {
+    const hw = fakePad();
+    const { input, play } = hands(hw);
+    const s = Sim.flat().place(0, 0, 0);
+    hw.axes = [0.7, -0.7, 0.24, 0];
+    play(s, 1);
+    expect(input.device).toBe('pad');
+    expect(input.lookIdle).toBeGreaterThan(0.9);
+    hw.axes[2] = 0.5;
+    play(s, DT);
+    expect(input.lookIdle).toBe(0);
+  });
+
+  it('does nothing on the desk while the keyboard is in use, even with worn sticks', () => {
+    const hw = fakePad();
+    const { input, key, play } = hands(hw);
+    const s = Sim.flat().place(0, 0, 0);
+    hw.axes = [0.33, 0.1, 0.33, 0.1];
+    play(s, 0.5);
+    expect([input.device, s.c.speed, input.yaw]).toEqual(['keys', 0, 0]);
+    key('keydown', 'KeyW');
+    play(s, 1);
+    expect(s.c.vel.z).toBeGreaterThan(C.run.speed * 0.95);
+    expect(input.lookIdle).toBeGreaterThan(1);
   });
 
   it('hands over to the keyboard and back', () => {

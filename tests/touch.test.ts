@@ -170,6 +170,25 @@ describe('thumbs in her hands', () => {
     expect(rushes(s)).toEqual(['slide']);
   });
 
+  it('dodges around a locked opponent however far the thumb goes, and sprints without one', () => {
+    const { s, t, tap, play } = phone();
+    s.foe('dummy', 0, 4);
+    tap('lock');
+    play(s, 0.2);
+    expect(s.c.fight.target).not.toBe(null);
+    t.down(1, 150, 250, glass);
+    t.move(1, 150 + RING * 1.6, 250);
+    play(s, 0.5);
+    expect(s.c.intent.sprint).toBe(false);
+    tap('slide');
+    expect(s.c.state).toBe('dodge');
+    play(s, 1);
+    tap('lock');
+    play(s, 0.3);
+    expect(s.c.fight.target).toBe(null);
+    expect(s.c.intent.sprint).toBe(true);
+  });
+
   it('turns the camera to the right when the thumb goes right, and swings behind her when it rests', () => {
     const { input, s, t, play } = phone();
     t.down(2, 600, 200, right);

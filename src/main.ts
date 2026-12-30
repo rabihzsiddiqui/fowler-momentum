@@ -1,7 +1,7 @@
 import './style.css';
 import { loadKestrel } from './anim/kestrel';
 import { startHandheld } from './config';
-import { handheld } from './core/screen';
+import { handheld, mayTurn } from './core/screen';
 import { Game } from './game';
 import { loadSkins } from './level/textures';
 
@@ -9,6 +9,7 @@ const status = document.querySelector<HTMLElement>('#status')!;
 
 // Before anything reads the config, and before the tuning that was saved on this device is loaded.
 if (handheld()) startHandheld();
+document.documentElement.classList.toggle('upright', !mayTurn());
 
 try {
   const [kestrel, skins] = await Promise.all([loadKestrel(), loadSkins()]);

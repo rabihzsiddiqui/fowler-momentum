@@ -167,6 +167,7 @@ export class Stage {
   /** Finds out again how fast this machine is. */
   remeasure(): void {
     this.useless = false;
+    this.quality = 1;
     this.before = this.seconds = this.times.length = 0;
   }
 

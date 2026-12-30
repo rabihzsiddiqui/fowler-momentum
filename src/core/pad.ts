@@ -17,10 +17,25 @@ const MENU = 9;
 const LEFT_CLICK = 10;
 const RIGHT_CLICK = 11;
 const TRIGGERS: ReadonlySet<number> = new Set([6, 7]);
-/** A stick has to go this far to say that this controller is the one in use. */
-const AWAKE = 0.5;
+/** A stick has to go this far past its dead zone to say that somebody plays with this controller. Worn ones rest up to there. */
+const AWAKE = 0.3;
+/** The same for a controller that is not the one in use, counted from the middle. */
+const TAKEN = 0.5;
+/** The right stick steers the camera from here on. Below, it may just be worn. */
+const STEERS = 0.1;
 /** Below this the player has let go of the left stick, which ends a sprint that was clicked on. */
 const LET_GO = 0.3;
+
+/** What a device did in the last frame, to tell a press from a switch that is simply on. */
+interface Known {
+  id: string;
+  down: ReadonlySet<number>;
+  out: boolean;
+  /** Buttons that were down from the start on something that is no usual controller: the switches of a throttle or a wheel. */
+  stuck: Set<number>;
+  /** The first stick was seen near the middle. A lever is not, until somebody moves it. */
+  rested: boolean;
+}
 
 /** Reads the controller that was used last. */
 export class Pad {
@@ -30,6 +45,8 @@ export class Pad {
   /** How far the right stick turns the camera in this frame (rad). */
   yaw = 0;
   pitch = 0;
+  /** The player means it, so nothing else moves the camera. */
+  steering = false;
   /** The right stick was pushed to a side: 1 left, -1 right. For changing targets. */
   flick = 0;
   /** The right stick was clicked. */
@@ -46,9 +63,13 @@ export class Pad {
 
   private readonly down = new Set<number>();
   private readonly fresh = new Set<Action>();
+  private readonly known = new Map<number, Known>();
   private index = -1;
+  private id = '';
   private device: Gamepad | null = null;
+  /** Sprint was clicked on, and for how long the stick has been let go since (s). */
   private running = false;
+  private slack = 0;
   private rim = 0;
   private cocked = true;
   private menuTime = -1;
@@ -66,7 +87,7 @@ export class Pad {
   /** `locked`: the camera is on an opponent, so the right stick picks targets. */
   read(dt: number, locked: boolean): void {
     this.x = this.y = this.yaw = this.pitch = this.flick = 0;
-    this.used = this.pressed = this.behind = false;
+    this.used = this.pressed = this.behind = this.steering = false;
     this.menu = null;
     this.fresh.clear();
     const pad = (this.device = this.pick());
@@ -75,13 +96,14 @@ export class Pad {
       return;
     }
     this.buttons(pad, dt);
-    this.move(pad);
+    this.move(pad, dt);
     this.look(pad, dt, locked);
   }
 
   private release(): void {
     this.down.clear();
     this.running = false;
+    this.slack = 0;
     this.rim = 0;
     this.cocked = true;
     this.menuTime = -1;
@@ -99,19 +121,44 @@ export class Pad {
       return null;
     }
     const here = all.filter((p): p is Gamepad => !!p?.connected);
-    const current = here.find((p) => p.index === this.index) ?? null;
-    const busy = (p: Gamepad) => p.buttons.some((b) => b.pressed) || (p.mapping === 'standard' && p.axes.some((a) => Math.abs(a) > AWAKE));
-    const next = current && busy(current) ? current : (here.find(busy) ?? current ?? here.find((p) => p.mapping === 'standard') ?? null);
-    if (next && next.index !== this.index) {
+    for (const index of this.known.keys()) if (!here.some((p) => p.index === index)) this.known.delete(index);
+    const woken = here.filter((p) => this.wakes(p));
+    const current = here.find((p) => p.index === this.index && p.id === this.id) ?? null;
+    const usual = (p: Gamepad) => p.mapping === 'standard';
+    const k = current && this.known.get(current.index)!;
+    const busy = !!k && (k.out || [...k.down].some((i) => !k.stuck.has(i)));
+    const next =
+      // Whoever plays keeps it. Some tools show one controller twice, and the twin must not press everything again.
+      current && busy && (usual(current) || !woken.some(usual)) ? current : (woken.find(usual) ?? woken[0] ?? current ?? here.find(usual) ?? null);
+    if (next && next !== current) {
       this.release();
       this.index = next.index;
+      this.id = next.id;
       this.brand = brandOf(next.id);
     }
     return next;
   }
 
+  /** Somebody just took this one: a button went down or a stick went out since the last frame. */
+  private wakes(p: Gamepad): boolean {
+    const usual = p.mapping === 'standard';
+    const down = new Set<number>();
+    p.buttons.forEach((b, i) => b.pressed && down.add(i));
+    const out = usual && p.axes.some((a) => Math.abs(a) > TAKEN);
+    const before = this.known.get(p.index);
+    const old = before?.id === p.id ? before : null;
+    // Browsers show a usual controller after its first press, so that one counts.
+    const stuck = old?.stuck ?? new Set(usual ? [] : down);
+    for (const i of stuck) if (!down.has(i)) stuck.delete(i);
+    const rested = usual || !!old?.rested || Math.hypot(p.axes[0] ?? 0, p.axes[1] ?? 0) < LET_GO;
+    this.known.set(p.index, { id: p.id, down, out, stuck, rested });
+    return (out && !old?.out) || [...down].some((i) => !stuck.has(i) && !old?.down.has(i));
+  }
+
   private buttons(pad: Gamepad, dt: number): void {
+    const { stuck } = this.known.get(pad.index)!;
     pad.buttons.forEach((b, i) => {
+      if (stuck.has(i)) return;
       const was = this.down.has(i);
       // A trigger lets go a little later than it catches, so it cannot flutter in between.
       const now = TRIGGERS.has(i) ? Math.max(b.value, b.pressed && b.value === 0 ? 1 : 0) > C.pad.trigger * (was ? 0.6 : 1) : b.pressed;
@@ -127,7 +174,10 @@ export class Pad {
       this.pressed = true;
       if (BUTTONS[i]) this.fresh.add(BUTTONS[i]);
       if (i === MENU) this.menuTime = 0;
-      if (i === LEFT_CLICK) this.running = !this.running;
+      if (i === LEFT_CLICK) {
+        this.running = !this.running;
+        this.slack = 0;
+      }
       if (i === RIGHT_CLICK) this.behind = true;
     });
     if (this.menuTime < 0) return;
@@ -138,7 +188,8 @@ export class Pad {
     this.menuTime = -1;
   }
 
-  private move(pad: Gamepad): void {
+  private move(pad: Gamepad, dt: number): void {
+    if (!this.known.get(pad.index)!.rested) return;
     const [ax = 0, ay = 0] = pad.axes;
     const far = Math.hypot(ax, ay);
     const push = stick(far, C.pad.dead);
@@ -147,7 +198,9 @@ export class Pad {
       this.y = (-ay / far) * push;
     }
     if (push > AWAKE) this.used = true;
-    if (push < LET_GO) this.running = false;
+    // A quick turn takes the stick through the middle. That is not letting go.
+    this.slack = push < LET_GO ? this.slack + dt : 0;
+    if (this.slack > C.pad.letGo) this.running = false;
   }
 
   private look(pad: Gamepad, dt: number, locked: boolean): void {
@@ -158,6 +211,7 @@ export class Pad {
     const push = stick(far, C.pad.deadLook);
     this.rim = push > 0.97 ? this.rim + dt : 0;
     if (push > AWAKE) this.used = true;
+    this.steering = push > STEERS;
     if (push > 0) {
       const k = (push ** C.pad.curve / far) * (locked ? C.pad.lockLook : 1 + C.pad.boost * smoothstep(0.15, 0.6, this.rim)) * DEG * dt;
       this.yaw = ax * k * C.pad.turn;

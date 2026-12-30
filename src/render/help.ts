@@ -27,7 +27,7 @@ const KEYS: readonly Line[] = [
 /** The buttons by their place: down, right, left, up, the shoulders, the triggers, and the two in the middle. */
 const NAMES: Readonly<Record<PadBrand, readonly string[]>> = {
   xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu'],
-  playstation: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options'],
+  playstation: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share or Create', 'Options'],
   nintendo: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+'],
 };
 

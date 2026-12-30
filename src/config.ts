@@ -180,8 +180,8 @@ const schema = {
     clear: [0.6, 0, 2, 0.05, 'She turns see-through closer than (m)'],
   },
   pad: {
-    dead: [0.15, 0, 0.5, 0.01, 'Left stick: does nothing closer to the middle than'],
-    deadLook: [0.12, 0, 0.5, 0.01, 'Right stick: does nothing closer to the middle than'],
+    dead: [0.18, 0, 0.5, 0.01, 'Left stick: does nothing closer to the middle than'],
+    deadLook: [0.2, 0, 0.5, 0.01, 'Right stick: does nothing closer to the middle than'],
     edge: [0.92, 0.5, 1, 0.01, 'Sticks are all the way out at'],
     turn: [190, 40, 500, 5, 'Camera turns by (°/s)'],
     tilt: [120, 20, 400, 5, 'Camera tilts by (°/s)'],
@@ -191,6 +191,7 @@ const schema = {
     lockLook: [0.35, 0, 1, 0.05, 'Camera speed while locked on'],
     flick: [0.6, 0.2, 1, 0.01, 'Right stick changes the target from'],
     trigger: [0.3, 0.02, 0.95, 0.01, 'Triggers count from'],
+    letGo: [0.15, 0, 0.6, 0.01, 'A clicked sprint ends when the stick rests for (s)'],
     hold: [0.6, 0.2, 2, 0.05, 'Menu starts a new lap when held for (s)'],
     align: [0.8, 0, 6, 0.1, 'Swings behind her, half-life (s), 0 is off'],
     wait: [0.6, 0, 6, 0.1, 'Swings behind her after the stick rested for (s)'],

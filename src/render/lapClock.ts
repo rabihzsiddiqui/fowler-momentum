@@ -23,7 +23,7 @@ export class LapClock {
     return e;
   }
 
-  private say(text: string, tone: '' | 'good' | 'bad', seconds: number): void {
+  say(text: string, tone: '' | 'good' | 'bad', seconds: number): void {
     this.note.textContent = text;
     this.note.className = `note ${tone}`;
     this.left = seconds;

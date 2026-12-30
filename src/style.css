@@ -21,7 +21,7 @@
     transform-origin: 0 0;
   }
   /* Fingers do this through src/debug/sideways.ts. */
-  html:not(.upright) .lil-gui.lil-root {
+  html:not(.upright) :is(.lil-gui.lil-root, .lil-gui .lil-slider) {
     touch-action: none;
   }
 }
@@ -48,8 +48,8 @@ body {
   outline: none;
   touch-action: none;
 }
-/* A controller needs no arrow in the picture. */
-[data-device='pad'] #view {
+/* A controller needs no arrow in the picture, until the mouse moves. */
+[data-device='pad']:not(.arrow) #view {
   cursor: none;
 }
 .readout {
@@ -132,7 +132,16 @@ body {
 .lil-gui .lil-number > .lil-name {
   flex: 0 0 54%;
   box-sizing: border-box;
+  white-space: normal;
   line-height: 1.15;
+}
+.lil-gui .lil-boolean > .lil-name {
+  flex-shrink: 1;
+  white-space: normal;
+  line-height: 1.15;
+}
+.lil-gui .lil-boolean > .lil-widget {
+  width: auto;
 }
 #status {
   position: fixed;
@@ -204,7 +213,8 @@ body {
   inset: 0;
   z-index: 2;
   display: none;
-  touch-action: none;
+  /* Only the buttons are in the way of a mouse. */
+  pointer-events: none;
   --lit: 0;
 }
 [data-device='touch'] #touch {
@@ -232,6 +242,7 @@ body {
   height: calc(var(--size) * var(--u));
   translate: 50% 50%;
   border-radius: 50%;
+  pointer-events: auto;
   touch-action: none;
 }
 .button.high {
@@ -379,6 +390,8 @@ body {
 }
 .tool {
   position: relative;
+  pointer-events: auto;
+  touch-action: none;
   width: 44px;
   height: 44px;
   opacity: 0.7;

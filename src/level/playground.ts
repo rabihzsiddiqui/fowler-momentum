@@ -181,12 +181,12 @@ function wallRuns(b: LevelBuilder): void {
   b.box(44.5, 0, -64, 2.6, base - 1, 2.6, 'dark', { climb: false });
   for (const z of [-61.4, -66.6]) b.box(43.5, base, z, 6, 9.4, 0.8, 'dark', { wallRun: true, climb: false });
   zigzag(b, 43.5, base, -61.8, -66.2);
-  b.label('Space on each wall', 47.6, base + 0.02, -64, 270, 0.62);
+  b.label('Jump on each wall', 47.6, base + 0.02, -64, 270, 0.62);
   // Free-standing pillar pair in the courtyard, for practice at ground level
   b.station('Wall jumps', 31, 0, -27.5, 90);
   for (const z of [-30, -25]) b.box(40, 0, z, 14, 9.4, 0.8, 'dark', { wallRun: true, climb: false });
   zigzag(b, 40, 0, -25.4, -29.6);
-  b.label('Space on each wall', 32.4, 0.02, -27.5, 90, 0.62);
+  b.label('Jump on each wall', 32.4, 0.02, -27.5, 90, 0.62);
 }
 
 /** Bright bars on two facing walls, one here, the next one higher up across: the way she climbs between them. */
