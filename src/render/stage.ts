@@ -9,6 +9,7 @@ import { FarShadow, STONE } from '../level/surface';
 import { MIST, MIST_TONE, brewFog } from './mist';
 import { MOONLIGHT, Sky } from './night';
 import { Post } from './post';
+import { brewSpellLight } from './spellLight';
 
 /** What the moonlit ground throws back up, and the mist in the moonlight. */
 const BOUNCE = 0x5c6288;
@@ -43,6 +44,7 @@ export class Stage {
 
   constructor(canvas: HTMLCanvasElement) {
     brewFog();
+    brewSpellLight();
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: new URLSearchParams(location.search).has('manual') });
     const { renderer, scene } = this;
     renderer.toneMapping = ACESFilmicToneMapping;

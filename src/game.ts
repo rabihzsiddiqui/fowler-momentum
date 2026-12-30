@@ -13,6 +13,7 @@ import type { Station } from './level/builder';
 import { Citadel } from './level/citadel';
 import { buildGreybox } from './level/greybox';
 import { ARENA, LAP, buildPlayground } from './level/playground';
+import { fillSolid } from './level/solid';
 import { Surroundings } from './level/surroundings';
 import type { Skins } from './level/textures';
 import { CollisionWorld } from './physics/world';
@@ -74,6 +75,7 @@ export class Game {
     this.canvas = canvas;
     this.stage = new Stage(canvas);
     for (const c of this.level.colliders) this.world.add(c);
+    fillSolid(this.world);
     this.animator = new Animator(kestrel);
     this.opponents = new Opponents(kestrel);
     this.citadel = new Citadel(this.level, this.world, this.stage.farShadow, this.stage.nightEnv, skins);

@@ -13,6 +13,7 @@ import type { Opponents } from './opponents';
 import { BLUE, GOLD } from './colors';
 import { Trails } from './trails';
 import { Sparks } from './sparks';
+import { FLYING, LANDED, SpellLights } from './spellLight';
 import { Flashes, HeldOrb, LIGHT, LockMark, Shocks, Spells, Ward } from './spells';
 
 const PALE = 0xcfe2ff;
@@ -42,6 +43,8 @@ export class Effects {
   private readonly flashes = new Flashes();
   private readonly shocks = new Shocks();
   private readonly trails: Trails;
+  /** What all of it throws on the stone and on everybody around. */
+  readonly lights: SpellLights;
   private readonly orbs = new Map<Foe, HeldOrb>();
   private readonly top = new Vector3();
   private marked: Foe | null = null;
@@ -55,6 +58,7 @@ export class Effects {
     private readonly opponents: Opponents,
   ) {
     this.trails = new Trails(animator);
+    this.lights = new SpellLights(battle.world);
     this.object.add(this.dust.object, this.sparks.object, this.spells.object, this.ward.object, this.mark.object, this.flashes.object, this.shocks.object, this.trails.object);
   }
 
@@ -70,7 +74,7 @@ export class Effects {
 
   /** Call after everybody has been posed, so that light starts where hands and blades are. */
   handle(e: SimEvent, view: View): void {
-    const { sparks, dust, flashes, shocks } = this;
+    const { sparks, dust, flashes, shocks, lights } = this;
     switch (e.type) {
       case 'hit':
         return this.hit(e);
@@ -83,7 +87,8 @@ export class Effects {
         return;
       case 'charged':
         for (const d of this.weapons()) {
-        if (!d) continue;
+          if (!d) continue;
+          lights.flash(d.tip, BLUE, { strength: 24, reach: 9, seconds: 0.35 });
           flashes.add(d.tip, BLUE, 0.9, 0.3, 1);
           sparks.spray(d.tip, UP, { count: 14, speed: 0.6, spread: 2.4, color: BLUE, color2: GOLD, size: 0.05, life: 0.45 });
         }
@@ -93,6 +98,7 @@ export class Effects {
         this.ward.strike(e.at);
         _d.subVectors(e.at, view.pos).setY(0.2).normalize();
         const broke = e.what === 'break';
+        lights.flash(e.at, broke ? BLUE : GOLD, broke ? { strength: 50, reach: 11, seconds: 0.45 } : { strength: 20, reach: 7, seconds: 0.24 });
         flashes.add(e.at, broke ? PALE : GOLD, broke ? 1.7 : 0.8, broke ? 0.25 : 0.14, 1);
         sparks.spray(e.at, _d, { count: broke ? 30 : 16, speed: 1.5, spread: 3.4, color: GOLD, color2: PALE, size: 0.055, life: 0.4, gravity: 6 });
         if (broke) {
@@ -103,6 +109,7 @@ export class Effects {
         return;
       }
       case 'hurt':
+        lights.flash(e.at, FIRE, { strength: 14 + e.power, reach: 7, seconds: 0.24 });
         flashes.add(e.at, FIRE, 0.6 + e.power * 0.05, 0.16, 1);
         sparks.spray(e.at, _d.copy(e.dir).setY(0.4), { count: 14, speed: 2.5, spread: 2.6, color: FIRE, color2: GOLD, size: 0.05, life: 0.4, gravity: 6 });
         return;
@@ -113,12 +120,14 @@ export class Effects {
         if (!e.landed) return;
         _a.copy(view.pos).addScaledVector(_d.set(Math.sin(view.yaw), 0, Math.cos(view.yaw)), 0.6);
         shocks.add(_a, BLUE, diveReach(this.battle.player.fight.arms) * 1.15, 0.42);
+        lights.flash(_b.copy(_a).setY(_a.y + 0.7), BLUE, { strength: 60, reach: 12, seconds: 0.45 });
         flashes.add(_b.copy(_a).setY(_a.y + 0.2), BLUE, 1.6, 0.18, 1);
         sparks.spray(_a, UP, { count: 18, speed: 3, spread: 2.6, color: BLUE, color2: PALE, size: 0.06, life: 0.4, gravity: 9 });
         this.puff(_a, 16, 2.4);
         return;
       case 'slam':
         shocks.add(e.at, FIRE, e.radius * 1.2, 0.5);
+        lights.flash(_a.copy(e.at).setY(e.at.y + 0.9), FIRE, { strength: 90, reach: 14, seconds: 0.55 });
         flashes.add(_a.copy(e.at).setY(e.at.y + 0.3), FIRE, 2.6, 0.2, 0);
         sparks.spray(_a, UP, { count: 34, speed: 5, spread: 3.4, color: FIRE, color2: GOLD, size: 0.07, life: 0.6, gravity: 11, radius: 0.4 });
         for (let i = 0; i < 26; i++) {
@@ -148,10 +157,12 @@ export class Effects {
         const actor = this.opponents.actors.get(e.foe);
         if (e.what === 'return') {
           actor?.returned();
+          lights.flash(_a.copy(e.foe.pos).setY(e.foe.pos.y + 0.8), e.foe.kind === 'dummy' ? GOLD : FIRE, { strength: 18, reach: 6, seconds: 0.8 });
           shocks.add(e.foe.pos, e.foe.kind === 'dummy' ? GOLD : FIRE, 1.3, 0.8);
           sparks.spray(e.foe.pos, UP, { count: 22, speed: 2.6, spread: 0.7, color: CHIPS[e.foe.kind].spark, color2: GOLD, size: 0.05, life: 1, radius: 0.55, gravity: -0.5 });
         } else if (e.what === 'die') {
           _a.copy(e.foe.pos).setY(e.foe.pos.y + e.foe.height * 0.55);
+          lights.flash(_a, CHIPS[e.foe.kind].spark, { strength: 46, reach: 10, seconds: 0.5 });
           flashes.add(_a, CHIPS[e.foe.kind].spark, 2.6, 0.32, 1);
           sparks.spray(_a, UP, { count: 40, speed: 2, spread: 2.6, color: CHIPS[e.foe.kind].spark, color2: GOLD, size: 0.07, life: 1.1, radius: 0.35, gravity: 1.5 });
         }
@@ -161,6 +172,7 @@ export class Effects {
         this.sparks.clear();
         this.dust.clear();
         this.spells.clear();
+        this.lights.clear();
         this.trails.clear();
         return;
     }
@@ -180,6 +192,8 @@ export class Effects {
     const strong = e.weight === 'heavy' ? 1.7 : e.weight === 'finisher' ? 1.45 : e.weight === 'light' ? 1 : 0.7;
     if (e.weight !== 'spell') e.at.y = clamp(this.height(e.foe.pos, e.at.y), e.foe.pos.y + 0.3, e.foe.pos.y + e.foe.height - 0.1);
     _d.copy(e.dir).setY(0.35).normalize();
+    // Spells bring their own light where they land.
+    if (e.weight !== 'spell') this.lights.flash(e.at, chips.spark, { strength: 9 * strong, reach: 4 + 1.5 * strong, seconds: 0.12 + 0.08 * strong });
     this.flashes.add(e.at, e.weight === 'spell' ? BLUE : PALE, 0.72 * strong, 0.07 + 0.05 * strong, 1);
     this.sparks.spray(e.at, _d, { count: Math.round(15 * strong), speed: 3.4 * strong, spread: 3.2, color: chips.spark, color2: chips.spark2, size: 0.055, life: 0.42, gravity: 9 });
     this.dust.spray(e.at, _d, { count: Math.round(7 * strong), speed: 1.6, spread: 1.5, color: chips.dust, size: 0.26, life: 0.42, drag: 3.5 });
@@ -232,6 +246,7 @@ export class Effects {
     }
     this.spells.launch(shot, hand);
     const l = LIGHT[shot.kind];
+    this.lights.flash(hand, l.halo, { strength: 16, reach: 7, seconds: 0.2 });
     this.flashes.add(hand, l.halo, shot.kind === 'ray' ? 1 : 0.75, 0.13, 1);
     this.sparks.spray(hand, _d.copy(shot.vel).normalize(), { count: 9, speed: 3, spread: 1.7, color: l.halo, color2: l.core, size: 0.045, life: 0.25 });
   }
@@ -242,6 +257,7 @@ export class Effects {
     const l = LIGHT[shot.kind];
     _d.copy(shot.vel).normalize().multiplyScalar(-1).setY(0.4);
     const big = shot.blast > 0;
+    this.lights.flash(_a.copy(shot.pos).addScaledVector(_d, 0.25), l.halo, LANDED[shot.kind]);
     this.flashes.add(shot.pos, l.halo, big ? 1.2 + shot.blast * 0.9 : 0.9, big ? 0.24 : 0.14, 1);
     this.sparks.spray(shot.pos, _d, { count: big ? 30 : 12, speed: big ? 1.4 : 2.2, spread: big ? 4.2 : 2, color: l.halo, color2: l.core, size: big ? 0.075 : 0.05, life: big ? 0.55 : 0.32, gravity: 6 });
     if (big) this.shocks.add(_a.copy(shot.pos), l.halo, shot.blast * 1.1, 0.32);
@@ -273,6 +289,9 @@ export class Effects {
     this.ward.left = clamp(fight.guard / Math.max(1, C.guard.strength), 0, 1);
     this.ward.update(view.pos, view.yaw, player.state === 'guard', dt);
     this.spells.update(alpha, eye, this.sparks, dt);
+    for (const [kind, at] of this.spells.places()) this.lights.shine(at, LIGHT[kind].halo, FLYING[kind], kind === 'ember' || kind === 'orb' ? 0.85 + 0.15 * Math.sin(this.clock * 31) : 1);
+    if (player.state === 'charge') for (const d of this.weapons()) if (d) this.lights.shine(d.tip, BLUE, { strength: 16, reach: 7, soft: 1 }, fight.charge);
+    if (player.state === 'guard') this.lights.shine(_a.copy(view.pos).setY(view.pos.y + 1), BLUE, { strength: 7, reach: 5, soft: 1.2 });
 
     // Orbs in the hands of casters
     for (const [foe, orb] of this.orbs) if (!this.opponents.actors.has(foe)) (orb.object.removeFromParent(), this.orbs.delete(foe));
@@ -284,6 +303,7 @@ export class Effects {
         this.object.add(orb.object);
       }
       orb.update(actor.hand, foe.state === 'windup' && actor.object.visible ? smoothstep(0.05, 0.9, foe.warning) : 0, this.clock);
+      this.lights.shine(actor.hand, FIRE, { strength: 18, reach: 7, soft: 0.8 }, orb.grown);
       if (orb.grown > 0.1 && dt > 0 && Math.random() < dt * 40) {
         _d.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
         this.sparks.emit(_a.copy(actor.hand).addScaledVector(_d, 0.45), _d.multiplyScalar(-1.5), FIRE, 0.05, 0.28);
@@ -302,6 +322,7 @@ export class Effects {
     this.marked = t;
     this.mark.update(t && actor ? this.top : null, t ? clamp(t.health / Math.max(1, t.max), 0, 1) : 0, real);
 
+    this.lights.update(camera, real);
     this.flashes.update(real);
     this.shocks.update(real);
     const scale = height / (2 * Math.tan((camera.fov * DEG) / 2));

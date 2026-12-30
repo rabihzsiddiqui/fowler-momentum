@@ -603,6 +603,9 @@ const schema = {
     stir: [true, 'Parts around whoever moves'],
     strength: [1, 0, 2, 0.05, 'How strongly it is stirred'],
   },
+  glow: {
+    spells: [1, 0, 4, 0.05, 'Light of spells and hits on their surroundings'],
+  },
 } as const satisfies Record<string, Group>;
 
 type Widen<T> = T extends readonly [infer V, ...unknown[]] ? (V extends number ? number : boolean) : never;

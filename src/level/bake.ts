@@ -56,8 +56,8 @@ export class Baker {
       out[at + 1] += c.g * light;
       out[at + 2] += c.b * light;
       all += light;
-      // The light of runes comes from all along them, so it has no clear direction.
-      const sure = light * (l.kind === 'glow' ? 0.3 : 1);
+      // The light of runes comes from all along them, so it has no direction.
+      const sure = l.kind === 'glow' ? 0 : light;
       way[wayAt] += _d.x * sure;
       way[wayAt + 1] += _d.y * sure;
       way[wayAt + 2] += _d.z * sure;

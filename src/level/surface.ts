@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { MOONLIGHT } from '../render/night';
 import { CREST } from './relief';
+import { REACHED, SOLID } from './solid';
 import { type Skin, weatherMap } from './textures';
 
 /** Moon shadow of the whole island, drawn once. The sharp shadow around her comes on top of it. */
@@ -158,7 +159,7 @@ void RE_Direct_Ahead(const in IncidentLight light, const in vec3 at, const in ve
 
 // Lamps are baked into the stone, so the few real lamps that light her must leave it alone. The moon also has the shadow
 // of the whole island, the faint light from the other side has none.
-const LIGHTS = ShaderChunk.lights_fragment_begin
+const LIGHTS = () => ShaderChunk.lights_fragment_begin
   .replace('#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0')
   .replace(/(vDirectionalShadowCoord\[ i \] \) : 1\.0;)/, '$1\n directLight.color *= moonlit;')
   .replace('#if defined( RE_IndirectDiffuse )', `
@@ -184,6 +185,7 @@ export function surface(o: SurfaceOptions, far: FarShadow): MeshStandardMaterial
     Object.assign(s.uniforms, { farMap: far.map, farMatrix: far.matrix, lampPower: STONE.lamps, wetness: STONE.damp, fromGround: STONE.bounce, weather: weatherMap() });
     s.uniforms.carvedDepth = shallow || bare ? { value: 0 } : STONE.depth;
     if (floor) Object.assign(s.uniforms, { floorMap: { value: floor.map }, floorWay: { value: floor.way } });
+    if (skin && !bare) Object.assign(s.uniforms, { solidStone: SOLID.stone, solidFrom: SOLID.from, solidSpan: SOLID.span });
     if (bare) s.defines = { ...s.defines, BARE: '' };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n attribute vec4 baked; attribute vec3 lampWay; attribute float tint; varying vec4 vBaked; varying vec3 vLampWay; varying float vTint; varying vec3 vWorld; varying vec3 vFace;')
@@ -195,7 +197,12 @@ export function surface(o: SurfaceOptions, far: FarShadow): MeshStandardMaterial
         uniform float lampPower, wetness; uniform vec3 fromGround;
         ${floor ? 'uniform sampler2D floorMap, floorWay;' : ''}
         ${far.glsl}`)
-      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${AHEAD_ONLY}`)
+      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${AHEAD_ONLY}
+        #if defined(USE_MAP) && !defined(BARE)
+          // Walls keep the light of spells from what is behind them.
+          ${REACHED}
+          #define SPELL_SHADE(way, i) reached(vWorld, normalize(vFace), way * mat3(viewMatrix), spellSpan[i].w)
+        #endif`)
       .replace('#include <metalnessmap_pars_fragment>', `#include <metalnessmap_pars_fragment>
         #ifdef USE_MAP
           uniform sampler2D weather; uniform float carvedDepth;
@@ -244,7 +251,7 @@ export function surface(o: SurfaceOptions, far: FarShadow): MeshStandardMaterial
         normal = normalize(mix(normal, nonPerturbedNormal, pool * 0.94));
         flatFacing = nonPerturbedNormal;`)
       .replace('#include <lights_fragment_begin>', `float moonlit = ${bare ? '1.0' : 'farShadow(vWorld, normalize(vFace)) * moonStone'};
-        ${LIGHTS}
+        ${LIGHTS()}
         // The lit ground throws a little light back up, under ledges and into tunnels. Walls catch some of it too.
         irradiance += fromGround * max(0.0, 0.25 - dot(normal, viewMatrix[1].xyz)) + lampRest * PI;`)
       .replace('#include <aomap_fragment>', `

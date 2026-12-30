@@ -124,6 +124,11 @@ export class Spells {
     for (const shot of [...this.flying.keys()]) this.land(shot);
   }
 
+  /** Where each spell in flight is drawn. */
+  *places(): Generator<[ShotKind, Vector3]> {
+    for (const [{ kind }, { object }] of this.flying) yield [kind, object.position];
+  }
+
   update(alpha: number, eye: Vector3, sparks: Sparks, dt: number): void {
     for (const [shot, bolt] of this.flying) {
       bolt.update(shot, alpha, eye, dt);
