@@ -7,7 +7,7 @@ import type { Battle } from './combat/battle';
 import { Fight } from './combat/fight';
 import type { LandingKind, SimEvent } from './events';
 import { Intent } from './intent';
-import { jumpSpeed } from './jump';
+import { type Lift, jumpSpeed } from './jump';
 import { air } from './states/air';
 import { down, hurt, rise } from './states/down';
 import { ground } from './states/ground';
@@ -95,6 +95,10 @@ export class Character {
   airJumps = 0;
   /** True while the current air time came from a jump, which is what earns the apex hang. */
   jumped = false;
+  /** That jump was a beat of her wings. */
+  winged = false;
+  /** Seconds until her open wings beat. They hold her in the air until then. */
+  gather = 0;
   cutDone = false;
   /** Highest point since leaving the ground. */
   peakY = 0;
@@ -115,6 +119,9 @@ export class Character {
   }
   get speed(): number {
     return Math.hypot(this.vel.x, this.vel.z);
+  }
+  get lift(): Lift {
+    return !this.jumped ? 'none' : this.winged ? 'wings' : 'jump';
   }
   /** Current capsule height. Low states shrink it. */
   get height(): number {
@@ -168,6 +175,7 @@ export class Character {
     this.lastState = from;
     this.state = next;
     this.time = 0;
+    this.gather = 0;
     (STATES[next] as State).enter?.(this, from);
   }
 
@@ -333,16 +341,41 @@ export class Character {
 
   // Jumping and landing, shared by several states
 
-  /** `wings` for the second jump, the one her cape carries her up in. */
-  launch(height: number, isAir: boolean, wall = 0, wings = false): void {
+  launch(height: number, isAir: boolean, wall = 0): void {
     const grade = this.ground.on ? this.grade() : 0;
-    this.vel.y = jumpSpeed(height) + Math.max(0, grade) * this.speed * C.jump.slopeBoost;
+    this.events.push({ type: 'jump', air: isAir, speed: this.speed, wall, wings: false });
+    this.rise(jumpSpeed(height) + Math.max(0, grade) * this.speed * C.jump.slopeBoost, false);
+  }
+
+  /** The second jump begins: her cape turns into wings that catch the air and stop her fall. */
+  spread(): void {
+    this.airJumps--;
+    this.jumpBuffer = 0;
+    this.events.push({ type: 'jump', air: true, speed: this.speed, wall: 0, wings: true });
+    this.gather = Math.max(C.wings.open, 1e-3);
+  }
+
+  /** Then they beat, and that is what throws her up. */
+  beat(): void {
+    // It also lets her change direction, but not back to the wall she just left.
+    const { move } = this.intent;
+    if (move.lengthSq() > 0.05 && !this.lastWall?.held) {
+      const speed = Math.max(this.speed, C.run.speed * 0.6);
+      this.vel.x = move.x * speed;
+      this.vel.z = move.z * speed;
+    }
+    this.rise(jumpSpeed(C.jump.airJumpHeight, 'wings'), true);
+    this.events.push({ type: 'beat', speed: this.vel.y });
+  }
+
+  private rise(speed: number, winged: boolean): void {
+    this.vel.y = speed;
     this.ground.on = false;
     this.jumped = true;
+    this.winged = winged;
     this.cutDone = false;
     this.jumpBuffer = 0;
     this.peakY = this.pos.y;
-    this.events.push({ type: 'jump', air: isAir, speed: this.speed, wall, wings });
     this.go('air');
   }
 

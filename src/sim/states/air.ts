@@ -11,7 +11,7 @@ export const air: State = {
     c.ground.on = false;
     const foe = c.fight.engaged(c);
 
-    if (c.fight.attackBuffer > 0 && c.time > 0.05) return c.fight.airAttack(c);
+    if (c.fight.attackBuffer > 0 && c.time > 0.05 && c.gather <= 0) return c.fight.airAttack(c);
     if (c.jumpBuffer > 0) {
       if (!c.jumped && c.offGround < C.jump.coyote) {
         c.pos.y = Math.max(c.pos.y, c.peakY);
@@ -21,19 +21,13 @@ export const air: State = {
       } else if (wallAhead(c)) {
         // The press waits until she is there.
         c.jumpBuffer = Math.max(c.jumpBuffer, dt * 1.5);
-      } else if (c.airJumps > 0 && c.time > 0.08) {
-        c.airJumps--;
-        // A second jump also lets her change direction, but not back to the wall she just left.
-        const speed = c.speed;
-        if (intent.move.lengthSq() > 0.05 && !c.lastWall?.held) {
-          vel.x = intent.move.x * Math.max(speed, C.run.speed * 0.6);
-          vel.z = intent.move.z * Math.max(speed, C.run.speed * 0.6);
-        }
-        c.launch(C.jump.airJumpHeight, true, 0, true);
-      }
+      } else if (c.airJumps > 0 && c.time > 0.08 && c.gather <= 0) c.spread();
     }
 
-    if (c.jumped && !c.cutDone && !intent.jumpHeld && c.time > C.jump.minRiseTime) {
+    if (c.gather > 0) {
+      c.gather -= dt;
+      if (c.gather < 1e-6) c.beat();
+    } else if (c.jumped && !c.cutDone && !intent.jumpHeld && c.time > C.jump.minRiseTime) {
       if (vel.y > 0) vel.y *= C.jump.cut;
       c.cutDone = true;
     }
@@ -50,10 +44,15 @@ export const air: State = {
     c.peakY = Math.max(c.peakY, c.pos.y);
 
     // A foot that clears the edge by a little still counts, which makes near misses land.
-    if (vel.y <= 0 && c.probeGround(C.body.step + 0.02, 0.02)) c.land();
+    if (vel.y <= 0 && c.probeGround(C.body.step + 0.02, 0.02)) {
+      // With her wings open she does not come down any more, she takes off from there.
+      if (c.gather > 0) c.beat();
+      else c.land();
+    }
   },
 };
 
 const fall = (c: Character, dt: number) => {
-  c.vel.y = Math.max(-C.gravity.terminal, c.vel.y - gravityAt(c.vel.y, c.jumped) * dt);
+  if (c.gather > 0) c.vel.y *= 0.5 ** (dt / Math.max(C.jump.airJumpCatch, 1e-3));
+  else c.vel.y = Math.max(-C.gravity.terminal, c.vel.y - gravityAt(c.vel.y, c.lift) * dt);
 };

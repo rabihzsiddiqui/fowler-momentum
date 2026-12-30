@@ -75,6 +75,8 @@ export class FollowCamera {
   /** Seconds it has been turning that way. */
   private laneTime = 0;
   private fov = 62;
+  /** Wider than that for a moment, when something throws her. */
+  private readonly punch = new Spring();
   /** The view of the last frame, and how fast it turns (rad/s). */
   private yaw = 0;
   private pitch = 0;
@@ -115,6 +117,13 @@ export class FollowCamera {
     this.dip.v -= impact * C.camera.landDip * 14;
   }
 
+  /** Her wings threw her up: she shoots out of the picture for a moment before it follows. */
+  surge(): void {
+    // With these speeds the springs reach just that far.
+    this.dip.v -= C.camera.beatDip * 42;
+    this.punch.v += C.camera.beatFov * 47;
+  }
+
   update(subject: CameraSubject, input: Input, world: CollisionWorld, dt: number): void {
     const cfg = C.camera;
     if (subject.pos.y < LOST) {
@@ -150,6 +159,7 @@ export class FollowCamera {
     this.fov = dampTo(this.fov, cfg.fov + cfg.sprintFov * fast, cfg.fovHalflife, dt);
     this.pull = dampTo(this.pull, cfg.sprintPull * fast, 0.3, dt);
     this.dip.update(0, 0.09, dt);
+    this.punch.update(0, 0.08, dt);
     this.roll.update(subject.roll, 0.12, dt);
     this.shake.update(_dir.set(0, 0, 0), 0.05, dt, this.shaken);
     const lock = clamp(this.lock.x, 0, 1);
@@ -213,8 +223,9 @@ export class FollowCamera {
     cam.position.copy(_pivot).addScaledVector(_back, this.arm).add(this.shaken);
     cam.up.set(0, 1, 0).addScaledVector(_right, this.roll.x);
     cam.lookAt(this.gaze.copy(_pivot).addScaledVector(this.shaken, 0.4));
-    if (Math.abs(cam.fov - this.fov) > 1e-3) {
-      cam.fov = this.fov;
+    const fov = this.fov + this.punch.x;
+    if (Math.abs(cam.fov - fov) > 1e-3) {
+      cam.fov = fov;
       cam.updateProjectionMatrix();
     }
   }

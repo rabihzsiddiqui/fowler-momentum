@@ -1,6 +1,6 @@
 import { Quaternion, type SkinnedMesh, Vector3 } from 'three';
 import { C } from '../config';
-import { TAU, UP, clamp, damp, lerp, quatExp, quatLog, saturate, smoothstep } from '../core/math';
+import { TAU, clamp, damp, lerp, quatExp, quatLog, saturate, smoothstep } from '../core/math';
 import type { Collider } from '../physics/colliders';
 import { CapeBody, SkirtShape } from './capeBody';
 import { COLS, type Cut, HALF, PARTS, type Patch, ROWS, SEWN, full, patchAt, readCut, sew } from './capeCut';
@@ -57,8 +57,6 @@ export interface CapeInput {
   velocity: Vector3;
   /** Change of velocity in this picture. */
   velocityStep: Vector3;
-  /** How far she has turned around herself in a twirl (rad). The cloth is calculated without it. */
-  twist: number;
   /** Where she stands. */
   feet: Vector3;
   /** Rolling, falling over or getting up. */
@@ -104,12 +102,6 @@ class Share {
   }
 }
 
-/** Half-life of the hem catching up with her shoulders in a twirl (s). */
-const TRAIL = 0.05;
-/** Less than that is no turn at all, but not over yet (rad). */
-const TINY = 1e-9;
-
-const _still = new Quaternion();
 const _v = new Vector3();
 const _w = new Vector3();
 const _n = new Vector3();
@@ -134,9 +126,6 @@ export class Cape {
   readonly skirt: SkirtShape;
   readonly sheet = new GroundSheet();
   private fresh = true;
-  /** How far the picture is turned against the cloth in a twirl: in all, and for each row (rad). */
-  private swirl = 0;
-  private readonly swirls = new Float64Array(ROWS);
   private readonly sk: Skeleton;
   private readonly patches: Patch[];
 
@@ -220,8 +209,6 @@ export class Cape {
 
   reset(): void {
     this.fresh = true;
-    this.swirl = 0;
-    this.swirls.fill(0);
   }
 
   private weave(): Threads {
@@ -291,41 +278,7 @@ export class Cape {
 
   /** Moves the cloth on by one picture. */
   update(input: CapeInput, dt: number): void {
-    const { twist } = input;
-    if (twist === 0 && this.swirl === 0) return this.simulate(input, input.rotation, dt);
-    // A twirl in the wind would wrap her up. The cloth hangs as if she did not turn, and the picture of it goes around
-    // with her: first at her shoulders, last at the hem.
-    this.simulate(input, _still.setFromAxisAngle(UP, -twist).premultiply(input.rotation), dt);
-    this.turnAlong(input.rotation, twist, dt);
-  }
-
-  private turnAlong(rotation: Quaternion, twist: number, dt: number): void {
-    const { shown, swirls } = this;
-    // It came to the end of a whole turn.
-    if (twist === 0) {
-      const whole = Math.round(this.swirl / TAU) * TAU;
-      for (let r = 0; r < ROWS; r++) swirls[r] -= whole;
-    }
-    this.swirl = twist;
-    let left = 0;
-    for (let r = 0; r < ROWS; r++) {
-      const s = Math.max(0, r - SEWN + 1) / (ROWS - SEWN);
-      swirls[r] += (twist - swirls[r]) * damp(TRAIL * s, dt);
-      left = Math.max(left, Math.abs(twist - swirls[r]));
-      _q.setFromAxisAngle(_n.set(0, 1, 0).applyQuaternion(rotation), swirls[r]);
-      for (const k of [0, HALF]) {
-        for (let c = 0; c < COLS; c++) {
-          const o = (k + r * COLS + c) * 3;
-          _v.fromArray(shown, o).applyQuaternion(_q).toArray(shown, o);
-        }
-      }
-    }
-    // The hem still comes round after her.
-    if (twist === 0 && left > 0.002) this.swirl = TINY;
-  }
-
-  private simulate(input: CapeInput, rotation: Quaternion, dt: number): void {
-    const { pose, model, position } = input;
+    const { pose, model, position, rotation } = input;
     const cfg = C.cape;
     this.tailor();
     this.body.update(model, rotation);
@@ -341,7 +294,7 @@ export class Cape {
     this.clock += dt;
     this.feet = input.feet.y;
     if (this.fresh) {
-      this.start(input, rotation);
+      this.start(input);
       return;
     }
     if (dt <= 0) return;
@@ -395,7 +348,7 @@ export class Cape {
   }
 
   /** Lets it fall into place in no time, for the first picture after a respawn. */
-  private start(input: CapeInput, rotation: Quaternion): void {
+  private start(input: CapeInput): void {
     this.fresh = false;
     const { rest } = this.cut;
     const { hanging, x, chestAt } = this;
@@ -430,7 +383,7 @@ export class Cape {
     this.tall = 1;
     this.heading = yaw;
     this.bank = 0;
-    this.blow(rotation, 0);
+    this.blow(input.rotation, 0);
     this.windBefore.copy(this.wind);
     this.ground(input.solids);
     this.settling = true;
