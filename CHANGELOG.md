@@ -8,6 +8,12 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 6.00 (December 30, 2026, 2:56 PM)
+
+- Health bar at the top left, spells at the bottom left, weapons at the bottom right: Unarmed, Janah and Janahayn
+- The mouse wheel chooses a spell
+- The controls are a list on the left that goes away after a while. H brings it back
+
 ## 5.10 (December 30, 2026, 2:50 PM)
 
 - Janah, the two knives, fuse into the sword Janahayn when you switch, and part again when you switch back. On the run and in the air too
