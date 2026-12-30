@@ -314,7 +314,7 @@ export class Wings {
     for (let r = SEWN; r < ROWS; r++) {
       const s = (r - 1) / (ROWS - 2);
       // It starts at her shoulders and runs out to the hem.
-      const w = smooth(saturate(open * 2.1 - s * 0.5)) * smoothstep(1, 6, r);
+      const w = smooth(saturate(open * 1.6 - s * 0.6)) * smoothstep(1, 6, r);
       if (w <= 0) continue;
       let left = s * total;
       let i = 0;
