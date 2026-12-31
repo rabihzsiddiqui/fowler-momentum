@@ -282,6 +282,12 @@ Each attack was looked at again picture by picture by somebody who had not drawn
 - Still weak: feet glide a few centimetres in some long steps, the sword plunge from a great height leaves its target early, and in the fist kick she looks about 15 degrees past the target.
 - The skirt lies down flat when she falls and rises with her (`tests/cloth.test.ts`). On steps up to half a metre of it can still stand up in the worst falls, and a leg shows through for a few pictures in fast kicks.
 
+**Slides and rolls**
+
+- Two of each that take turns (`src/anim/low.ts`, keys in `src/anim/lowMoves.ts`): a shoulder roll and a dive roll, a slide on the hip and one on both knees.
+- They run on the springs of the fight, and the sliders under `low` set how much she leans into a curve and moves in a long slide, how high the dive goes and how long getting up reaches into the run.
+- She gets up over one foot and takes the first step with the other. The cape is back behind her as soon as she sits up. Before, one half of it could hang in front of her after a roll.
+
 ### Graphics like Peak Fowler
 
 The rendering look of Peak Fowler, brought over to the citadel. Nothing she can touch changed, and nothing about how she moves.

@@ -309,7 +309,8 @@ export class Cape {
     // Wind: the air she runs through, and a light breeze that always comes from about the front, so it never wraps her up.
     this.windBefore.copy(this.wind);
     this.speed.lerp(input.velocity, damp(0.04, dt));
-    this.shelter += ((input.tumbling ? 1 : 0) - this.shelter) * damp(0.05, dt);
+    // Once she sits up again the wind takes it back behind her.
+    this.shelter += ((input.tumbling && this.tall < 0 ? 1 : 0) - this.shelter) * damp(0.05, dt);
     this.blow(rotation, dt);
 
     // Her own motion. Where she stands gets faster or slower, the cloth only follows with a part of that.
@@ -542,6 +543,7 @@ export class Cape {
     const gust = cfg.flutter * 1.6 * wind.length();
     // The tails spread wider the faster she is, and find back to their own sides when she gets up from a fall.
     const spread = cfg.spread * (32 + 5 * Math.hypot(wind.x, wind.z) + 80 * this.messy * this.upright) * H;
+    const home = 140 * (1 + 3 * this.messy * this.upright) * H;
     const { rest } = this.cut;
     for (let i = 0; i < N; i++) {
       const o = i * 3;
@@ -591,7 +593,7 @@ export class Cape {
       const wing = Math.max(0, rest[i % HALF].x - out) * spread * Math.min(1, (r - 2) / 6) * s;
       // It belongs on her back. What gets past her shoulders slides back over them.
       const ahead = (x[o] - chestAt.x) * front.x + (x[o + 2] - chestAt.z) * front.z;
-      const back = ahead > 0 ? Math.min(0.25, ahead) * 140 * H : 0;
+      const back = ahead > 0 ? Math.min(0.25, ahead) * home : 0;
       v[o] = (v[o] + (mx - v[o]) * even + nx * push + rx * drag) * calm + kick.x + side.x * wing - front.x * back;
       v[o + 1] = (v[o + 1] + (my - v[o + 1]) * even + ny * push + ry * drag) * calm + kick.y - drop;
       v[o + 2] = (v[o + 2] + (mz - v[o + 2]) * even + nz * push + rz * drag) * calm + kick.z + side.z * wing - front.z * back;

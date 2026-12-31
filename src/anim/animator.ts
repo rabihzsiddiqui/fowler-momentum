@@ -21,14 +21,15 @@ import { Inertializer } from './inertialize';
 import { type KestrelData, Rig } from './kestrel';
 import { ANKLE, Locomotion } from './locomotion';
 import { LIE_BACK, LIE_FRONT, RISE_BACK, RISE_FRONT } from './fightMoves';
-import { CLING, HANG, HOP, KONG, LEAP, MANTLE, ROLL, SLIDE, SLIDE_LOW, SPRING, VAULT } from './moves';
+import { CLING, HANG, HOP, KONG, LEAP, MANTLE, SPRING, VAULT } from './moves';
 import { Plants, isBelow, plantWeight } from './plants';
-import { type Move, Poser, mirrorChannels, mixChannels, newChannels } from './poser';
+import { type Move, Poser, mirrorChannels, newChannels } from './poser';
 import { Ragdoll } from './ragdoll';
 import { ModelSpace, Pose, type Skeleton } from './skeleton';
 import { type GarmentInput, Skirt } from './skirt';
 import { WallRun } from './wallRun';
 import { Soar } from './soar';
+import { Low } from './low';
 import { Wings } from './wings';
 
 type Source = 'run' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll' | 'wall' | 'cling' | 'strike' | 'dodge' | 'dive' | 'fuse' | 'hurt' | 'down' | 'rise';
@@ -86,8 +87,8 @@ export class Animator {
   /** Lying on her front rather than on her back. */
   private prone = false;
   private readonly scratch: Pose;
+  private readonly scratchB: Pose;
   private readonly keys = newChannels();
-  private readonly keysB = newChannels();
 
   /** Where the model stands in the world this frame. */
   readonly position = new Vector3();
@@ -99,6 +100,8 @@ export class Animator {
   private settleTime = 0;
   private readonly lastVel = new Vector3();
   private lastYaw = 0;
+  /** How fast she turns to the left (rad/s). */
+  private bend = 0;
   private readonly climb = new Climb();
   private readonly pivot = new Spring();
   /** How much each foot belongs to the floor during fight moves, and whether it stands there. */
@@ -124,6 +127,8 @@ export class Animator {
   private leapRight = false;
   /** A jump on her wings. */
   private readonly soar = new Soar();
+  /** Slides and rolls. */
+  private readonly low = new Low();
   private readonly away = new Vector3();
   /** The foot that catches a wall last. */
   private second: 0 | 1 = 0;
@@ -153,6 +158,7 @@ export class Animator {
     this.poser = new Poser(this.sk);
     this.fighter = new Fighter(data, this.poser);
     this.scratch = new Pose(this.sk);
+    this.scratchB = new Pose(this.sk);
     this.ragdoll = new Ragdoll(this.sk);
   }
 
@@ -351,6 +357,7 @@ export class Animator {
       this.blend.transition(C.blend.strike);
     }
     this.lastYaw = view.yaw;
+    this.bend = yawRate;
 
     const busy = [this.plants.hands[0].weight > 0.05, this.plants.hands[1].weight > 0.05] as const;
     const held = this.source === 'trick' || this.source === 'hang' || this.source === 'cling';
@@ -384,6 +391,7 @@ export class Animator {
     } else if (this.source === 'run' || this.source === 'wall') {
       this.gait.evaluate(this.pose, this.source === 'run' ? this.fighter.stance(c) : null);
       if (wall) this.wallRun.write(this.pose, this.poser, view);
+      else this.getUp(dt);
     } else if (this.source === 'strike') {
       this.fighter.strike(c.fight.strike ?? this.lastStrike!, view.time, this.pose);
       this.lastStrike = c.fight.strike ?? this.lastStrike;
@@ -550,17 +558,21 @@ export class Animator {
       this.use('air', C.blend.fall);
     } else if (state === 'slide' && this.source !== 'slide') {
       this.side = c.lead;
-      this.use('slide', C.blend.trick * 1.3);
+      this.low.start('slide');
+      this.use('slide', C.blend.low);
     } else if (state === 'roll' && this.source !== 'roll') {
       this.side = c.lead;
-      this.use('roll', C.blend.trick);
+      this.low.start('roll');
+      this.use('roll', C.blend.low);
     } else if (this.fuses(c)) {
       if (this.source !== 'fuse') this.use('fuse', C.blend.strike);
     } else if (GROUNDED.has(state) && this.source !== 'run' && this.source !== 'settle') {
+      const low = this.source === 'slide' || this.source === 'roll';
+      if (low && state === 'ground') this.low.leave();
       // Out of a trick on the foot that is in front.
-      const front = this.source === 'trick' && (c.trick?.kind === 'vault' || c.trick?.kind === 'kong') ? 1 : 0;
+      const front = this.source === 'slide' || (this.source === 'trick' && (c.trick?.kind === 'vault' || c.trick?.kind === 'kong')) ? 1 : 0;
       if (c.speed > 1.5) this.gait.stepInto((this.side === 1 ? front : 1 - front) as 0 | 1);
-      this.use('run', FIGHT.has(this.source) ? C.blend.strikeOut : C.blend.trickOut);
+      this.use('run', FIGHT.has(this.source) ? C.blend.strikeOut : low ? C.blend.low : C.blend.trickOut);
     }
   }
 
@@ -626,10 +638,9 @@ export class Animator {
       CLING.sample(clamp(this.coil.x, 0, 1), this.keys);
       this.clingPlants(c, view.time, dt);
     } else if (this.source === 'slide') {
-      SLIDE.sample(0, this.keys);
-      mixChannels(this.keys, SLIDE_LOW.sample(0, this.keysB), smoothstep(6, 13, view.speed));
+      this.low.update(view.speed, this.bend * this.side, dt, this.keys);
     } else if (this.source === 'roll') {
-      ROLL.sample(view.time / C.roll.time, this.keys);
+      this.low.update(view.speed, 0, dt, this.keys);
     } else if (this.source === 'down') {
       this.side = 1;
       (this.prone ? LIE_FRONT : LIE_BACK).sample(0, this.keys);
@@ -640,6 +651,15 @@ export class Animator {
     this.poser.write(this.keys, out);
     if (this.side === 1) this.pose.copy(out);
     else this.pose.mirrorFrom(out, this.sk);
+  }
+
+  /** Out of a slide or a roll and into her stride. */
+  private getUp(dt: number): void {
+    const left = (this.rising = this.low.rise(dt, this.keys));
+    if (left <= 0) return;
+    this.poser.write(this.keys, this.scratch.copy(this.pose));
+    if (this.side === 1) this.pose.blend(this.scratch, left);
+    else this.pose.blend(this.scratchB.mirrorFrom(this.scratch, this.sk), left);
   }
 
   private hangPlants(c: Character, dt: number): void {
@@ -663,13 +683,17 @@ export class Animator {
   private sinceTrick = 9;
   private lift = 0;
   private lying = 0;
+  /** How much of getting up from a slide or a roll is left, 1 to 0. */
+  private rising = 0;
   /** Slides and rolls: whatever part of her is lowest rests on the ground, no more and no less. */
   private rest(c: Character, dt: number): void {
     const flat = (LYING.has(this.source) || (c.state === 'rush' && c.fight.strike?.rush === 'slide')) && c.ground.on;
-    this.lying += ((flat ? 1 : 0) - this.lying) * damp(0.03, dt);
+    // Getting up, she keeps the ground until she runs.
+    const down = flat ? 1 : c.ground.on && this.source === 'run' ? this.rising : 0;
+    this.lying += (down - this.lying) * damp(0.03, dt);
     this.lift = 0;
     if (this.lying < 0.01) return;
-    this.lift = clamp(-lowest(this.data.hull, this.model), -0.3, 0.3) * this.lying;
+    this.lift = (clamp(-lowest(this.data.hull, this.model), -0.3, 0.3) + (this.source === 'roll' ? this.low.hop : 0)) * this.lying;
   }
 
   /** Hands and feet against a wall she met head on. */

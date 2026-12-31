@@ -8,6 +8,13 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 6.93 (December 30, 2026, 5:28 PM)
+
+- Two new slides that take turns: on the hip with one leg out in front, and on both knees leaning far back
+- Two new rolls that take turns: over one shoulder, and a dive over both hands
+- She gets up out of all four straight into her stride, and the cape no longer flips in front of her after a roll
+- The somersault goes through her body part by part. A quick tap on the second jump is a small hop with small wings
+
 ## 6.92 (December 30, 2026, 5:17 PM)
 
 - Thinner heels in her footsteps. How loud a step is follows her speed and how hard the foot comes down, in attacks too

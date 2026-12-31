@@ -152,6 +152,12 @@ const schema = {
     minFall: [1.3, 0, 5, 0.1, 'Crouch rolls falls above (m)'],
     turnRate: [120, 0, 720, 5, 'Steering (°/s)'],
   },
+  low: {
+    lean: [22, 0, 50, 1, 'Slides lean into a curve (°)'],
+    sway: [1, 0, 3, 0.05, 'How much she moves in a long slide'],
+    hop: [0.1, 0, 0.4, 0.01, 'Jump into a dive roll (m)'],
+    rise: [0.34, 0.05, 0.8, 0.01, 'Getting up reaches into the run for (s)'],
+  },
   body: {
     radius: [0.28, 0.15, 0.5, 0.01, 'Capsule radius (m)'],
     height: [1.72, 1, 2.2, 0.01, 'Capsule height (m)'],
@@ -820,6 +826,7 @@ const schema = {
   },
   blend: {
     trick: [0.06, 0.005, 0.4, 0.005, 'Into a trick, half-life (s)'],
+    low: [0.045, 0.005, 0.4, 0.005, 'Into and out of slides and rolls, half-life (s)'],
     trickOut: [0.07, 0.005, 0.4, 0.005, 'Out of a trick, half-life (s)'],
     jump: [0.055, 0.005, 0.4, 0.005, 'Into a jump, half-life (s)'],
     wings: [0.016, 0.005, 0.4, 0.001, 'Into the second jump, half-life (s)'],
