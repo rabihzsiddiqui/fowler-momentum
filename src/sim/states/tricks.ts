@@ -153,33 +153,52 @@ export function tryMantle(c: Character, edge: Edge, hanging = false): boolean {
     if (speed > 1) travel.normalize();
     else travel.copy(inward);
     travel.addScaledVector(inward, 0.6).normalize();
-    const length = Math.hypot(goal.x - c.pos.x, goal.z - c.pos.z);
-    const T = clamp(length / Math.max(speed, 2.5), cfg.lowTime, 0.62);
+    // At the speed she came with. Fast, she lands well past the edge, as long as there is room up there.
+    const first = Math.max(0.05, _v.subVectors(edge.point, c.pos).setY(0).dot(inward) / travel.dot(inward));
+    const pass = Math.max(speed, 2.5);
+    const least = 0.62;
+    const time = clamp((first + least) / pass, cfg.lowTime, 0.62);
+    let beyond = Math.max(least, pass * time - first);
+    for (; beyond > least; beyond = Math.max(least, beyond - 0.4)) {
+      goal.copy(c.pos).addScaledVector(travel, first + beyond).setY(top + 0.4);
+      if (!c.world.down(goal, 0.8, _hit) || Math.abs(_hit.point.y - top) > 0.25) continue;
+      goal.y = _hit.point.y;
+      if (hasRoom(c, _v.copy(goal).setY(goal.y + 0.02), C.body.height)) break;
+    }
+    if (beyond <= least) goal.copy(c.pos).addScaledVector(travel, first + least).setY(top);
+    const length = first + beyond;
+    const T = clamp(length / pass, cfg.lowTime * 0.6, 0.62);
     const pace = travel.clone().multiplyScalar(length / T);
-    const over = T * 0.62;
-    const at = offset(edge.point, edge.out, 0.02, UP, 0.03);
+    // Close to a high edge her legs need a moment longer than the way there takes.
+    const over = clamp(Math.max((first / length) * T, height / 6.5), T * 0.25, T * 0.7);
     const path = new WarpPath()
-      .key(0, c.pos, pace.clone().setY((1.6 * height) / over))
-      .key(over, at, pace.clone().setY(0.2))
-      .key(T, goal, pace.clone().setY(0));
-    // The hand goes down when she is within an arm of the spot, and never faster than it can get there.
-    const hand = clamp(path.passes(edge.point, inward, -cfg.lowReach), Math.min(C.hands.ease, T * 0.4), T * 0.45);
+      .key(0, c.pos, pace.clone().setY(c.ground.on ? 0 : clamp(c.vel.y, -3, 6)))
+      .key(over, _v.copy(c.pos).addScaledVector(pace, over).setY(top + 0.04), pace)
+      .key(T, goal, pace);
+    // The hand goes down when she is within an arm of the spot, never faster than it can get there, and stays until she has passed it.
+    const mark = offset(edge.point, inward, 0.12, UP, 0);
+    const reachAt = clamp(path.passes(mark, travel, -0.5), Math.min(C.hands.ease, T * 0.4), T * 0.45);
+    const leaveAt = clamp(path.passes(mark, travel, 0.14), reachAt + 0.06, T * 0.82);
+    const hand = (s: number) => plant(offset(mark, alongEdge, s, UP, 0), edge.top, inward, reachAt, leaveAt);
+    // The other side's foot meets the top where she comes down.
+    const step = (s: number) => {
+      const at = offset(goal, travel, -0.25, alongEdge, s);
+      return plant(at, edge.top, travel, Math.max(over, path.passes(at, travel, -0.45)), T);
+    };
     begin(c, {
       kind: 'hop',
       path,
       duration: T,
-      hands: side === 1
-        ? [plant(offset(edge.point, alongEdge, 0.27, inward, 0.12), edge.top, inward, hand, T * 0.72), null]
-        : [null, plant(offset(edge.point, alongEdge, -0.27, inward, 0.12), edge.top, inward, hand, T * 0.72)],
-      feet: side === 1
-        ? [null, plant(offset(edge.point, alongEdge, -0.1, inward, 0.24), edge.top, inward, T * 0.55, T)]
-        : [plant(offset(edge.point, alongEdge, 0.1, inward, 0.24), edge.top, inward, T * 0.55, T), null],
+      hands: side === 1 ? [hand(0.27), null] : [null, hand(-0.27)],
+      feet: side === 1 ? [null, step(-0.1)] : [step(0.1), null],
       side,
       yaw: yawOf(travel.x, travel.z),
       exit: travel.clone().multiplyScalar(Math.max(speed * cfg.lowKeep, 2.5)).setY(0),
       grounded: true,
-      height,
+      height: goal.y - c.pos.y,
       over: { edge: edge.point, out: edge.out, depth: Infinity },
+      above: over,
+      base: c.pos.y,
     });
     return true;
   }

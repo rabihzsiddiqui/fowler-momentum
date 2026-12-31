@@ -8,6 +8,7 @@ import { HealthBar } from './healthBar';
 import { marksOf } from './marks';
 import { Reticle } from './reticle';
 import { SpellSelect } from './spellSelect';
+import { stateOf } from './spellState';
 import { WeaponRack } from './weaponRack';
 import { mixPaints } from './weapons';
 
@@ -41,10 +42,8 @@ export class Hud {
   }
 
   handle(e: SimEvent, c: Character): void {
-    if (e.type === 'cast') {
-      this.spent = !c.ground.on;
-      this.spells.flash();
-    } else if (e.type === 'fire') this.spells.flash();
+    if (e.type === 'cast') this.spent = !c.ground.on;
+    else if (e.type === 'fire') this.spells.flash(e.charge, e.gold);
     else if (e.type === 'hit' && c.fight.aiming.on) this.reticle.mark(e.foe.dead ? 'kill' : 'hit');
     else if (e.type === 'style') this.weapons.change(e.from, e.arms);
     else if (e.type === 'hurt') this.health.strike();
@@ -66,9 +65,7 @@ export class Hud {
     }
     if (ground.on) this.spent = false;
     this.health.update(Math.max(0, fight.health) / C.kestrel.health, dt);
-    const { aiming, cast, spell } = fight;
-    if (aiming.on) this.spells.update(spell, spell === 'bolt' ? aiming.charge || 1 : 1 - aiming.cooldown / aiming.pause, false, true);
-    else this.spells.update(spell, aiming.carries ? aiming.charge : cast ? Math.min(1, cast.time / C.cast.time) : 1, this.spent && !cast, false);
+    this.spells.update(stateOf(fight, this.spent));
     this.reticle.update(her, camera, height, dt);
     this.weapons.update(fight.arms, fight.weapon);
   }

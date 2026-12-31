@@ -27,12 +27,14 @@ describe('a vault at a sprint', () => {
     let slowest = Infinity;
     let jerk = 0;
     let held = 0;
+    let landing = 1;
     let slip = 0;
     let past = 0;
     for (let f = 0; f < 240 && past < 0.3; f++) {
+      const seen = s.log.length;
       s.step(TICK * 2);
       view.update(s.c, 1);
-      her.update(s.c, view, [], s.world, 1 / 60);
+      her.update(s.c, view, s.log.slice(seen), s.world, 1 / 60);
       her.rig.object.updateMatrixWorld(true);
       her.rig.bones[b.pelvis]!.getWorldPosition(hips);
       now.subVectors(hips, last).multiplyScalar(60);
@@ -41,9 +43,9 @@ describe('a vault at a sprint', () => {
         slowest = Math.min(slowest, s.c.speed, Math.hypot(now.x, now.z));
         jerk = Math.max(jerk, now.distanceTo(speed) * 60);
         for (const k of [0, 1] as const) {
-          // The arm is long enough for a moment only at this speed. Then the hand lets go.
-          if (her.plants.hands[k].weight < 0.99 || !s.c.trick || s.c.time > s.c.trick.above! - 0.01) continue;
-          held++;
+          if (her.plants.hands[k].weight < 0.99) continue;
+          // It lands right on the stone. At this speed the arm is long enough for a moment only, then the hand peels off.
+          if (!held++) landing = her.plants.error[k];
           slip = Math.max(slip, her.plants.error[k]);
         }
       }
@@ -53,8 +55,8 @@ describe('a vault at a sprint', () => {
     expect(s.all('trick').map((e) => e.kind)).toHaveLength(1);
     expect(slowest).toBeGreaterThan(C.sprint.speed * 0.9);
     expect(jerk).toBeLessThan(130);
-    // Her palm lies on the stone, to the centimetre.
-    expect(held).toBeGreaterThan(1);
-    expect(slip).toBeLessThan(0.01);
+    expect(held).toBeGreaterThan(2);
+    expect(landing).toBeLessThan(0.005);
+    expect(slip).toBeLessThan(0.05);
   });
 });

@@ -83,6 +83,8 @@ export class Character {
   private crouchAge = 0;
   /** Speed she went into her roll with (m/s). */
   rolling = 0;
+  /** Speed of the roll without the ground braking her (m/s). */
+  pace = 0;
   /** Seconds until she may grab a ledge again. */
   noGrab = 0;
   /** The current trick while the state is `trick`, and the ledge while it is `hang`. */
@@ -136,12 +138,17 @@ export class Character {
   private get undecided(): boolean {
     return this.crouchBuffer > 0 && this.intent.crouchHeld && this.crouchAge < C.roll.tap;
   }
-  /** What the slide button asks for: a tap is a roll, a hold is a slide. Too slow to slide she rolls right away. */
+  /** Rolling takes a run. Standing or walking there is nothing to roll out of. */
+  get canRoll(): boolean {
+    return this.speed >= C.roll.minSpeed;
+  }
+  /** What the slide button asks for: a tap is a roll, a hold is a slide. Both take some speed. */
   get low(): 'slide' | 'roll' | 'wait' | null {
     if (this.crouchBuffer <= 0) return null;
-    if (this.speed <= C.slide.minSpeed) return 'roll';
+    if (this.speed <= Math.min(C.slide.minSpeed, C.roll.minSpeed)) return null;
     if (this.undecided) return 'wait';
-    return this.intent.crouchHeld ? 'slide' : 'roll';
+    if (this.intent.crouchHeld) return this.speed > C.slide.minSpeed ? 'slide' : null;
+    return this.canRoll ? 'roll' : null;
   }
   /** Goes into the slide or the roll that was asked for. Returns true once she is on her way. */
   goLow(): boolean {

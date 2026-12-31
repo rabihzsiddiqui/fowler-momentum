@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { clamp } from '../core/math';
+import { clamp, hermite, lerp, smooth } from '../core/math';
 import type { WarpPath } from './path';
 
 /** A hand or foot on a surface for part of a trick. */
@@ -34,22 +34,35 @@ export interface Trick {
   height: number;
   /** The obstacle: its near edge, the way out of it and how deep the top is. Infinite when she ends on top. */
   over: { edge: Vector3; out: Vector3; depth: number };
-  /** When she is right above what she vaults (s). Without it she ends on top. */
+  /** When she is right above the obstacle's edge (s), and how high she started. Only for tricks that she does in full run. */
   above?: number;
+  base?: number;
 }
 
 /** Her hips over her feet, on the ground and with her legs drawn up right above the obstacle (m). */
-export const HIPS = { stand: 0.9, vault: 0.4, kong: 0.48 } as const;
+const HIPS = { stand: 0.9, vault: 0.4, kong: 0.48, hop: 0.4 } as const;
 
-/** How far her legs are drawn up in a vault, 0 to 1. Her feet follow the same curve over the obstacle, so her hips do too, only flatter. */
-export function drawnUp(t: Trick, time: number): number {
-  if (t.above === undefined) return 0;
-  const u = clamp(time < t.above ? time / t.above : (t.duration - time) / (t.duration - t.above), 0, 1);
-  return u * u * (3 - 2 * u);
+/**
+ * Her hips over her feet, which are at `feet` now. Her legs are drawn up quickly to get over the edge,
+ * while her hips fly in one calm curve: a flat arc over a fence, and one long rise onto a block.
+ */
+export function hipsOver(t: Trick, time: number, feet: number): number {
+  if (t.above === undefined || t.kind === 'mantle') return HIPS.stand;
+  const [T, over] = [t.duration, t.above];
+  if (t.kind !== 'hop') {
+    const u = clamp(time < over ? time / over : (T - time) / (T - over), 0, 1);
+    return lerp(HIPS.stand, HIPS[t.kind], smooth(u));
+  }
+  // As much of the rise is done at the edge as she needs to have room for her legs.
+  const p = Math.max(0.5, 1 - (HIPS.stand - HIPS.hop) / Math.max(t.height, 0.1));
+  const [first, then] = [p / over, (1 - p) / (T - over)];
+  const v = (3 * first * then) / (first + then);
+  const done = time < over ? hermite(0, 0, p, v, over, clamp(time / over, 0, 1)) : hermite(p, v, 1, 0, T - over, clamp((time - over) / (T - over), 0, 1));
+  return Math.max(0.3, t.base! + HIPS.stand + t.height * done - feet);
 }
 
 /** How much more her feet have risen than her hips (m). The camera follows her hips. */
-export const tuck = (t: Trick, time: number) => (t.kind === 'vault' || t.kind === 'kong' ? (HIPS.stand - HIPS[t.kind]) * drawnUp(t, time) : 0);
+export const tuck = (t: Trick, time: number, feet: number) => HIPS.stand - hipsOver(t, time, feet);
 
 export interface Hang {
   edge: Vector3;

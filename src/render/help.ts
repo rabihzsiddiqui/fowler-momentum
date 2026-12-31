@@ -10,7 +10,7 @@ const KEYS: Rows = [
   ['WASD', 'Move'],
   ['Shift', 'Sprint'],
   ['Space', 'Jump, again in the air and on dark rune walls'],
-  ['C', 'Tap to roll or dodge, hold to slide'],
+  ['C', 'In a run: tap to roll, hold to slide. With a target: dodge'],
   ['Left click', 'Strike, hold for a heavy'],
   ['Right click', 'Guard'],
   ['Q', 'Target, or let go. Also while aiming'],
@@ -37,7 +37,7 @@ function padRows(brand: PadBrand): Rows {
   return [
     ['Left stick', 'Move, click to sprint'],
     [down, 'Jump, again in the air and on dark rune walls'],
-    [`${right} or ${l1}`, 'Tap to roll or dodge, hold to slide'],
+    [`${right} or ${l1}`, 'In a run: tap to roll, hold to slide. With a target: dodge'],
     ['Right stick', 'Look, click to target or let go'],
     [l2, 'Hold to aim, tap for a quick spell'],
     [r2, 'Fire. Hold it to charge a bolt, aiming or not'],

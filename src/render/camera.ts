@@ -29,6 +29,8 @@ const _n = new Vector3();
 const _along = new Vector3();
 /** Free space it keeps around itself (m). With less, the picture cuts into the wall. */
 const GIRTH = 0.2;
+/** It needs this long to get going when it has to come closer (s). */
+const LAG = 0.06;
 /** It slides along walls in steps of this (m). */
 const STRIDE = 0.3;
 
@@ -107,6 +109,8 @@ export class FollowCamera {
   /** Share of the arm that fits between the walls. */
   private room = 1;
   private arm = 5;
+  /** How long it would be without anything in its way. */
+  private want = 5;
   /** How fast it changes (m/s). */
   private reel = 0;
   /** Length of the arm up to the first thing in the way, from the last `walk`. */
@@ -164,7 +168,7 @@ export class FollowCamera {
   snap(pos: Vector3): void {
     this.follow.copy(pos);
     this.ahead.set(0, 0, 0);
-    this.arm = C.camera.distance;
+    this.arm = this.want = C.camera.distance;
     this.reel = this.bend = this.owed = 0;
     this.wallYaw = null;
     this.glide.set(0);
@@ -284,8 +288,9 @@ export class FollowCamera {
       _dir.multiplyScalar(1 / lead);
       if (world.sphereCast(_focus, _dir, 0.26, lead, _hit)) _pivot.copy(_focus).addScaledVector(_dir, _hit.distance);
     }
-    // The point it looks at slides towards the target, but never through a wall.
-    _dir.copy(this.between).multiplyScalar(lock * this.room);
+    // The point it looks at slides towards the target, but never through a wall. It is back with her as soon as the camera has come in to
+    // aim, or that would end up in front of her.
+    _dir.copy(this.between).multiplyScalar(lock * this.room * (1 - aim));
     const slide = _dir.length();
     if (slide > 1e-3) {
       _dir.multiplyScalar(1 / slide);
@@ -304,10 +309,13 @@ export class FollowCamera {
     const soon = Math.min(arm, this.foresee(subject.vel, input.yaw, pitch, girth, want, world, dt));
     // With a wall at her back it looks at her instead of the middle, so she stays in the picture.
     this.room = dampTo(this.room, clamp((arm / want) * 1.6 - 0.6, 0, 1), 0.12, dt);
+    // When it goes further away on purpose, as after an aim, it keeps up with that, because the point it looks at moves off her at the same time.
+    this.arm = Math.min(this.arm + Math.max(0, want - this.want), Math.max(soon, this.arm));
+    this.want = want;
     // In quickly when something is about to be in the way, out slowly afterwards, and both without a jerk.
     const off = soon - this.arm;
-    const pace = off < 0 ? Math.max(off / 0.04, -cfg.comeIn * 1.2) : off / 0.23;
-    this.reel += (pace - this.reel) * damp(0.03, dt);
+    const pace = off < 0 ? Math.max(off / 0.03, -cfg.comeIn * 1.35) : off / 0.23;
+    this.reel += (pace - this.reel) * damp(0.02, dt);
     const next = this.arm + this.reel * dt;
     if (next > arm) this.reel = Math.min(this.reel, 0);
     this.arm = Math.min(next, arm);
@@ -468,7 +476,7 @@ export class FollowCamera {
           else from = mid;
         }
       }
-      soon = Math.min(soon, room + comeIn * at);
+      soon = Math.min(soon, room + comeIn * Math.max(0, at - LAG));
       before = room;
       from = next;
     }

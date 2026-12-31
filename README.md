@@ -21,7 +21,7 @@ npm run build    # type check and production build in dist/
 | Look | Mouse (click to capture) | Right stick, click to look ahead when nobody is near | Drag with the right thumb, also from a button you hold |
 | Sprint | Shift | Click the left stick | Push the stick past its ring |
 | Jump, and again in the air | Space | A | Jump |
-| Roll | Tap C | Tap B or LB | Tap Slide |
+| Roll while running | Tap C | Tap B or LB | Tap Slide |
 | Slide while running | Hold C | Hold B or LB | Hold Slide |
 | Roll or slide out of a drop | Tap or hold C just before landing | B or LB | Slide |
 | Vault | Run at anything up to waist height | | |
@@ -124,8 +124,9 @@ The simulation runs in fixed ticks of 1/120 s. Drawing interpolates between tick
 - Free legs lift over the obstacle, slides and rolls rest on the lowest point of her real outline and lie along the slope.
 - Skirt and cape stay outside of solid geometry.
 - Drops above 4.2 m end in a roll. Tap crouch just before touching down to roll out of smaller ones, or hold it to slide out of them.
-- One button for both: a tap (up to 0.15 s, slider `roll.tap`) is a roll, a hold is a slide. Her knees dip the moment it goes down, so she answers before the button knows what it is. Too slow for a slide, or locked on to somebody, she rolls or dodges right away.
-- A roll out of a sprint keeps 82 % of her speed (`roll.carry`).
+- One button for both: a tap (up to 0.15 s, slider `roll.tap`) is a roll, a hold is a slide. Her knees dip the moment it goes down, so she answers before the button knows what it is. Locked on to somebody, she dodges right away.
+- She only rolls out of a run or a sprint, from 5 m/s up (`roll.minSpeed`). Standing, walking or behind her guard a tap does nothing. Dodges with a target and the roll out of a big drop don't need that speed.
+- A roll out of a sprint keeps 82 % of her speed (`roll.carry`). The ground brakes her a little more while she is on her back (`roll.dip`), and her legs push her back up to it.
 
 ### Session 4: wall run and wall jump
 
@@ -159,7 +160,7 @@ Both styles are in, Tab switches between them at any time.
 - The way out of the arena opens with one hit on anybody, so the fight belongs to the lap. A bolt in passing counts.
 - The clock counts simulated time and splits every tick at the line. Every gate shows the gap to the best lap. The best lap stays in the browser, the panel can forget it.
 - R goes back to the last gate with the clock running, T starts over.
-- A test runs a full lap with normal inputs and checks that it uses ground, air, tricks, walls, ledges, rolls and slides. It needs 0:55.
+- A test runs a full lap with normal inputs and checks that it uses ground, air, tricks, walls, ledges, rolls and slides. It needs 0:56.
 - The bent wall now continues the right wall of the pair, the shaft got a balcony, the arena moved onto the way home.
 
 **The look**
@@ -317,6 +318,11 @@ Each attack was looked at again picture by picture by somebody who had not drawn
 - Two of each that take turns (`src/anim/low.ts`, keys in `src/anim/lowMoves.ts`): a shoulder roll and a dive roll, a slide on the hip and one side on with a leg reaching ahead.
 - They are curves through the key poses whose speed and acceleration never jump. The keys of a strike rest at every turning point, which is right for a blow and makes a roll look like a row of held poses.
 - How high her hips are is worked out once while the game loads, from the lowest point of her outline at each moment, and then rounded off. Taken picture by picture, that height threw her hips up and down by up to 40 cm as hand, shoulder and hip took turns on the ground.
+- **Both rolls were redrawn so that a body could do them.** Before, both feet left the ground at once, she came down on the crown of her head, lay flat with her legs up and was lifted onto her feet by nothing.
+  - **Shoulder roll:** a deep step, both hands on the ground, chin to her chest. The weight goes over the arm to the back of one shoulder and across a round back to the other hip.
+  - **Dive roll:** off one foot, hands first, the elbows give way under her weight, and she rolls on from the back of her shoulders. The jump into it is lower.
+  - Her head never carries her: it stays 13 cm off the ground or more. A foot is under her before she sits, her trunk comes forward over it, and it pushes her up into her first step.
+  - They take 0.7 s instead of 0.54 s (`roll.time`), because a back can't roll over the ground that fast.
 - The sliders under `low`: how much she leans into a curve, how much she moves in a long slide, how high the dive goes, how much the way of her hips is rounded off, and how long getting up reaches into the run.
 - She gets up over one foot and takes the first step with the other. The cape is back behind her as soon as she sits up. Before, one half of it could hang in front of her after a roll.
 
@@ -396,7 +402,8 @@ The rendering look of Peak Fowler, brought over to the citadel. Nothing she can 
 The gilding, type and spells of Peak Fowler, laid out for a game seen from behind.
 
 - **Health**, top left. A straight gilded bar next to Peak Fowler's silhouette of Kestrel. What a blow took stays pale for a moment. Below 30% the gem turns red and the bar pulses.
-- **Spells**, bottom left, laid out like the inputs: on the keyboard 1, 2 and 3 in a row, on a controller around a D-pad. 1, 2, 3, the mouse wheel and the D-pad only choose, E casts. While she aims, the line under the name says how to fire. The ring fills until the next cast is ready, and the spells dim when the one cast of a jump is used up.
+- **Spells**, bottom left, laid out like the inputs: on the keyboard 1, 2 and 3 in a row, on a controller around a D-pad, smaller there and with a gap all round. 1, 2, 3, the mouse wheel and the D-pad only choose, E casts. The ring empties as a spell leaves her hand and fills until the next one is ready, and the spells dim when the one cast of a jump is used up.
+- **The bolt in the HUD** follows the one in her hand (`src/render/hud/spellState.ts`), aiming or not. The ring fills and glows with the charge, gold runs over it past full, and then all of it turns to gold. A ring of light flies off as it leaves, further the more was in it. During a roll or a slide the charge fades, because it waits. The line under the name says which button does what, or `Charging`, `On hold` and `Gold, let go`.
 - **Weapons**, bottom right. Unarmed, Janah, Janahayn, drawn after Rabih's pictures. Janah and Janahayn are linked twice, because the sword is the two knives fused. A light crosses between them when she switches.
 - Every key or button is printed next to what it does, for keyboard, Xbox, PlayStation and Nintendo controllers.
 - **Phone:** the three weapons are buttons at the top right, one tap each. The three spell buttons stay as they were.
@@ -572,6 +579,7 @@ Rabih asked for a mark over whoever she would target, which turns into the lock-
 - **Marks** (`src/render/foeMarks.ts`). A pale chevron hangs over the one opponent the button would take now, within 15 m and in sight, and nobody else. At first everybody she could target had one, which Rabih did not want. On a press its upper half drops onto it and it is the golden diamond as before, with the arc of what they have left.
 - **Who gets picked.** Whoever is near and in view. While she aims, whoever is closest to the crosshair.
 - **The crosshair on a target** (`Input.lockOn`, `lineTo` in `src/render/camera.ts`). It gets there in about 0.2 s, whether she aims after the lock or locks while she aims, and then stays on their chest however both of them run. The stick, the mouse or the thumb takes it up to 9° off them, and 0.35 s after that it goes back. The same button lets go. Sliders: `aimCamera`.
+- **The camera on its way** into the aim and back out keeps her in the picture. While she is locked on it looks at a point between her and the target, and that point used to come back to her later than the camera came in, so for half a second the camera was next to her or in front of her. Now both arrive together, and going back out the camera moves away as fast as that point does.
 - **Shots at a target** lead somebody who moves, and an ember is thrown high enough to land on them. Off the target, everything flies where the crosshair is.
 - **Quick casts** use the same light, flight, blast and sound as the aimed ones (`src/render/aim/herSpells.ts`), so they are as fast, the ember bursts as wide, and the ray is there at once. The damage is still their own: 7, 13 and 10. The old look is left only for what casters throw.
 - **Controller.** RT shoots what she aims, and without aiming it is a quick cast like a tap on LT, or charges a bolt while it is held. It never strikes. Both triggers at once aim and fire, whichever comes first. Y still casts. LB is a second button for roll and slide again, so the thumb can stay on the right stick. With nobody near, the click on the right stick turns the camera to where she looks.
@@ -596,7 +604,7 @@ What stopped her in the citadel, and what the new course does instead:
 | A shaft to jump up in, straight after the wall runs | Wall runs that lead on: from one wall to the other, then a bent wall carries her around the corner. Jumping up between walls is in the practice corner |
 | Three drops from the tower, the last one 7.6 m | One drop that she rolls out of, onto the slope of the slide |
 
-- **Measured** with the test bot, which has the inputs of a player: a lap takes 0:37.6, the citadel 0:54.5. She is below 5 m/s for 2.3 s of it instead of 5.6 s, and runs 11 m/s on average instead of 8.9. `tests/peak.test.ts` watches over this.
+- **Measured** with the test bot, which has the inputs of a player: a lap takes 0:37.8, the citadel 0:55.6. She is below 5 m/s for 2.3 s of it instead of 5.6 s, and runs 11 m/s on average instead of 8.9. `tests/peak.test.ts` watches over this.
 - **Off the course**: a crystal on the summit in the middle, and a practice corner beside the start with ledges from 1.5 to 3.6 m, a pair of walls to jump up between and platforms from there to the summit.
 - **Choosing a map**: M, or the first line of the tuning panel. The game remembers it. Each map has its own best lap, and the old one is still there. `?map=citadel` in the address works too.
 - **Same language as before**: pale stone to run on, gold edges to grab, dark slate with blue runes for wall runs.

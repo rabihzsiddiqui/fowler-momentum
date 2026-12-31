@@ -69,85 +69,110 @@ export const SLIDE_RISE: readonly Key[] = [
   },
 ];
 
+/** Back in her stride. */
 const UP: Key = {
-  t: 1.5, pelvis: HIPS, turn: [380, 2, 0], spine: [14, 2, 0], head: [-16, 0, 0],
+  t: 1.42, pelvis: HIPS, turn: [380, 2, 0], spine: [14, 2, 0], head: [-16, 0, 0],
   armL: [16, 13, 0, 84, 0], armR: [6, 14, 0, 78, 0], legL: [40, 3, 0, 34, 0], legR: [14, 2, 0, 70, 38],
+};
+/** That foot pushes her up, and the other one takes the first step. */
+const PUSH: Key = {
+  t: 0.95, pelvis: HIPS, turn: [382, 0, 0], spine: [38, 0, 0], head: [-20, 0, 0],
+  armL: [10, 18, 0, 66, 0], armR: [46, 16, 0, 62, 0], legL: [84, 5, 0, 104, 6], legR: [30, 4, 0, 78, 24],
+};
+const STEP: Key = {
+  t: 1.15, pelvis: HIPS, turn: [386, 0, 0], spine: [24, 0, 0], head: [-18, 0, 0],
+  armL: [-6, 14, 0, 76, 0], armR: [34, 14, 0, 78, 0], legL: [62, 4, 0, 56, 0], legR: [-2, 3, 0, 58, 38],
 };
 
 /**
- * Over the left shoulder: that arm reaches under her, she goes diagonally across her back, and the long right leg
- * swings over and pulls her up onto its foot. From 0 to 1, and what comes after flows into her run.
+ * Over the left shoulder, as people do it on stone: a deep step, both hands down, chin to the chest and the head out
+ * of the way, so that the weight goes from the arm to the back of the shoulder and diagonally across a round back to
+ * the other hip. A foot is under her before she sits, and she stands up over it. From 0 to 1, and what comes
+ * after flows into her run.
  */
 export const SHOULDER_ROLL: readonly Key[] = [
   {
-    t: 0, pelvis: HIPS, turn: [24, 6, 0], spine: [18, 8, 0], head: [-4, -4, 0],
-    armL: [54, 10, 0, 52, 0], armR: [20, 22, 0, 60, 0], legL: [62, 4, 0, 74, 4], legR: [6, 4, 0, 36, 26],
+    t: 0, pelvis: HIPS, turn: [28, 6, 0], spine: [24, 8, 0], head: [-4, -4, 0],
+    armL: [54, 10, 0, 52, 0], armR: [24, 22, 0, 60, 0], legL: [80, 4, 0, 64, -6], legR: [4, 4, 0, 44, 30],
   },
   {
-    t: 0.2, pelvis: HIPS, turn: [66, 22, -8], spine: [36, 18, -8], head: [24, -16, -12],
-    armL: [90, -8, 0, 52, 0], armR: [84, 28, 0, 40, 0], legL: [74, 6, 0, 84, 16], legR: [6, 6, 0, 26, 46],
+    t: 0.1, pelvis: HIPS, turn: [46, 12, -3], spine: [48, 14, -5], head: [6, -10, -5],
+    armL: [92, 2, 0, 42, 0], armR: [92, 20, 0, 34, 0], legL: [98, 6, 0, 96, 8], legR: [4, 5, 0, 50, 40],
     bladeL: [0.5, 0.1, 0.5], bladeR: [-0.5, 0.1, 0.5],
   },
   {
-    t: 0.4, pelvis: HIPS, turn: [126, 32, -13], spine: [52, 18, -9], head: [42, -18, -14],
-    armL: [74, -4, 0, 84, 0], armR: [80, 28, 0, 54, 0], legL: [92, 6, 0, 106, 26], legR: [34, 9, 0, 24, 50],
+    t: 0.2, pelvis: HIPS, turn: [70, 19, -7], spine: [66, 20, -9], head: [34, -18, -10],
+    armL: [98, -3, 0, 58, 0], armR: [118, 22, 0, 30, 0], legL: [92, 7, 0, 92, 26], legR: [10, 7, 0, 38, 48],
     bladeL: [0.95, 0.15, 0.1], bladeR: [-0.95, 0.15, 0.1],
   },
   {
-    t: 0.62, pelvis: HIPS, turn: [204, 26, -9], spine: [54, 9, -5], head: [42, -9, -7],
-    armL: [56, 14, 0, 92, 0], armR: [68, 30, 0, 64, 0], legL: [112, 11, 4, 126, 26], legR: [86, 9, 0, 46, 40],
+    t: 0.32, pelvis: HIPS, turn: [118, 27, -12], spine: [76, 20, -10], head: [56, -22, -13],
+    armL: [92, -6, 0, 88, 0], armR: [130, 28, 0, 72, 0], legL: [56, 8, 0, 46, 44], legR: [22, 9, 0, 40, 50],
     bladeL: [0.95, 0.15, 0.1], bladeR: [-0.95, 0.15, 0.1],
   },
   {
-    t: 0.84, pelvis: HIPS, turn: [280, 12, -3], spine: [46, 2, -1], head: [20, -2, 0],
-    armL: [36, 26, 0, 74, 0], armR: [68, 24, 0, 60, 0], legL: [106, 12, 6, 130, 22], legR: [98, 6, 0, 84, 12],
+    t: 0.45, pelvis: HIPS, turn: [182, 28, -11], spine: [82, 15, -8], head: [56, -16, -10],
+    armL: [66, 2, 0, 98, 0], armR: [104, 28, 0, 90, 0], legL: [84, 10, 3, 102, 32], legR: [70, 9, 0, 76, 46],
+    bladeL: [0.95, 0.15, 0.1], bladeR: [-0.95, 0.15, 0.1],
   },
   {
-    t: 1.04, pelvis: HIPS, turn: [336, 3, 0], spine: [34, -2, 0], head: [0, 1, 0],
-    armL: [16, 22, 0, 70, 0], armR: [52, 18, 0, 68, 0], legL: [88, 8, 2, 118, 22], legR: [82, 4, 0, 98, 4],
+    t: 0.57, pelvis: HIPS, turn: [244, 20, -7], spine: [80, 8, -4], head: [44, -8, -5],
+    armL: [50, 14, 0, 80, 0], armR: [60, 22, 0, 66, 0], legL: [108, 18, 14, 138, 24], legR: [96, 8, 0, 116, 20],
+    bladeL: [0.95, 0.15, 0.1], bladeR: [-0.95, 0.15, 0.1],
   },
   {
-    t: 1.25, pelvis: HIPS, turn: [372, -2, 0], spine: [21, -2, 0], head: [-11, 1, 0],
-    armL: [6, 14, 0, 80, 0], armR: [32, 14, 0, 78, 0], legL: [70, 4, 0, 76, 6], legR: [30, 3, 0, 62, 26],
+    t: 0.69, pelvis: HIPS, turn: [308, 9, -3], spine: [70, 3, -1], head: [14, -2, -1],
+    armL: [38, 20, 0, 60, 0], armR: [52, 20, 0, 52, 0], legL: [84, 18, 16, 140, 22], legR: [82, 6, 0, 128, -6],
   },
-  UP,
+  {
+    t: 0.81, pelvis: HIPS, turn: [354, 3, 0], spine: [54, 0, 0], head: [-8, 0, 0],
+    armL: [32, 21, 0, 62, 0], armR: [62, 18, 0, 48, 0], legL: [72, 9, 5, 132, 24], legR: [80, 5, 0, 138, -8],
+  },
+  PUSH, STEP, UP,
 ];
 
 /**
- * A dive over both hands: she stretches out long, folds over her shoulders with her legs apart, and comes up from
- * a tight ball. From 0 to 1, and what comes after flows into her run.
+ * A dive over both hands: off one foot, a short flight in a shallow arc, the arms take her weight and give way, and
+ * she rolls from the back of her shoulders down a round back into a low crouch. From 0 to 1, and what comes after
+ * flows into her run.
  */
 export const DIVE_ROLL: readonly Key[] = [
   {
-    t: 0, pelvis: HIPS, turn: [22, 0, 0], spine: [16, 0, 0], head: [-10, 0, 0],
-    armL: [44, 16, 0, 50, 0], armR: [32, 16, 0, 50, 0], legL: [54, 4, 0, 76, 10], legR: [26, 4, 0, 60, 22],
+    t: 0, pelvis: HIPS, turn: [22, 0, 0], spine: [18, 0, 0], head: [-10, 0, 0],
+    armL: [44, 16, 0, 50, 0], armR: [32, 16, 0, 50, 0], legL: [36, 4, 0, 70, 20], legR: [62, 4, 0, 64, -6],
   },
   {
-    t: 0.2, pelvis: HIPS, turn: [64, 0, 0], spine: [8, 0, 0], head: [-10, 0, 0],
-    armL: [130, 14, 0, 24, 0], armR: [124, 16, 0, 28, 0], legL: [8, 6, 0, 24, 52], legR: [14, 6, 0, 34, 52],
+    t: 0.11, pelvis: HIPS, turn: [46, 0, 0], spine: [32, 0, 0], head: [-14, 0, 0],
+    armL: [104, 12, 0, 34, 0], armR: [98, 14, 0, 38, 0], legL: [36, 5, 0, 70, 44], legR: [46, 5, 0, 44, 16],
     bladeL: [0.5, 0.1, 0.5], bladeR: [-0.5, 0.1, 0.5],
   },
   {
-    t: 0.4, pelvis: HIPS, turn: [120, 0, 0], spine: [34, 0, 0], head: [42, 0, 0],
-    armL: [122, 24, 0, 92, 0], armR: [118, 24, 0, 96, 0], legL: [14, 11, 0, 12, 56], legR: [32, 10, 0, 18, 56],
+    t: 0.22, pelvis: HIPS, turn: [76, 0, 0], spine: [48, 0, 0], head: [8, 0, 0],
+    armL: [132, 14, 0, 28, 0], armR: [128, 16, 0, 30, 0], legL: [32, 7, 0, 54, 52], legR: [18, 7, 0, 18, 50],
     bladeL: [0.95, 0.15, 0.1], bladeR: [-0.95, 0.15, 0.1],
   },
   {
-    t: 0.6, pelvis: HIPS, turn: [188, 0, 0], spine: [52, 0, 0], head: [44, 0, 0],
-    armL: [108, 28, 0, 80, 0], armR: [104, 28, 0, 82, 0], legL: [66, 15, 0, 28, 52], legR: [84, 12, 0, 34, 52],
+    t: 0.33, pelvis: HIPS, turn: [114, 0, 0], spine: [66, 0, 0], head: [46, 0, 0],
+    armL: [128, 26, 0, 88, 0], armR: [124, 26, 0, 92, 0], legL: [42, 10, 0, 52, 52], legR: [26, 9, 0, 34, 52],
     bladeL: [0.95, 0.15, 0.1], bladeR: [-0.95, 0.15, 0.1],
   },
   {
-    t: 0.8, pelvis: HIPS, turn: [260, 0, 0], spine: [54, 0, 0], head: [32, 0, 0],
-    armL: [72, 18, 0, 78, 0], armR: [72, 18, 0, 78, 0], legL: [112, 9, 0, 106, 32], legR: [110, 8, 0, 104, 32],
+    t: 0.45, pelvis: HIPS, turn: [172, 0, 0], spine: [80, 0, 0], head: [58, 0, 0],
+    armL: [108, 32, 0, 128, 0], armR: [104, 32, 0, 130, 0], legL: [86, 11, 0, 98, 46], legR: [74, 9, 0, 84, 48],
+    bladeL: [0.95, 0.15, 0.1], bladeR: [-0.95, 0.15, 0.1],
   },
   {
-    t: 1.02, pelvis: HIPS, turn: [330, 0, 0], spine: [38, 0, 0], head: [4, 0, 0],
-    armL: [40, 18, 0, 66, 0], armR: [54, 18, 0, 64, 0], legL: [98, 6, 0, 122, 16], legR: [86, 5, 0, 110, 12],
+    t: 0.57, pelvis: HIPS, turn: [232, 0, 0], spine: [82, 0, 0], head: [50, 0, 0],
+    armL: [66, 24, 0, 92, 0], armR: [62, 24, 0, 92, 0], legL: [106, 10, 0, 128, 34], legR: [98, 8, 0, 118, 34],
+    bladeL: [0.95, 0.15, 0.1], bladeR: [-0.95, 0.15, 0.1],
   },
   {
-    t: 1.25, pelvis: HIPS, turn: [371, -1, 0], spine: [22, -1, 0], head: [-11, 1, 0],
-    armL: [10, 15, 0, 78, 0], armR: [32, 14, 0, 76, 0], legL: [70, 4, 0, 76, 6], legR: [32, 3, 0, 66, 26],
+    t: 0.69, pelvis: HIPS, turn: [300, 0, 0], spine: [74, 0, 0], head: [20, 0, 0],
+    armL: [44, 19, 0, 62, 0], armR: [48, 19, 0, 58, 0], legL: [90, 9, 2, 140, 20], legR: [84, 7, 0, 130, 0],
   },
-  UP,
+  {
+    t: 0.81, pelvis: HIPS, turn: [352, 0, 0], spine: [56, 0, 0], head: [-6, 0, 0],
+    armL: [30, 19, 0, 60, 0], armR: [56, 18, 0, 50, 0], legL: [74, 8, 3, 134, 22], legR: [81, 5, 0, 138, -8],
+  },
+  PUSH, STEP, UP,
 ];

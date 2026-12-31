@@ -7,7 +7,7 @@ import type { Character } from '../sim/character';
 import type { Strike } from '../sim/combat/strikes';
 import type { SimEvent } from '../sim/events';
 import { leftAlong } from '../sim/probes';
-import { HIPS, type TrickKind, drawnUp } from '../sim/trick';
+import { type TrickKind, hipsOver } from '../sim/trick';
 import type { View } from '../sim/view';
 import { Airborne } from './airborne';
 import { AimBody, type Aimed } from './aim/aimBody';
@@ -832,7 +832,7 @@ export class Animator {
       const t = c.trick;
       TRICKS[t.kind].sample(view.time / t.duration, this.keys);
       // Her hips fly over it in one calm curve, whatever her legs do.
-      if (t.kind === 'vault' || t.kind === 'kong') this.keys[1] = lerp(HIPS.stand, HIPS[t.kind], drawnUp(t, view.time));
+      if (t.above !== undefined) this.keys[1] = hipsOver(t, view.time, view.pos.y);
       for (const k of [0, 1] as const) {
         const hand = t.hands[k];
         const foot = t.feet[k];
