@@ -904,9 +904,9 @@ const schema = {
     heavyPull: [0.9, 0, 4, 0.05, 'Pull-back on heavies (m)'],
   },
   aimCamera: {
-    distance: [2.15, 0.8, 6, 0.05, 'Distance (m)'],
-    height: [1.5, 0.5, 2.5, 0.01, 'Pivot height (m)'],
-    shoulder: [0.58, -1.2, 1.2, 0.01, 'Looks past her right shoulder by (m)'],
+    distance: [1.7, 0.8, 6, 0.05, 'Distance (m)'],
+    height: [1.42, 0.5, 2.5, 0.01, 'Pivot height (m)'],
+    shoulder: [0.78, -1.2, 1.2, 0.01, 'Looks past her right shoulder by (m)'],
     fov: [54, 25, 90, 1, 'Field of view (°)'],
     halflife: [0.07, 0.01, 0.5, 0.01, 'Moves in, half-life (s)'],
     out: [0.11, 0.01, 0.5, 0.01, 'Moves back out, half-life (s)'],
@@ -977,7 +977,7 @@ const schema = {
     strike: [0.03, 0.005, 0.3, 0.005, 'Into a strike, half-life (s)'],
     strikeOut: [0.09, 0.005, 0.4, 0.005, 'Out of a fight move, half-life (s)'],
     aim: [0.045, 0.005, 0.4, 0.005, 'Raising her hand to aim, half-life (s)'],
-    aimOut: [0.08, 0.005, 0.4, 0.005, 'Lowering it again, half-life (s)'],
+    aimOut: [0.1, 0.005, 0.4, 0.005, 'Lowering it again, half-life (s)'],
   },
   stone: {
     depth: [0.085, 0, 0.2, 0.005, 'Depth of joints and cracks (m)'],

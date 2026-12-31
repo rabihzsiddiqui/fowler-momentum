@@ -32,8 +32,8 @@ const FLYING = { quick: { strength: 10, reach: 6 }, full: { strength: 24, reach:
 const LANDED = { quick: { strength: 17, reach: 7 }, full: { strength: 42, reach: 11 }, gold: { strength: 80, reach: 15 }, ember: { strength: 90, reach: 14, seconds: 0.55 } };
 const RAY: Record<'beam' | 'mark', Flash> = { beam: { strength: 26, reach: 8, seconds: 0.32 }, mark: { strength: 42, reach: 10, seconds: 0.4 } };
 const WAITING: Record<SpellKind, Shine> = { bolt: { strength: 8, reach: 6, soft: 1.2 }, ember: { strength: 11, reach: 7, soft: 1.2 }, ray: { strength: 8, reach: 6, soft: 1.2 } };
-const FULL: Shine = { strength: 14, reach: 8.5, soft: 0.8 };
-const GOLDEN: Shine = { strength: 25, reach: 11, soft: 0.8 };
+const FULL: Shine = { strength: 10, reach: 8.5, soft: 0.8 };
+const GOLDEN: Shine = { strength: 17, reach: 11, soft: 0.8 };
 /** Fire lights up what is around it a little more golden than it is, or blue stone would look pink. */
 const FIRELIGHT = 0xffa83f;
 
@@ -108,8 +108,9 @@ export class HerSpells {
   /** The hand as it is drawn. */
   private hand(): Vector3 {
     const { rig, sk, aimBody, aims } = this.animator;
-    const { x, y, z } = aims ? aimBody.focus : aimBody.heart(this.spell, _b);
-    return this.focus.set(-x, y, -z).applyMatrix4(rig.bones[sk.b.hand_r].matrixWorld);
+    const bone = rig.bones[sk.b.hand_l];
+    bone.updateWorldMatrix(true, false);
+    return this.focus.copy(aims ? aimBody.focus : aimBody.heart(this.spell, _b)).applyMatrix4(bone.matrixWorld);
   }
 
   /** The rules let go at once. The picture waits until the hand is out there. */

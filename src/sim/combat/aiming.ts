@@ -11,8 +11,8 @@ import { type SpellKind, lob as arc } from './shots';
 const LEAST = 0.25;
 /** Another spell is ready this long after she changed to it (s). */
 const CHANGE = 0.15;
-/** Her hand while she aims: to her right, up, forward. */
-const HAND = { right: 0.16, up: 1.42, forward: 0.62 };
+/** Her left hand while she aims, side on with that shoulder in front: to her left, up, forward. */
+const HAND = { left: 0.04, up: 1.32, forward: 0.66 };
 /** The line of the camera counts from this far past her, so nothing behind her or next to her is aimed at (m). */
 export const PAST = 0.45;
 /** Steps in which the way of an ember is followed (s). */
@@ -167,7 +167,7 @@ export class Aiming {
   private hand(c: Character, out: Vector3): Vector3 {
     const s = Math.sin(c.yaw);
     const k = Math.cos(c.yaw);
-    return out.set(s * HAND.forward - k * HAND.right, HAND.up, k * HAND.forward + s * HAND.right).add(c.pos);
+    return out.set(s * HAND.forward + k * HAND.left, HAND.up, k * HAND.forward - s * HAND.left).add(c.pos);
   }
 
   /** What the crosshair is on. When that is who she has locked on to, a little further along the way they go, or a shot would arrive behind them. */

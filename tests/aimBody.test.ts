@@ -40,8 +40,8 @@ describe('her body while she aims', () => {
       intent.castHeld = true;
       her.play(1, FPS);
       const { focus } = her.animator.aimBody;
-      const shoulder = drawn(her, 'upperarm_r');
-      const arm = drawn(her, 'hand_r', new Vector3(-focus.x, focus.y, -focus.z)).sub(shoulder);
+      const shoulder = drawn(her, 'upperarm_l');
+      const arm = drawn(her, 'hand_l', focus).sub(shoulder);
       const goal = s.c.fight.aiming.point.clone().sub(shoulder);
       expect((arm.angleTo(goal) * 180) / Math.PI).toBeLessThan(12);
       // It is stretched out, not at her side.

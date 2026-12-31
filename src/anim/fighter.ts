@@ -161,6 +161,7 @@ export class Fighter {
   private readonly base: Pose;
   private readonly written: Pose;
   private readonly idle: Pose;
+  private readonly swapped: Pose;
   private readonly keys = newChannels();
   /** Scratch space for looking up where a blade is between two pictures. */
   private readonly between: { keys: Float32Array; written: Pose; base: Pose; model: ModelSpace; cuts: Pair<Cut> };
@@ -216,6 +217,7 @@ export class Fighter {
     this.base = new Pose(this.sk);
     this.written = new Pose(this.sk);
     this.idle = new Pose(this.sk);
+    this.swapped = new Pose(this.sk);
     this.between = { keys: newChannels(), written: new Pose(this.sk), base: new Pose(this.sk), model: new ModelSpace(this.sk), cuts: noCuts() };
     this.contacts = new Contact(this.sk);
     this.grips = [readGrip(this.sk, 'l'), readGrip(this.sk, 'r')];
@@ -319,8 +321,9 @@ export class Fighter {
     if (this.spell) {
       const wait = Math.max(C.cast.release, 1e-3);
       const early = this.spell.time < RELEASE;
-      this.spell.time += early ? (dt * RELEASE) / wait : dt;
-      // Drawn back all the way she waits, as long as the button may still mean that she wants to aim.
+      // As long as the button may still mean that she wants to aim, her arm slows down on its way out instead of stopping there.
+      const slower = f.aiming.undecided ? Math.min(1, 0.12 + (1 - this.spell.time / RELEASE) / 0.55) : 1;
+      this.spell.time += early ? (dt * RELEASE * slower) / wait : dt;
       if (early && f.cast && !f.cast.released) this.spell.time = Math.min(this.spell.time, RELEASE - 1e-3);
       // The arms come home on their own, so nothing has to be cut off. On the move they are needed sooner.
       const moving = view.speed > 1 || c.state !== 'ground';
@@ -340,7 +343,8 @@ export class Fighter {
 
     const bare = this.drawn[0] + this.drawn[1] === 0;
     for (const k of [0, 1] as const) {
-      const free = !f.aiming.on && !handsBusy[k] && !(k === 1 && this.spell && this.spell.time < 0.44);
+      // Her left hand casts. What she holds in her right one stays there.
+      const free = !handsBusy[k] && !(k === 0 && (f.aiming.on || (this.spell && this.spell.time < 0.44)));
       this.drawn[k] = clamp(this.drawn[k] + (f.arms !== 'hands' && free ? dt / 0.14 : -dt / 0.07), 0, 1);
     }
     const idle = c.state === 'ground' || c.state === 'squat' || c.state === 'air';
@@ -353,7 +357,7 @@ export class Fighter {
     const punch = (c.state === 'strike' && f.strike?.series === 'light') || (c.state === 'rush' && f.strike?.arms === 'hands');
     for (const k of [0, 1] as const) {
       // The left hand has nothing to hold next to a sword either.
-      const open = f.aiming.on || f.arms === 'daggers' || (k === 1 && (f.arms === 'sword' || this.spell !== null));
+      const open = f.aiming.on || f.arms === 'daggers' || (k === 1 ? f.arms === 'sword' : this.spell !== null);
       this.fists[k] = dampTo(this.fists[k], open ? 0 : punch ? 1 : 0.42 * saturate(this.ready.x), punch ? 0.012 : 0.05, dt);
     }
     const heavy = c.state === 'strike' && f.strike?.series === 'heavy' ? f.strike.charge * (1 - smoothstep(0.2, 0.5, view.time)) : 0;
@@ -429,7 +433,7 @@ export class Fighter {
       for (let m = 0; m < out.face.length; m++) out.face[m] = lerp(out.face[m], clip.face[m], 0.8);
     }
     this.join(out);
-    if (this.spell) this.throwSpell(this.spell, c.fight.arms === 'daggers', out);
+    if (this.spell) this.throwSpell(this.spell, c.fight.arms !== 'hands', out);
   }
 
   /** Two daggers become one sword in her hands, or the other way round, while her legs run or jump. */
@@ -483,7 +487,7 @@ export class Fighter {
     const { model, clipModel, base, written, castKeys } = this;
     const w = this.castWeight;
     const stage = this.castStage();
-    const clip = this.data.clips[pose.clip].sample(clock(pose.clock, time), base);
+    const clip = this.swapped.mirrorFrom(this.data.clips[pose.clip].sample(clock(pose.clock, time), base), this.sk);
     clipModel.solve(clip);
     written.copy(out);
     for (const u of this.upper) written.rot[u.bone].copy(clip.rot[u.bone]);
@@ -497,8 +501,8 @@ export class Fighter {
     if (draw + held > 0.01) {
       this.poser.writeArms(castKeys, this.idle);
       for (const u of this.upper) if (!u.spine) {
-        const right = this.sk.names[u.bone].endsWith('_r');
-        if (/^(clavicle|upperarm|lowerarm)/.test(this.sk.names[u.bone])) nlerp(written.rot[u.bone], this.idle.rot[u.bone], draw * pose.draw[right ? 0 : 1] + (right ? held : 0));
+        const casts = this.sk.names[u.bone].endsWith('_l');
+        if (/^(clavicle|upperarm|lowerarm)/.test(this.sk.names[u.bone])) nlerp(written.rot[u.bone], this.idle.rot[u.bone], draw * pose.draw[casts ? 0 : 1] + (casts ? held : 0));
       }
     }
 
@@ -516,22 +520,33 @@ export class Fighter {
     // The arm points where the spell flies
     const exact = pose.point * smoothstep(0.7, 1, stage) * (1 - smoothstep(1.3, 2, stage));
     if (exact > 0.01) {
-      _v.subVectors(model.pos[b.hand_r], model.pos[b.upperarm_r]).normalize();
+      _v.subVectors(model.pos[b.hand_l], model.pos[b.upperarm_l]).normalize();
       const rise = pose.arc ? Math.asin(clamp(_v.y, -1, 1)) : this.tilt.x;
-      _w.set(Math.sin(this.aim.x + 0.03) * Math.cos(rise), Math.sin(rise), Math.cos(this.aim.x + 0.03) * Math.cos(rise));
+      _w.set(Math.sin(this.aim.x - 0.03) * Math.cos(rise), Math.sin(rise), Math.cos(this.aim.x - 0.03) * Math.cos(rise));
       _q.setFromUnitVectors(_v, _w);
       const angle = 2 * Math.acos(clamp(Math.abs(_q.w), 0, 1));
-      _part.identity().slerp(_q, exact * Math.min(1, 0.7 / Math.max(angle, 1e-3))).multiply(model.rot[b.upperarm_r]);
-      setModelRotation(this.sk, written, model, b.upperarm_r, _part);
+      _part.identity().slerp(_q, exact * Math.min(1, 0.7 / Math.max(angle, 1e-3))).multiply(model.rot[b.upperarm_l]);
+      setModelRotation(this.sk, written, model, b.upperarm_l, _part);
       model.solve(written);
     }
     if (armed) {
-      // The left dagger only, the right one is gone while the hand is needed.
-      castKeys.fill(0, 43, 46);
+      // Only what is in her right hand. The left dagger is gone while the hand is needed.
+      castKeys.fill(0, BLADE, BLADE + 3);
       this.poser.aimBlades(castKeys, written, model, this.grips);
     }
     for (const u of this.upper) nlerp(out.rot[u.bone], written.rot[u.bone], w);
     for (let m = 0; m < out.face.length; m++) out.face[m] = lerp(out.face[m], clip.face[m], w);
+  }
+
+  /** Turns the hand with her weapon until it points along `way`, while the other one aims. */
+  carry(way: Vector3, out: Pose): void {
+    const much = Math.max(this.daggers[1], this.sword);
+    if (much <= 0) return;
+    this.keys.fill(0, BLADE);
+    way.toArray(this.keys, BLADE + 3);
+    for (let i = BLADE + 3; i < CHANNELS; i++) this.keys[i] *= much;
+    this.model.solve(out);
+    this.poser.aimBlades(this.keys, out, this.model, this.grips);
   }
 
   /** Closes her hands around what she holds. */

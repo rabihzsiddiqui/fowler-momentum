@@ -96,7 +96,7 @@ export class Animator {
   readonly fighter: Fighter;
   /** All of her while she aims. */
   readonly aimBody: AimBody;
-  private readonly aimed: Aimed = { spell: 'bolt', charge: 0, over: 0, grounded: true, drift: new Vector3(), pitch: 0, aside: 0 };
+  private readonly aimed: Aimed = { spell: 'bolt', charge: 0, over: 0, grounded: true, drift: new Vector3(), pitch: 0, aside: 0, turning: 0, armed: false };
   readonly ragdoll: Ragdoll;
   /** Lying on her front rather than on her back. */
   private prone = false;
@@ -348,8 +348,8 @@ export class Animator {
         if (!e.on || this.source === 'aim') break;
         this.fighter.drop();
         this.point(c, view, 0);
-        // Peak Fowler counts her steps from the moment the right foot lands, and the runs here from the middle of the left one's step.
-        this.aimBody.begin(this.aimed, (this.gait.phase + 0.6) % 1);
+        // Her steps in there are counted from the moment the left foot lands, and the runs here from the middle of its step.
+        this.aimBody.begin(this.aimed, (this.gait.phase + 0.1) % 1);
         break;
       case 'fire':
         if (e.aimed) this.aimBody.cast(e.spell, e.charge, forceOf(e.charge, e.gold));
@@ -488,6 +488,7 @@ export class Animator {
       this.gait.evaluate(this.pose);
       this.aimBody.update(this.point(c, view, dt), dt);
       this.aimBody.write(this.pose);
+      this.fighter.carry(this.aimBody.blade, this.pose);
       this.strain(c.fight.aiming.charge);
     } else if (this.source === 'strike') {
       this.fighter.strike(c.fight.strike ?? this.lastStrike!, view.time, this.pose);
@@ -654,7 +655,7 @@ export class Animator {
     });
   }
 
-  /** What she aims at, told the way Peak Fowler tells it. Her hand points there, and with `dt` it gets there softly. */
+  /** What she aims at, told the way `AimBody` has it, with left and right swapped. Her hand points there, and with `dt` it gets there softly. */
   private point(c: Character, view: View, dt: number): Aimed {
     const { aimed } = this;
     const { spell, aiming } = c.fight;
@@ -664,7 +665,9 @@ export class Animator {
     aimed.grounded = c.ground.on;
     const s = Math.sin(view.yaw);
     const k = Math.cos(view.yaw);
-    aimed.drift.set(view.vel.z * s - view.vel.x * k, view.vel.y, -(view.vel.x * s + view.vel.z * k));
+    aimed.drift.set(view.vel.x * k - view.vel.z * s, view.vel.y, -(view.vel.x * s + view.vel.z * k));
+    aimed.turning = -this.bend;
+    aimed.armed = c.fight.arms !== 'hands';
     _v.copy(aiming.point).sub(view.pos);
     _v.y -= SHOULDER;
     const flat = Math.hypot(_v.x, _v.z);
@@ -672,7 +675,7 @@ export class Animator {
     const near = smoothstep(0.8, 2.5, flat);
     const soft = dt > 0 ? damp(0.02, dt) : 1;
     aimed.pitch += (lerp(Math.asin(clamp(aiming.look.y, -1, 1)), Math.atan2(_v.y, Math.max(flat, 1e-3)), near) - aimed.pitch) * soft;
-    aimed.aside += (clamp(angleTo(view.yaw, yawOf(_v.x, _v.z)), -0.4, 0.4) * near - aimed.aside) * soft;
+    aimed.aside += (clamp(angleTo(yawOf(_v.x, _v.z), view.yaw), -0.4, 0.4) * near - aimed.aside) * soft;
     return aimed;
   }
 

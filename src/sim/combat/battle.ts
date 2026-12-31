@@ -36,8 +36,8 @@ export interface Ring {
   radius: number;
 }
 
-/** Where a spell leaves her right hand: left, up, forward. */
-const HAND = new Vector3(-0.2, 1.22, 0.55);
+/** Where a spell leaves her left hand: left, up, forward. */
+const HAND = new Vector3(0.05, 1.22, 0.64);
 
 /** Kestrel, her opponents and everything that flies between them. */
 export class Battle {

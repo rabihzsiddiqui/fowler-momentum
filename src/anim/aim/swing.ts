@@ -1,11 +1,9 @@
-import type { Stance } from './stance';
+import type { Limb } from './stance';
 
 /*
  * How the arms swing on a run. The shoulder leads, the elbow is driven back past the ribs, and in front the forearm comes in towards the
  * middle of the chest. An arm that goes back opens at the elbow as its hand passes the hip, and stays bent on its way forwards.
  */
-
-type Limb = Stance['left'];
 
 /** The arm when it is furthest ahead, as it passes the body, and when it is furthest behind. */
 export interface Arc {
