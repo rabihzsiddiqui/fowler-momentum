@@ -54,7 +54,7 @@ export class Shimmer {
     this.asked = [];
     for (const b of this.blasts) b.age += dt;
     this.blasts = this.blasts.filter((b) => b.age < b.seconds);
-    if (!C.shading.full || C.shading.shimmer <= 0) return;
+    if (C.shading.shimmer <= 0) return;
     // Blasts and spells matter more than the fires that always burn.
     for (const b of this.blasts) {
       const out = b.age / b.seconds;

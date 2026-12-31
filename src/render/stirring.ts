@@ -109,7 +109,7 @@ export class Stirring {
 
   /** Follows everybody to where they are drawn now and lets the mist flow. `tips` are the points of the blades that cut right now. */
   update(battle: Battle, view: View, places: ReadonlyMap<Foe, { position: Vector3 }>, tips: readonly Vector3[], dt: number): void {
-    if (!C.shading.full || !C.mist.stir || C.mist.amount <= 0) {
+    if (!C.mist.stir || C.mist.amount <= 0) {
       if (this.grid) STIRRED_AREA.set(0, 0, 0, 0);
       this.grid = null;
       return;

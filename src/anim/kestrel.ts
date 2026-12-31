@@ -21,8 +21,14 @@ export interface KestrelData {
   hull: BoneHull[];
 }
 
-export async function loadKestrel(): Promise<KestrelData> {
-  return readKestrel(await new GLTFLoader().loadAsync(url));
+/** Size of kestrel.glb, for servers that do not say how much is coming (bytes). */
+const SIZE = 9.15e6;
+
+/** `progress` hears how much of her has arrived, 0 to 1. */
+export async function loadKestrel(progress: (share: number) => void): Promise<KestrelData> {
+  const gltf = await new GLTFLoader().loadAsync(url, ({ loaded, total }) => progress(Math.min(1, loaded / Math.max(total, SIZE))));
+  progress(1);
+  return readKestrel(gltf);
 }
 
 export function readKestrel(gltf: GLTF): KestrelData {

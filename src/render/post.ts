@@ -78,7 +78,6 @@ export class Post {
     }
   }
 
-  /** Size in real pixels. */
   /** Builds the shaders of something hidden, so that the picture does not stop the first time it shows. */
   prepare(renderer: WebGLRenderer, object: Object3D, scene: Scene, camera: PerspectiveCamera): void {
     // They depend on where they are drawn to.
@@ -87,6 +86,15 @@ export class Post {
     renderer.setRenderTarget(null);
   }
 
+  /** Edges without steps cost memory and time on a weak graphics card. */
+  smooth(on: boolean): void {
+    const samples = on ? 4 : 0;
+    if (this.scene.samples === samples) return;
+    this.scene.samples = samples;
+    this.scene.dispose();
+  }
+
+  /** Size in real pixels. */
   resize(w: number, h: number): void {
     this.scene.setSize(w, h);
     for (let i = 0; i < LEVELS; i++) {

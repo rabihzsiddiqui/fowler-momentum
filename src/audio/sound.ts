@@ -92,8 +92,9 @@ export class Sound {
   private out!: GainNode;
   /** Sounds that are made here. */
   private made!: GainNode;
-  /** Recordings. */
+  /** Recordings, and among them everything that is said, shouted or growled. */
   private tape!: GainNode;
+  private speech!: GainNode;
   private noise!: AudioBuffer;
   private readonly samples = new Samples();
   /** The build-up of a charge that is still being held, and the signal that it is full. */
@@ -115,6 +116,10 @@ export class Sound {
   private spell: SpellKind | null = null;
   private readonly feet = new Footfalls();
   private sliding = false;
+  /** A menu is open, so everything waits where it is. */
+  private paused = false;
+  /** Plays a sample of a volume while the rest is paused. */
+  private sampler: { ctx: AudioContext; out: GainNode; last: AudioBufferSourceNode | null } | null = null;
   /** Sounds that go on for as long as something lasts, and how loud each is now. */
   private readonly beds = new Map<SoundName, Playing & { volume: number }>();
 
@@ -123,13 +128,45 @@ export class Sound {
     // Browsers only allow sound after the player did something. A finger counts once it is lifted.
     for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown'] as const) addEventListener(type, () => this.wake());
     // Nothing draws in a hidden tab, so nothing would end a sound that is being held.
-    document.addEventListener('visibilitychange', () => void (document.hidden ? this.ctx?.suspend() : this.ctx?.resume()));
+    document.addEventListener('visibilitychange', () => void (document.hidden ? this.ctx?.suspend() : this.paused || this.ctx?.resume()));
+  }
+
+  /** Holds every sound where it is, until `resume`. */
+  pause(): void {
+    this.paused = true;
+    void this.ctx?.suspend();
+  }
+
+  resume(): void {
+    this.paused = false;
+    this.wake();
+  }
+
+  /** Lets a volume be heard in the menu, at the level it has in the game. */
+  taste(name: SoundName, voice: boolean): void {
+    const take = this.samples.pick(name);
+    if (!take || document.hidden) return;
+    if (!this.sampler) {
+      const ctx = new AudioContext();
+      const out = ctx.createGain();
+      out.connect(ctx.destination);
+      this.sampler = { ctx, out, last: null };
+    }
+    const { ctx, out, last } = this.sampler;
+    last?.stop();
+    void ctx.resume().catch(() => {});
+    out.gain.value = C.sound.volume * LEVEL * (voice ? C.sound.voices * C.sound.voice : C.sound.effects);
+    const source = (this.sampler.last = ctx.createBufferSource());
+    source.buffer = take.buffer;
+    source.connect(out);
+    source.start();
   }
 
   /** Call when the player did something. */
   wake(): void {
     if (document.hidden) return;
     this.ctx ??= this.open();
+    if (this.paused) return void (this.ctx?.state === 'running' && this.ctx.suspend());
     // iPhones have a third state, after a call or another app took the sound away.
     if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
   }
@@ -143,9 +180,8 @@ export class Sound {
       this.out.connect(squash).connect(ctx.destination);
       this.made = ctx.createGain();
       this.tape = ctx.createGain();
-      this.tape.gain.value = LEVEL;
-      this.made.connect(this.out);
-      this.tape.connect(this.out);
+      this.speech = ctx.createGain();
+      for (const bus of [this.made, this.tape, this.speech]) bus.connect(this.out);
       void this.samples.unpack(ctx);
       this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const data = this.noise.getChannelData(0);
@@ -257,7 +293,7 @@ export class Sound {
       soft.frequency.value = dull;
       source.connect(soft).connect(gain);
     } else source.connect(gain);
-    gain.connect(this.place(at, this.tape));
+    gain.connect(this.place(at, name.startsWith('voice-') ? this.speech : this.tape));
     if (into > 0) {
       gain.gain.setValueAtTime(0, from);
       gain.gain.linearRampToValueAtTime(volume * (RECORDED[name] ?? 1), from + 0.008);
@@ -410,7 +446,9 @@ export class Sound {
   /** The volumes as they are in the panel now. */
   private level(): void {
     this.out.gain.value = C.sound.volume;
-    this.made.gain.value = C.sound.made;
+    this.made.gain.value = C.sound.made * C.sound.effects;
+    this.tape.gain.value = LEVEL * C.sound.effects;
+    this.speech.gain.value = LEVEL * C.sound.voices;
   }
 
   /** What builds up and what is made here. */

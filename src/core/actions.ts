@@ -9,5 +9,12 @@ export type Action =
   // The other blade, bare hands and back, or one of the three by name.
   | 'weapon' | 'style' | 'hands' | 'daggers' | 'sword';
 
+/** What sticks do, and keys have to do one by one. */
+export type Step = 'forward' | 'back' | 'left' | 'right';
+
+/** What a player asks of the game and not of her. */
+export const COMMANDS = ['gate', 'lap', 'map', 'help', 'tuning', 'menu'] as const;
+export type Command = (typeof COMMANDS)[number];
+
 /** What the player used last. Decides which buttons the screen names or shows. */
 export type Device = 'keys' | 'pad' | 'touch';
