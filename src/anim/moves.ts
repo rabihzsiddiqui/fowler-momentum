@@ -251,7 +251,7 @@ export const GLIDE = new Move([
   },
 ]);
 /** The somersault of a full one: from where to where she turns over, while the wings lie down as her cape. */
-export const FLIP = [0.23, 0.73] as const;
+export const FLIP = [0.22, 0.71] as const;
 /** Her shape in it. Her arms come down with her knees, and open once when she comes out of it. The turn itself is added to this. */
 export const SOMERSAULT = new Move([
   ...RISE,
@@ -261,19 +261,24 @@ export const SOMERSAULT = new Move([
     armL: [62, 58, 0, 26, 0], armR: [56, 60, 0, 28, 0], legL: [58, 4, 0, 78, 44], legR: [44, 4, 0, 66, 46],
   },
   {
-    t: 0.42,
-    pelvis: [0, 0.95, 0], turn: [14, 0, 0], spine: [40, 0, 0], head: [28, 0, 0],
-    armL: [40, 32, 0, 62, 0], armR: [36, 34, 0, 64, 0], legL: [112, 5, 0, 126, 32], legR: [100, 5, 0, 122, 32],
+    t: 0.41,
+    pelvis: [0, 0.95, 0], turn: [14, 0, 0], spine: [44, 0, 0], head: [30, 0, 0],
+    armL: [40, 34, 0, 60, 0], armR: [36, 36, 0, 62, 0], legL: [116, 5, 0, 130, 36], legR: [106, 5, 0, 126, 36],
   },
   {
-    t: 0.56,
-    pelvis: [0, 0.95, 0], turn: [12, 0, 0], spine: [34, 0, 0], head: [20, 0, 0],
-    armL: [32, 38, 0, 54, 0], armR: [28, 40, 0, 56, 0], legL: [102, 5, 0, 116, 36], legR: [84, 5, 0, 104, 38],
+    t: 0.51,
+    pelvis: [0, 0.95, 0], turn: [12, 0, 0], spine: [34, 0, 0], head: [18, 0, 0],
+    armL: [36, 48, 0, 46, 0], armR: [30, 50, 0, 48, 0], legL: [104, 5, 0, 108, 46], legR: [84, 5, 0, 98, 46],
   },
   {
-    t: 0.69,
-    pelvis: [0, 0.95, 0], turn: [4, 0, 0], spine: [4, 0, 0], head: [4, 0, 0],
-    armL: [16, 74, 0, 18, 0], armR: [6, 72, 0, 20, 0], legL: [40, 4, 0, 44, 36], legR: [16, 4, 0, 38, 44],
+    t: 0.61,
+    pelvis: [0, 0.95, 0], turn: [2, 0, 0], spine: [-4, 0, 0], head: [-6, 0, 0],
+    armL: [26, 80, 0, 16, 0], armR: [16, 78, 0, 18, 0], legL: [30, 3, 0, 22, 56], legR: [6, 3, 0, 24, 56],
+  },
+  {
+    t: 0.7,
+    pelvis: [0, 0.94, 0], turn: [6, 0, 0], spine: [-2, 0, 0], head: [8, 0, 0],
+    armL: [12, 72, 0, 16, 0], armR: [2, 70, 0, 18, 0], legL: [20, 4, 0, 16, 40], legR: [4, 4, 0, 26, 46],
   },
   {
     t: LANDED,
