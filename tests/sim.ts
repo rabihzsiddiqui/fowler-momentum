@@ -1,5 +1,7 @@
 import { Vector3 } from 'three';
 import { TICK } from '../src/core/loop';
+import type { LevelBuilder } from '../src/level/builder';
+import { buildPeak } from '../src/level/peak';
 import { buildPlayground } from '../src/level/playground';
 import { BoxCollider } from '../src/physics/colliders';
 import { CollisionWorld } from '../src/physics/world';
@@ -33,10 +35,18 @@ export class Sim {
     return new Sim(w);
   }
 
-  static playground(): Sim {
+  static level(level: LevelBuilder): Sim {
     const w = new CollisionWorld();
-    for (const c of buildPlayground().colliders) w.add(c);
+    for (const c of level.colliders) w.add(c);
     return new Sim(w);
+  }
+
+  static playground(): Sim {
+    return Sim.level(buildPlayground());
+  }
+
+  static peak(): Sim {
+    return Sim.level(buildPeak());
   }
 
   place(x: number, y: number, z: number, yawDeg = 0): this {
