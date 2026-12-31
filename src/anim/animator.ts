@@ -128,7 +128,7 @@ export class Animator {
   /** A jump on her wings. */
   private readonly soar = new Soar();
   /** Slides and rolls. */
-  private readonly low = new Low();
+  private readonly low: Low;
   private readonly away = new Vector3();
   /** The foot that catches a wall last. */
   private second: 0 | 1 = 0;
@@ -160,6 +160,14 @@ export class Animator {
     this.scratch = new Pose(this.sk);
     this.scratchB = new Pose(this.sk);
     this.ragdoll = new Ragdoll(this.sk);
+    const model = new ModelSpace(this.sk);
+    const pose = new Pose(this.sk);
+    this.low = new Low((keys) => {
+      data.clips.Idle_Bolt.sample(0, pose);
+      this.poser.write(keys, pose);
+      model.solve(pose);
+      return lowest(data.hull, model);
+    });
   }
 
   /** Her feet in this picture, left and right: whether they stand on something, and where the ankles are in the world. */
@@ -447,7 +455,7 @@ export class Animator {
     const crouch = c.state === 'squat' ? C.blend.crouch : 0;
     this.body.drive(dt, localStep, view.speed, yawRate, grounded ? c.grade() : 0, grounded, crouch, this.gait.fast, planted);
     // In a second jump her arms go their own quiet way.
-    this.body.apply(this.pose, this.gait, this.source === 'run' ? 1 : 0, this.soar.on ? 0.2 : 1);
+    this.body.apply(this.pose, this.gait, this.source === 'run' ? 1 - this.rising : 0, this.soar.on ? 0.2 : 1);
     this.brace(this.source === 'air' && !this.soar.on ? -view.vel.y : 0, dt);
     this.model.solve(this.pose);
 
@@ -567,12 +575,12 @@ export class Animator {
     } else if (this.fuses(c)) {
       if (this.source !== 'fuse') this.use('fuse', C.blend.strike);
     } else if (GROUNDED.has(state) && this.source !== 'run' && this.source !== 'settle') {
-      const low = this.source === 'slide' || this.source === 'roll';
+      const low = this.source === 'slide' ? C.blend.slideOut : this.source === 'roll' ? C.blend.low : 0;
       if (low && state === 'ground') this.low.leave();
       // Out of a trick on the foot that is in front.
       const front = this.source === 'slide' || (this.source === 'trick' && (c.trick?.kind === 'vault' || c.trick?.kind === 'kong')) ? 1 : 0;
       if (c.speed > 1.5) this.gait.stepInto((this.side === 1 ? front : 1 - front) as 0 | 1);
-      this.use('run', FIGHT.has(this.source) ? C.blend.strikeOut : low ? C.blend.low : C.blend.trickOut);
+      this.use('run', FIGHT.has(this.source) ? C.blend.strikeOut : low || C.blend.trickOut);
     }
   }
 
@@ -685,15 +693,13 @@ export class Animator {
   private lying = 0;
   /** How much of getting up from a slide or a roll is left, 1 to 0. */
   private rising = 0;
-  /** Slides and rolls: whatever part of her is lowest rests on the ground, no more and no less. */
+  /** Falls and the sliding kick: whatever part of her is lowest rests on the ground, no more and no less. `Low` does the same for slides and rolls. */
   private rest(c: Character, dt: number): void {
-    const flat = (LYING.has(this.source) || (c.state === 'rush' && c.fight.strike?.rush === 'slide')) && c.ground.on;
-    // Getting up, she keeps the ground until she runs.
-    const down = flat ? 1 : c.ground.on && this.source === 'run' ? this.rising : 0;
-    this.lying += (down - this.lying) * damp(0.03, dt);
+    const flat = (this.source === 'rise' || this.source === 'down' || (c.state === 'rush' && c.fight.strike?.rush === 'slide')) && c.ground.on;
+    this.lying += ((flat ? 1 : 0) - this.lying) * damp(0.03, dt);
     this.lift = 0;
     if (this.lying < 0.01) return;
-    this.lift = (clamp(-lowest(this.data.hull, this.model), -0.3, 0.3) + (this.source === 'roll' ? this.low.hop : 0)) * this.lying;
+    this.lift = clamp(-lowest(this.data.hull, this.model), -0.3, 0.3) * this.lying;
   }
 
   /** Hands and feet against a wall she met head on. */

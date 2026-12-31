@@ -1,137 +1,203 @@
 import { C } from '../config';
-import { TAU, clamp, damp, lerp, saturate, smooth, smoothstep } from '../core/math';
-import { DIVE_ROLL, DIVE_TURN, HIP_RISE, HIP_SLIDE, KNEE_RISE, KNEE_SLIDE, ROLL_RISE, SHOULDER_ROLL, SHOULDER_TURN } from './lowMoves';
-import { type Move, sampleChain } from './poser';
-import { type Mood, Weight } from './weight';
+import { TAU, clamp, damp, saturate, smooth, smoothstep } from '../core/math';
+import { DIVE_ROLL, HIP_SLIDE, SHOULDER_ROLL, SIDE_SLIDE, SLIDE_RISE } from './lowMoves';
+import { type Key, Move, newChannels, sampleChain } from './poser';
 
 export type LowKind = 'slide' | 'roll';
 
-/** Her hips lead, her forearms come last (s). */
-const CHAIN = { hips: 0.02, torso: 0.01, arm: 0, forearm: -0.03 } as const;
+/** Her hips lead, her arms and forearms trail behind (s). */
+const CHAIN = { hips: 0.01, torso: 0, arm: -0.015, forearm: -0.035 } as const;
+/** Channel of the height of her hips. */
+const HEIGHT = 1;
+/** Steps in which the ground under a move is felt out (s). */
+const STEP = 1 / 240;
 
-interface Slide {
-  down: Move;
-  up: Move;
-}
-interface Roll {
-  over: Move;
-  turn: readonly (readonly [number, number])[];
-  /** Height of the jump into it, 1 is the one in the config. */
-  hop: number;
-}
-const SLIDES: readonly Slide[] = [{ down: HIP_SLIDE, up: HIP_RISE }, { down: KNEE_SLIDE, up: KNEE_RISE }];
-const ROLLS: readonly Roll[] = [{ over: SHOULDER_ROLL, turn: SHOULDER_TURN, hop: 0.3 }, { over: DIVE_ROLL, turn: DIVE_TURN, hop: 1 }];
+/**
+ * Key poses as curves whose speed and acceleration never jump. The ones of a strike rest for a moment at every
+ * turning point, which is right for a blow and wrong for something that rolls.
+ */
+export class Flow {
+  readonly end: number;
+  private readonly times: number[];
+  private readonly values: Float32Array[];
+  private readonly slopes: Float32Array[];
 
-/** Slides and rolls. There are two of each, and they take turns. The springs of a fight carry her from key to key. */
+  constructor(keys: readonly Key[]) {
+    const move = new Move(keys);
+    const T = (this.times = keys.map((k) => k.t));
+    this.values = T.map((t) => move.sample(t, newChannels()));
+    this.slopes = T.map(() => newChannels());
+    this.end = T[T.length - 1];
+    const n = T.length;
+    const size = this.values[0].length;
+    // The slopes at the keys that make the second derivative continuous. She comes to rest at both ends.
+    const upper = new Float64Array(n);
+    const right = new Float64Array(n);
+    for (let c = 0; c < size; c++) {
+      const v = (i: number) => this.values[i][c];
+      upper[0] = right[0] = 0;
+      for (let i = 1; i < n - 1; i++) {
+        const [a, b] = [1 / (T[i] - T[i - 1]), 1 / (T[i + 1] - T[i])];
+        const m = 2 * (a + b) - a * upper[i - 1];
+        upper[i] = b / m;
+        right[i] = (3 * (a * a * (v(i) - v(i - 1)) + b * b * (v(i + 1) - v(i))) - a * right[i - 1]) / m;
+      }
+      this.slopes[n - 1][c] = 0;
+      for (let i = n - 2; i > 0; i--) this.slopes[i][c] = right[i] - upper[i] * this.slopes[i + 1][c];
+      this.slopes[0][c] = 0;
+    }
+  }
+
+  sample(t: number, out: Float32Array): Float32Array {
+    const T = this.times;
+    const last = T.length - 1;
+    t = clamp(t, T[0], T[last]);
+    let i = 0;
+    while (i < last - 1 && t > T[i + 1]) i++;
+    const h = T[i + 1] - T[i];
+    const u = (t - T[i]) / h;
+    const [u2, u3] = [u * u, u * u * u];
+    const [a, b, p, q] = [this.values[i], this.values[i + 1], this.slopes[i], this.slopes[i + 1]];
+    for (let c = 0; c < out.length; c++) {
+      out[c] = (2 * u3 - 3 * u2 + 1) * a[c] + (u3 - 2 * u2 + u) * h * p[c] + (3 * u2 - 2 * u3) * b[c] + (u3 - u2) * h * q[c];
+    }
+    return out;
+  }
+}
+
+/** A move together with the height at which she lies on the ground at each of its moments. */
+class Grounded {
+  private readonly flow: Flow;
+  private height: Float32Array | null = null;
+  private made = '';
+
+  /** `hop` is how much of the jump in the config it has. */
+  constructor(keys: readonly Key[], private readonly hop = 0) {
+    this.flow = new Flow(keys);
+  }
+
+  get end(): number {
+    return this.flow.end;
+  }
+
+  /** `unit` is how many seconds the time from 0 to 1 takes. */
+  sample(t: number, unit: number, lowest: Lowest, out: Float32Array): Float32Array {
+    const made = `${unit} ${C.low.hop} ${C.low.round}`;
+    if (this.made !== made) {
+      this.made = made;
+      this.height = this.feel(unit, lowest);
+    }
+    this.pose(t, unit, out);
+    const at = clamp(t / STEP, 0, this.height!.length - 1.001);
+    const i = Math.floor(at);
+    out[HEIGHT] += this.height![i] + (this.height![i + 1] - this.height![i]) * (at - i);
+    return out;
+  }
+
+  private pose(t: number, unit: number, out: Float32Array): void {
+    sampleChain(this.flow, (offset) => (t + offset) / unit, CHAIN, out);
+  }
+
+  /**
+   * What touches the ground changes from hand to shoulder to hip to foot. Taken as it comes, that would throw her
+   * up and down at every change, so the way of her hips is rounded off over the time around it.
+   */
+  private feel(unit: number, lowest: Lowest): Float32Array {
+    const keys = newChannels();
+    const n = Math.ceil((this.end * unit) / STEP) + 2;
+    const raw = Float32Array.from({ length: n }, (_, i) => {
+      this.pose(i * STEP, unit, keys);
+      return -lowest(keys);
+    });
+    const wide = Math.max(1e-4, C.low.round);
+    const reach = Math.ceil((3 * wide) / STEP);
+    return raw.map((_, i) => {
+      let [sum, all] = [0, 0];
+      for (let k = -reach; k <= reach; k++) {
+        const w = Math.exp(-0.5 * ((k * STEP) / wide) ** 2);
+        sum += w * raw[clamp(i + k, 0, n - 1)];
+        all += w;
+      }
+      const u = (i * STEP) / unit;
+      return sum / all + this.hop * C.low.hop * Math.sin(Math.PI * saturate(u / 0.42)) ** 2;
+    });
+  }
+}
+
+/** Height of the lowest point of her body in a pose. */
+type Lowest = (keys: Float32Array) => number;
+
+/** Slides and rolls. There are two of each, and they take turns. */
 export class Low {
+  private readonly slides = [new Grounded(HIP_SLIDE), new Grounded(SIDE_SLIDE)];
+  private readonly rolls = [new Grounded(SHOULDER_ROLL), new Grounded(DIVE_ROLL, 1)];
+  private readonly up = new Grounded(SLIDE_RISE);
   /** Which of the two comes next. */
   private readonly next = { slide: 0, roll: 0 };
   private kind: LowKind = 'slide';
   private which = 0;
   private time = 0;
   /** Seconds since she got up again. */
-  private up = 9;
+  private since = 9;
   private lean = 0;
-  private readonly weight = new Weight();
-  /** How far off the ground a dive takes her right now (m). */
-  hop = 0;
+
+  constructor(private readonly lowest: Lowest) {}
 
   start(kind: LowKind): void {
     this.kind = kind;
     this.which = this.next[kind];
     this.next[kind] = 1 - this.which;
-    this.time = this.lean = this.hop = 0;
-    this.up = 9;
-    this.weight.begin(0, false);
+    this.time = this.lean = 0;
+    this.since = 9;
   }
 
   /** She gets up and runs on. */
   leave(): void {
-    this.up = 0;
-    this.hop = 0;
+    this.since = 0;
   }
 
   /** `turning` is how fast her way bends to the left (rad/s). */
   update(speed: number, turning: number, dt: number, out: Float32Array): void {
-    const start = this.time;
     this.time += dt;
-    const { kind } = this;
-    const aim = clamp(turning * speed * 1.1, -1, 1) * C.low.lean;
-    const before = this.lean;
-    this.lean += (aim - before) * damp(0.07, dt);
-    if (kind === 'slide') {
-      const { down } = SLIDES[this.which];
-      const fast = smoothstep(5, 13, speed);
-      this.weight.run(this.time, (t, keys) => {
-        sampleChain(down, (offset) => t + offset, CHAIN, keys);
-        const f = clamp((t - start) / Math.max(dt, 1e-5), 0, 1);
-        this.ride(keys, t, fast, lerp(before, this.lean, f));
-      }, (t, m) => mood(smoothstep(0.1, 0.3, t), m), out);
-      return;
+    if (this.kind === 'roll') this.rolls[this.which].sample(this.time, Math.max(0.05, C.roll.time), this.lowest, out);
+    else {
+      this.slides[this.which].sample(this.time, 1, this.lowest, out);
+      this.lean += (clamp(turning * speed * 1.1, -1, 1) * C.low.lean - this.lean) * damp(0.12, dt);
+      this.glide(out);
     }
-    const long = Math.max(0.05, C.roll.time);
-    const { over, turn, hop } = ROLLS[this.which];
-    this.weight.run(this.time, (t, keys) => sampleChain(over, (offset) => (t + offset) / long, CHAIN, keys), (_, m) => mood(0.5, m), out);
-    const u = this.time / long;
-    out[3] += around(turn, u);
-    this.hop = C.low.hop * hop * Math.sin(Math.PI * saturate((u - 0.02) / 0.32));
   }
 
-  /** Stone under her, wind in her face and the curve she takes: a long slide never stands still. */
-  private ride(keys: Float32Array, t: number, fast: number, lean: number): void {
-    const much = C.low.sway * smoothstep(0.12, 0.4, t);
-    const slow = Math.sin(t * TAU * 0.9);
-    const other = Math.sin(t * TAU * 1.37 + 1);
-    const rough = (Math.sin(t * TAU * 7.3) + Math.sin(t * TAU * 11.1 + 2)) * fast * much;
-    keys[3] += -9 * fast + (2.5 * slow + 0.5 * rough) * much;
-    keys[4] += 3 * other * much;
-    keys[5] += lean * 0.7;
-    keys[6] += (3 * other - 0.6 * rough) * much;
-    keys[8] += lean * 0.4;
-    keys[9] += 7 * fast - 2.5 * slow * much;
-    keys[11] -= lean * 0.6;
-    // The arm on the inside goes down, the other one up.
-    keys[12] += 7 * slow * much;
-    keys[13] += 6 * other * much - lean * 0.9;
-    keys[17] += 8 * other * much;
-    keys[18] += 7 * slow * much + lean * 0.9;
-    keys[27] += 2.5 * other * much;
-    keys[30] += (4 * slow + 0.8 * rough) * much;
+  /** A long slide breathes a little and leans into the curve. */
+  private glide(keys: Float32Array): void {
+    const t = this.time;
+    const much = C.low.sway * smoothstep(0.2, 0.6, t);
+    const slow = Math.sin(t * TAU * 0.45);
+    const other = Math.sin(t * TAU * 0.31 + 1);
+    keys[3] += 1.6 * slow * much;
+    keys[5] += this.lean * 0.6;
+    keys[6] += 1.4 * other * much;
+    keys[8] += this.lean * 0.4;
+    keys[9] -= 1.6 * slow * much;
+    keys[11] -= this.lean * 0.6;
+    keys[12] += 2.5 * other * much;
+    keys[17] += 3 * slow * much;
+    keys[18] += 2 * other * much;
   }
 
   /** Getting up reaches into the run. Returns how much of it is left. */
   rise(dt: number, out: Float32Array): number {
-    if (this.up > 1) return 0;
-    this.up += dt;
-    const move = this.kind === 'roll' ? ROLL_RISE : SLIDES[this.which].up;
-    const long = Math.max(0.02, C.low.rise * (this.kind === 'roll' ? 0.7 : 1));
-    const left = 1 - smooth(saturate((this.up / long - 0.3) / 0.7));
-    if (left <= 0) this.up = 9;
-    else move.sample((this.up / long) * move.end, out);
+    if (this.since > 1) return 0;
+    this.since += dt;
+    let long = Math.max(0.02, C.low.rise);
+    if (this.kind === 'roll') {
+      // The rest of the same curve, so nobody can see where the roll ends.
+      const unit = Math.max(0.05, C.roll.time);
+      this.time += dt;
+      this.rolls[this.which].sample(this.time, unit, this.lowest, out);
+      long = 0.5 * unit;
+    } else this.up.sample((this.since / long) * this.up.end, 1, this.lowest, out);
+    const left = 1 - smooth(saturate((this.since / long - 0.25) / 0.75));
+    if (left <= 0) this.since = 9;
     return left;
   }
-}
-
-function around(turn: Roll['turn'], u: number): number {
-  const last = turn.length - 1;
-  if (u >= turn[last][0]) return turn[last][1];
-  let i = 0;
-  while (i < last - 1 && u > turn[i + 1][0]) i++;
-  const [a, b] = [turn[i], turn[i + 1]];
-  const h = b[0] - a[0];
-  const s = (b[1] - a[1]) / h;
-  const at = (p: number, q: number) => (turn[q][1] - turn[p][1]) / (turn[q][0] - turn[p][0]);
-  const m0 = (i > 0 ? at(i - 1, i + 1) : s) * h;
-  const m1 = (i + 2 <= last ? at(i, i + 2) : s * 0.4) * h;
-  const f = clamp((u - a[0]) / h, 0, 1);
-  const [f2, f3] = [f * f, f * f * f];
-  return (2 * f3 - 3 * f2 + 1) * a[1] + (f3 - 2 * f2 + f) * m0 + (3 * f2 - 2 * f3) * b[1] + (f3 - f2) * m1;
-}
-
-/** Firm on the way down, softer once she is there. */
-function mood(soft: number, m: Mood): void {
-  m.drive = lerp(0.95, 0.6, soft);
-  m.tension = lerp(1.6, 1.05, soft);
-  m.pin = 0;
-  m.arm = 2;
 }

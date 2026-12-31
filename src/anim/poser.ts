@@ -235,7 +235,7 @@ function alongArc({ times: T, points: P }: Arc, t: number, out: Float32Array, o:
 
 const _part = new Float32Array(CHANNELS);
 /** Samples a move with every link of the kinetic chain at its own time. `at` turns seconds into key time. */
-export function sampleChain(m: Move, at: (offset: number) => number, chain: Chain, out: Float32Array): Float32Array {
+export function sampleChain(m: Pick<Move, 'sample'>, at: (offset: number) => number, chain: Chain, out: Float32Array): Float32Array {
   m.sample(at(chain.arm), out);
   const take = (offset: number, ...ranges: [number, number][]) => {
     m.sample(at(offset), _part);
