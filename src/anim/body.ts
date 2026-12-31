@@ -82,8 +82,16 @@ export class BodyLayer {
     this.bend.update(crouch, C.land.kneeHalflife, dt);
   }
 
-  /** Adds everything to the pose. The feet are pinned afterwards, so hips can move freely here. `loose` is how much her arms trail. */
-  apply(pose: Pose, gait: Locomotion, amount: number, loose = 1): void {
+  /** How far her spine turns her head into a turn. */
+  get glance(): number {
+    return this.look.x * 0.35;
+  }
+
+  /**
+   * Adds everything to the pose. The feet are pinned afterwards, so hips can move freely here. `loose` is how much her arms trail,
+   * `led` how much of her head is left to `Gaze`.
+   */
+  apply(pose: Pose, gait: Locomotion, amount: number, loose = 1, led = 0): void {
     const { b } = this.sk;
     const t = C.twist;
     const run = gait.run * amount;
@@ -108,11 +116,11 @@ export class BodyLayer {
     for (const [bone, w] of [[b.spine_01, 0.3], [b.spine_02, 0.35], [b.spine_03, 0.35]] as const) {
       add(pose, bone, Z, this.tiltZ.x * chest * w);
       add(pose, bone, X, Math.max(0, this.tiltX.x) * chest * w * 0.5);
-      add(pose, bone, UP, this.look.x * 0.35 * w);
+      add(pose, bone, UP, this.glance * w);
     }
     // The head turns into the corner and rolls back towards the horizon.
-    add(pose, b.neck_01, UP, this.look.x * 0.35);
-    add(pose, b.head, UP, this.look.x * 0.4);
+    add(pose, b.neck_01, UP, this.look.x * 0.35 * (1 - led));
+    add(pose, b.head, UP, this.look.x * 0.4 * (1 - led));
     add(pose, b.head, Z, -this.tiltZ.x * 0.45);
     add(pose, b.head, X, -this.tiltX.x * 0.4);
 
