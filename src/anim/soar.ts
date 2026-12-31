@@ -1,92 +1,136 @@
 import { C } from '../config';
-import { TAU, clamp, damp, lerp, saturate, smoothstep } from '../core/math';
+import { DEG, TAU, clamp, damp, lerp, saturate, smooth, smoothstep } from '../core/math';
 import { type Lift, timeToFall, timeToRise } from '../sim/jump';
-import { GATHERED, LANDED, SOAR, TOP } from './moves';
-import { sampleChain } from './poser';
+import { FLIP, GATHERED, GLIDE, LANDED, SOMERSAULT, TOP } from './moves';
+import { mixChannels, newChannels, sampleChain } from './poser';
 import { type Mood, Weight } from './weight';
 
 /** Her hips lead, her forearms come last (s). */
 const CHAIN = { hips: 0.03, torso: 0.015, arm: 0, forearm: -0.025 } as const;
-/** How much slower or faster than drawn the keys may run. */
+/** How much slower or faster than drawn the keys may run. A somersault never slows down to a hover. */
 const SLOW = 0.3;
+const TURNING = 0.8;
 const FAST = 2.6;
 /** In a long fall she waits here, until the ground is this close (s). */
 const FALLING = 0.68;
 const NEAR = 0.2;
+/** She only turns over when she has this long until the ground (s). */
+const ROOM = 0.42;
+/** What she turns around, seen from her hips: up and forward (m). */
+const [ABOVE, AHEAD] = [0.19, 0.06];
+
+/** What the physics is doing. `gather` is the time until the beat, `drop` the way down to the ground. */
+export interface Flight {
+  gather: number;
+  vy: number;
+  drop: number;
+  lift: Lift;
+  /** The button was held for the whole jump. */
+  full: boolean;
+}
 
 /**
  * Her body in the second jump. The keys run with the physics: the top of them is the top of her jump and the last one
- * is the ground, wherever that is. Between them her muscles let go, so that arms, legs and chest swing on by their
- * own weight and never stop in a pose.
+ * is the ground, wherever that is. A full jump turns her over once while her wings become the cape again. In a light
+ * one she only opens her arms in one wide circle and lets herself down.
  */
 export class Soar {
   on = false;
   /** Place in the keys (s). */
   at = 0;
+  /** She turns over in this one. */
+  flips = false;
+  /** How far around she is (degrees). */
+  turned = 0;
   private time = 0;
+  /** 0 to 1: how much of the somersault is in her shape. */
+  private tuck = 0;
+  private asked = false;
   /** 0 to 1: how much a long fall holds the keys up. */
   private idle = 0;
   private readonly weight = new Weight();
+  private readonly other = newChannels();
 
   start(): void {
     // Once more in the air: she goes on from what she is doing.
     this.weight.begin(0, this.on);
     this.on = true;
-    this.at = this.time = this.idle = 0;
+    this.flips = this.asked = false;
+    this.at = this.time = this.idle = this.tuck = this.turned = 0;
   }
 
   stop(): void {
     this.on = false;
   }
 
-  /** `gather` is the time until the beat, `drop` the way down to the ground. */
-  update(gather: number, vy: number, drop: number, lift: Lift, dt: number, out: Float32Array): void {
+  update({ gather, vy, drop, lift, full }: Flight, dt: number, out: Float32Array): void {
     const from = this.at;
     let to: number;
     if (gather > 0) to = GATHERED * clamp(1 - gather / Math.max(C.wings.open, 1e-3), 0, 1);
     else {
+      const up = timeToRise(vy, lift);
       const rising = vy > 0 && from < TOP;
-      const left = rising ? timeToRise(vy, lift) : timeToFall(vy, drop, lift);
-      const rate = clamp(((rising ? TOP : LANDED) - from) / Math.max(left, 1e-3), SLOW, FAST);
+      if (full && !this.asked) {
+        this.asked = true;
+        // From the top she falls what she still rises and what is below her now.
+        this.flips = up + timeToFall(0, drop + (Math.max(0, vy) * up) / 2, lift) > ROOM;
+      }
+      const left = rising ? up : timeToFall(vy, drop, lift);
+      const rate = clamp(((rising ? TOP : LANDED) - from) / Math.max(left, 1e-3), this.flips && from < FLIP[1] ? TURNING : SLOW, FAST);
       to = Math.max(from, GATHERED) + dt * rate;
-      const far = !rising && left > NEAR;
-      if (far) to = Math.min(to, Math.max(from, FALLING));
-      this.idle += ((far ? saturate((0.75 - (to - from) / Math.max(dt, 1e-5)) / 0.45) : 0) - this.idle) * damp(0.07, dt);
+      // The turn itself needs no ground. She waits when it is over.
+      const wait = this.flips ? FLIP[1] : FALLING;
+      const far = !rising && left > NEAR * (LANDED - wait) / (LANDED - FALLING);
+      if (far) to = Math.min(to, Math.max(from, wait));
+      this.idle += ((far ? saturate((0.75 - (to - from) / Math.max(dt, 1e-5)) / 0.45) : 0) - this.idle) * damp(0.12, dt);
     }
     to = Math.min(LANDED, Math.max(from, to));
     this.at = to;
     const start = this.time;
     this.time += dt;
-    const { idle } = this;
+    const { idle, tuck, other } = this;
+    this.tuck = this.flips ? Math.min(1, tuck + dt / 0.07) : 0;
     this.weight.run(this.time, (t, keys) => {
-      const u = lerp(from, to, clamp((t - start) / Math.max(dt, 1e-5), 0, 1));
-      sampleChain(SOAR, (offset) => u + offset, CHAIN, keys);
-      tread(keys, t, idle);
+      const f = clamp((t - start) / Math.max(dt, 1e-5), 0, 1);
+      const at = (offset: number) => lerp(from, to, f) + offset;
+      sampleChain(GLIDE, at, CHAIN, keys);
+      const share = smooth(lerp(tuck, this.tuck, f));
+      if (share > 0) mixChannels(keys, sampleChain(SOMERSAULT, at, CHAIN, other), share);
+      drift(keys, t, idle);
     }, (_, m) => mood(this.at, m), out);
+    this.turned = this.flips ? 360 * smooth(saturate((to - FLIP[0]) / (FLIP[1] - FLIP[0]))) : 0;
+    this.turnOver(out);
+  }
+
+  /** Around her middle, and not around her hips. */
+  private turnOver(keys: Float32Array): void {
+    if (this.turned <= 0) return;
+    const [s, c] = [Math.sin(this.turned * DEG), Math.cos(this.turned * DEG)];
+    keys[1] += ABOVE - (ABOVE * c - AHEAD * s);
+    keys[2] += AHEAD - (AHEAD * c + ABOVE * s);
+    keys[3] += this.turned;
   }
 }
 
-/** A long way down: she keeps her balance with arms and legs. */
-function tread(keys: Float32Array, t: number, much: number): void {
+/** A long way down: she sways a little, slowly, and her arms stay where they are. */
+function drift(keys: Float32Array, t: number, much: number): void {
   if (much <= 0) return;
-  const [a, b] = [Math.sin(t * TAU * 1.5) * much, Math.cos(t * TAU * 1.5) * much];
-  keys[4] += 5 * a;
-  keys[7] -= 6 * a;
-  keys[12] += 16 * a;
-  keys[13] += 8 * b;
-  keys[17] -= 16 * a;
-  keys[18] += 8 * b;
-  keys[22] -= 17 * a;
-  keys[25] += 12 * b;
-  keys[27] += 17 * a;
-  keys[30] -= 12 * b;
+  const [a, b] = [Math.sin(t * TAU * 0.55) * much, Math.cos(t * TAU * 0.55) * much];
+  keys[4] += 4 * a;
+  keys[7] -= 3 * a;
+  keys[13] += 2 * b;
+  keys[18] -= 2 * b;
+  keys[22] -= 6 * a;
+  keys[25] += 5 * b;
+  keys[27] += 6 * a;
+  keys[30] -= 5 * b;
 }
 
-/** Tense for the gather and the beat, loose over the top, and ready for the ground. */
+/** Tense for the gather and the beat, softer after it. Never so loose that anything swings back and forth. */
 function mood(at: number, m: Mood): void {
-  const loose = smoothstep(0.12, 0.24, at) * (1 - smoothstep(0.66, 0.78, at));
-  m.drive = lerp(1, 0.55, loose);
-  m.tension = lerp(1.5, 0.95, loose);
-  m.pin = 0;
+  const soft = smoothstep(0.12, 0.24, at) * (1 - smoothstep(0.66, 0.78, at));
+  m.drive = lerp(1, 0.85, soft);
+  m.tension = lerp(1.5, 1.1, soft);
+  m.pin = 6;
   m.arm = 2;
 }

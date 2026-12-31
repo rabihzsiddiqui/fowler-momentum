@@ -365,7 +365,7 @@ export class Animator {
       this.leap(view);
       if (this.soar.on) {
         const { keys } = this;
-        this.soar.update(c.gather, view.vel.y, this.dropBelow(world, view.pos), c.lift, dt, keys);
+        this.soar.update({ gather: c.gather, vy: view.vel.y, drop: this.dropBelow(world, view.pos), lift: c.lift, full: c.full }, dt, keys);
         this.poser.write(keys, this.scratch.copy(this.pose));
         this.pose.blend(this.scratch, C.wings.leap);
       }
@@ -430,7 +430,8 @@ export class Animator {
     // Body layers
     const crouch = c.state === 'squat' ? C.blend.crouch : 0;
     this.body.drive(dt, localStep, view.speed, yawRate, grounded ? c.grade() : 0, grounded, crouch, this.gait.fast, planted);
-    this.body.apply(this.pose, this.gait, this.source === 'run' ? 1 : 0);
+    // In a second jump her arms go their own quiet way.
+    this.body.apply(this.pose, this.gait, this.source === 'run' ? 1 : 0, this.soar.on ? 0.2 : 1);
     this.brace(this.source === 'air' ? -view.vel.y : 0, dt);
     this.model.solve(this.pose);
 

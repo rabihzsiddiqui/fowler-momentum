@@ -82,8 +82,8 @@ export class BodyLayer {
     this.bend.update(crouch, C.land.kneeHalflife, dt);
   }
 
-  /** Adds everything to the pose. The feet are pinned afterwards, so hips can move freely here. */
-  apply(pose: Pose, gait: Locomotion, amount: number): void {
+  /** Adds everything to the pose. The feet are pinned afterwards, so hips can move freely here. `loose` is how much her arms trail. */
+  apply(pose: Pose, gait: Locomotion, amount: number, loose = 1): void {
     const { b } = this.sk;
     const t = C.twist;
     const run = gait.run * amount;
@@ -125,12 +125,13 @@ export class BodyLayer {
     add(pose, b.neck_01, X, (z * 0.6 - y * 0.6) * 0.5 * o.head);
     add(pose, b.head, X, (z * 0.6 - y * 0.6) * 0.5 * o.head);
     add(pose, b.head, Z, -x * 0.4 * o.head);
+    const arms = o.arms * loose;
     for (const side of [1, -1]) {
       const arm = side > 0 ? b.upperarm_l : b.upperarm_r;
       const fore = side > 0 ? b.lowerarm_l : b.lowerarm_r;
-      add(pose, arm, Z, side * y * 1.1 * o.arms + x * 0.7 * o.arms);
-      add(pose, arm, X, -z * 1.2 * o.arms);
-      add(pose, fore, X, -y * 0.5 * o.arms);
+      add(pose, arm, Z, side * y * 1.1 * arms + x * 0.7 * arms);
+      add(pose, arm, X, -z * 1.2 * arms);
+      add(pose, fore, X, -y * 0.5 * arms);
     }
 
     // Knees bend, the trunk folds over them.
