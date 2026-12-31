@@ -1,7 +1,9 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { COLS, HALF, ROWS, SEWN } from '../src/anim/capeCut';
+import { LANDED, TOP } from '../src/anim/moves';
+import { newChannels } from '../src/anim/poser';
 import type { ModelSpace, Skeleton } from '../src/anim/skeleton';
+import { Soar } from '../src/anim/soar';
 import { Wings, track } from '../src/anim/wings';
 import { C } from '../src/config';
 import { TICK } from '../src/core/loop';
@@ -13,33 +15,21 @@ const skeleton = { b: { spine_03: 0 }, parents: [-1], restPos: [CHEST] } as unkn
 const model = { rot: [new Quaternion()], pos: [CHEST] } as unknown as ModelSpace;
 const still = { model, position: new Vector3(), rotation: new Quaternion(), velocity: new Vector3() };
 
-/** A cape that hangs straight down her back. */
-function hanging(): Float64Array {
-  const out = new Float64Array(HALF * 2 * 3);
-  for (const k of [0, 1]) {
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) out.set([(k ? -1 : 1) * (0.02 + c * 0.05), 1.4 - r * 0.06, -0.15], (k * HALF + r * COLS + c) * 3);
-  }
-  return out;
-}
-
-/** One flap, frame by frame. `each` gets what is drawn. */
-function flap(fps: number, each: (w: Wings, shown: Float64Array, t: number) => void, world = new CollisionWorld(), until = 1): Wings {
+/** One flap, frame by frame. */
+function flap(fps: number, each: (w: Wings, t: number) => void, world = new CollisionWorld(), until = 1): Wings {
   const w = new Wings(skeleton);
   w.flap();
   for (let i = 1; i <= until * fps; i++) {
-    const shown = hanging();
-    w.update(still, shown, world, 1 / fps);
-    each(w, shown, i / fps);
+    w.update(still, world, 1 / fps);
+    each(w, i / fps);
   }
   return w;
 }
 
 const whole = () => C.wings.open + C.wings.beat + C.wings.hold + C.wings.fold;
-const furthest = (a: Float64Array, b: Float64Array, from = 0) => {
-  let most = 0;
-  for (let i = from; i < a.length; i += 3) most = Math.max(most, Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2]));
-  return most;
-};
+/** How far every feather is on its way from the cape to the wing. */
+const morphs = (w: Wings) => w.quills.map((_, i) => (w.out ? w.looks[i * 4 + 3] : 0));
+const step = (a: readonly number[], b: readonly number[]) => Math.max(...a.map((x, i) => Math.abs(x - b[i])));
 
 describe('Her wings', () => {
   it('follow a curve that never swings past its keys', () => {
@@ -56,7 +46,7 @@ describe('Her wings', () => {
     const turns: number[] = [];
     let before = NaN;
     let way = 0;
-    flap(120, (w, _, t) => {
+    flap(120, (w, t) => {
       if (!w.open) return;
       const [, shoulder, , , tip] = w.joints[0].now;
       const angle = Math.atan2(tip.y - shoulder.y, tip.x - shoulder.x);
@@ -68,28 +58,50 @@ describe('Her wings', () => {
     expect(turns).toEqual([1, -1]);
   });
 
-  it('turn back into exactly the cape that was there, without a jump on the way', () => {
-    const rest = hanging();
-    let before = rest;
-    const w = flap(120, (wings, shown, t) => {
-      // The seam at her neck stays where it is all the time.
-      for (const k of [0, 1]) for (let i = 0; i < SEWN * COLS * 3; i++) expect(shown[k * HALF * 3 + i]).toBe(rest[k * HALF * 3 + i]);
-      // They snap open, and the hem has almost three metres to go.
-      expect(furthest(shown, before)).toBeLessThan(0.5);
-      if (t > whole() - 0.02) expect(furthest(shown, before)).toBeLessThan(0.03);
-      before = shown.slice();
-      if (t > whole()) {
-        expect([wings.open, wings.melt]).toEqual([0, 0]);
-        expect(furthest(shown, rest)).toBe(0);
+  it('are made of the whole cape, without a hole', () => {
+    const { quills } = new Wings(skeleton);
+    for (const side of [1, -1]) {
+      for (let y = 0.04; y <= 1; y += 0.01) {
+        for (let x = 0; x <= 1; x += 0.01) {
+          expect(quills.some((q) => q.side === side && x >= q.piece[0] && x <= q.piece[1] && y >= q.piece[2] && y <= q.piece[3])).toBe(true);
+        }
       }
+    }
+  });
+
+  it('grow out of the cape and turn back into it, feather by feather and without a jump', () => {
+    let before = morphs(new Wings(skeleton));
+    let mixed = 0;
+    const w = flap(120, (wings, t) => {
+      const now = morphs(wings);
+      expect(step(now, before)).toBeLessThan(0.36);
+      // Cape above and wing below at the same time.
+      if (t > whole() - C.wings.fold && Math.min(...now) < 0.05 && Math.max(...now) > 0.8) mixed += 1 / 120;
+      // All of them are wings through most of the beat, until they fold.
+      if (t > C.wings.open + 0.05 && t < whole() - C.wings.fold) expect(Math.min(...now)).toBeGreaterThan(0.999);
+      if (t > whole() - 0.02) expect(Math.max(...now)).toBeLessThan(0.05);
+      before = now;
     });
-    expect(w.open).toBe(0);
+    expect(mixed).toBeGreaterThan(0.04);
+    expect([w.out, w.open]).toEqual([false, 0]);
+  });
+
+  it('keep the size of every feather while they fold', () => {
+    const first: number[] = [];
+    flap(120, (w, t) => {
+      if (!w.out || t < C.wings.open) return;
+      w.quills.forEach((_, i) => {
+        const long = Math.hypot(w.places[i * 16 + 4], w.places[i * 16 + 5], w.places[i * 16 + 6]);
+        first[i] ??= long;
+        expect(long).toBeCloseTo(first[i], 5);
+      });
+    });
   });
 
   it('look the same at every frame rate', () => {
     const at = (fps: number) => {
       let tip = new Vector3();
-      flap(fps, (w, _, t) => void (Math.abs(t - 0.2) < 1e-6 && (tip = w.joints[0].now[4].clone())));
+      flap(fps, (w, t) => void (Math.abs(t - 0.2) < 1e-6 && (tip = w.joints[0].now[4].clone())));
       return tip;
     };
     expect(at(30).distanceTo(at(60))).toBeLessThan(1e-6);
@@ -100,23 +112,33 @@ describe('Her wings', () => {
     for (const cut of [0.05, 0.15, 0.25, 0.4]) {
       const w = new Wings(skeleton);
       w.flap();
-      let before = hanging();
+      let before = morphs(w);
       for (let t = 0; t < cut + C.wings.quick + 0.02; t += 1 / 120) {
         if (t >= cut) w.fold();
-        const shown = hanging();
-        w.update(still, shown, new CollisionWorld(), 1 / 120);
-        // The hem has almost three metres to go in that time. Most of the cloth is out of sight while the wings are open.
-        if (w.melt < 0.6) expect(furthest(shown, before)).toBeLessThan(0.45);
-        before = shown;
+        w.update(still, new CollisionWorld(), 1 / 120);
+        expect(step(morphs(w), before)).toBeLessThan(0.36);
+        before = morphs(w);
       }
-      expect(w.open).toBe(0);
-      expect(furthest(before, hanging())).toBe(0);
+      expect(w.out).toBe(false);
     }
+  });
+
+  it('beat again from where they are when she jumps once more', () => {
+    const w = new Wings(skeleton);
+    w.flap();
+    let before = morphs(w);
+    for (let t = 0; t < 1.4; t += 1 / 120) {
+      if (Math.abs(t - 0.45) < 0.004) w.flap();
+      w.update(still, new CollisionWorld(), 1 / 120);
+      expect(step(morphs(w), before)).toBeLessThan(0.36);
+      before = morphs(w);
+    }
+    expect(w.out).toBe(false);
   });
 
   it('do not reach through a wall next to her', () => {
     const { world } = Sim.flat({ at: [1.1, 0, 0], size: [0.4, 6, 6] });
-    flap(120, (w, _, t) => {
+    flap(120, (w, t) => {
       if (t < 0.06) return;
       expect(w.joints[0].now[4].x).toBeLessThan(0.9);
       if (Math.abs(t - 0.2) < 0.005) expect(w.joints[1].now[4].x).toBeLessThan(-0.9);
@@ -124,7 +146,7 @@ describe('Her wings', () => {
   });
 
   it('are one fan without a gap, all the way across her back', () => {
-    flap(120, (w, _, t) => {
+    flap(120, (w, t) => {
       if (Math.abs(t - C.wings.open) > 0.03 && Math.abs(t - C.wings.open - C.wings.beat) > 0.03) return;
       const tips = w.quills.flatMap(({ row, side, at, width }, i) => {
         if (row !== 0 || at > 2) return [];
@@ -185,21 +207,53 @@ describe('The second jump', () => {
     }
   });
 
-  it('has weight: it does not hang at the top and comes down as fast as it went up', () => {
+  it('is higher than the first one, faster on the way up, and turns over the top instead of hanging there', () => {
+    /** Seconds up, down and near the top, for a jump back to the same height. */
+    const fly = (s: Sim, from: number) => {
+      let [up, down, slow] = [0, 0, 0];
+      while (s.c.pos.y > from && s.c.state === 'air') {
+        if (s.c.vel.y > 0) up += TICK;
+        else down += TICK;
+        if (Math.abs(s.c.vel.y) < C.gravity.hangSpeed) slow += TICK;
+        s.step(TICK);
+      }
+      return { up, down, slow };
+    };
+    const first = falling(12, 0);
+    first.c.launch(C.jump.height, false);
+    first.c.intent.jumpHeld = true;
+    first.step(TICK);
+    const speed = first.c.vel.y;
+    const one = fly(first, 12);
+
     const s = falling(12, 0);
     s.c.intent.jump = s.c.intent.jumpHeld = true;
     while (!of(s, 'beat').length) s.step(TICK);
-    let [up, down, slow] = [0, 0, 0];
-    while (s.c.pos.y > 12) {
-      s.step(TICK);
-      if (s.c.vel.y > 0) up += TICK;
-      else down += TICK;
-      if (Math.abs(s.c.vel.y) < C.gravity.hangSpeed) slow += TICK;
-    }
-    expect(up).toBeLessThan(0.28);
-    expect(down).toBeLessThan(0.28);
-    // The first jump spends more than 0.3 s that slowly.
-    expect(slow).toBeLessThan(0.13);
+    expect(s.c.vel.y).toBeGreaterThan(speed * 1.15);
+    const two = fly(s, 12);
+    expect(C.jump.airJumpHeight).toBeGreaterThan(C.jump.height * 1.2);
+    expect(two.down).toBeLessThan(two.up);
+    expect(two.slow).toBeLessThan(one.slow * 0.7);
+    // Neither a brick nor a balloon.
+    expect(two.up + two.down).toBeGreaterThan(0.62);
+    expect(two.up + two.down).toBeLessThan(0.8);
+  });
+
+  it('back to the ground she came from costs her no speed', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    const { intent } = s.c;
+    intent.move.set(0, 0, 1);
+    intent.sprint = true;
+    s.step(1.5);
+    const speed = s.c.speed;
+    intent.jump = intent.jumpHeld = true;
+    s.step(0.35);
+    intent.jump = true;
+    s.step(1.2, (c) => void (intent.jump = false, c));
+    expect(of(s, 'beat')).toHaveLength(1);
+    const land = s.log.find((e) => e.type === 'land');
+    expect(land?.type === 'land' && land.kind).toBe('soft');
+    expect(s.c.speed).toBeGreaterThan(speed * 0.98);
   });
 
   it('starts from the ground when she gets there before the beat', () => {
@@ -253,5 +307,49 @@ describe('The second jump', () => {
     expect(r.c.gather).toBe(0);
     r.step(0.1);
     expect(of(r, 'beat')).toHaveLength(0);
+  });
+});
+
+describe('Her body in the second jump', () => {
+  /** What her body does until she lands, frame by frame. */
+  function flight(y: number, held = true) {
+    const s = falling(y, 0);
+    s.c.intent.jump = true;
+    s.c.intent.jumpHeld = held;
+    const soar = new Soar();
+    soar.start();
+    const out: { at: number; vy: number; keys: number[] }[] = [];
+    s.step(4, (c) => {
+      if (c.state !== 'air') return;
+      const keys = newChannels();
+      soar.update(c.gather, c.vel.y, c.pos.y, c.lift, TICK, keys);
+      out.push({ at: soar.at, vy: c.gather > 0 ? 1 : c.vel.y, keys: [...keys] });
+    });
+    return out;
+  }
+
+  it('is at the top of the keys at the top of the jump, and at their end on the ground', () => {
+    for (const y of [0.6, 1.4, 3, 9]) {
+      const f = flight(y);
+      expect(f.find((k) => k.vy <= 0)!.at).toBeCloseTo(TOP, 1);
+      expect(f[f.length - 1].at).toBeGreaterThan(LANDED - 0.04);
+      for (let i = 1; i < f.length; i++) expect(f[i].at).toBeGreaterThanOrEqual(f[i - 1].at);
+    }
+    // Let go early, she comes down sooner and still reaches for the ground in time.
+    const short = flight(1.4, false);
+    expect(short[short.length - 1].at).toBeGreaterThan(LANDED - 0.04);
+  });
+
+  it('never stands still, however long she falls', () => {
+    for (const y of [1.4, 3, 9, 16]) {
+      const f = flight(y);
+      const span = Math.round(0.08 / TICK);
+      for (let i = 0; i + span < f.length; i += 4) {
+        // Arms and legs, in degrees within 0.08 s.
+        let most = 0;
+        for (let c = 12; c < 32; c++) most = Math.max(most, Math.abs(f[i + span].keys[c] - f[i].keys[c]));
+        expect(most).toBeGreaterThan(6);
+      }
+    }
   });
 });
