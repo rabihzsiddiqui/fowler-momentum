@@ -8,6 +8,13 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 9.10 (December 31, 2026, 2:52 PM)
+
+- She only rolls out of a run or a sprint. Standing or walking, a tap does nothing. Dodges with a target and the roll out of a big drop are as before
+- Both rolls redrawn so that a body could do them: hands take the weight, chin to her chest, across a round back, a foot under her before she stands up over it. They take 0.7 s instead of 0.54 s
+- The spell in the HUD shows what the bolt is doing: charging, gold, on hold in a roll or slide, and leaving her hand
+- On a controller the spells are smaller, with a gap to the D-pad
+
 ## 9.00 (December 31, 2026, 2:43 PM)
 
 - New default map: training grounds on a mountain top, late in the afternoon, grass underfoot and a sea of clouds all around

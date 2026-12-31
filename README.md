@@ -160,7 +160,7 @@ Both styles are in, Tab switches between them at any time.
 - The way out of the arena opens with one hit on anybody, so the fight belongs to the lap. A bolt in passing counts.
 - The clock counts simulated time and splits every tick at the line. Every gate shows the gap to the best lap. The best lap stays in the browser, the panel can forget it.
 - R goes back to the last gate with the clock running, T starts over.
-- A test runs a full lap with normal inputs and checks that it uses ground, air, tricks, walls, ledges, rolls and slides. It needs 0:55.
+- A test runs a full lap with normal inputs and checks that it uses ground, air, tricks, walls, ledges, rolls and slides. It needs 0:56.
 - The bent wall now continues the right wall of the pair, the shaft got a balcony, the arena moved onto the way home.
 
 **The look**
@@ -603,7 +603,7 @@ What stopped her in the citadel, and what the new course does instead:
 | A shaft to jump up in, straight after the wall runs | Wall runs that lead on: from one wall to the other, then a bent wall carries her around the corner. Jumping up between walls is in the practice corner |
 | Three drops from the tower, the last one 7.6 m | One drop that she rolls out of, onto the slope of the slide |
 
-- **Measured** with the test bot, which has the inputs of a player: a lap takes 0:37.6, the citadel 0:54.5. She is below 5 m/s for 2.3 s of it instead of 5.6 s, and runs 11 m/s on average instead of 8.9. `tests/peak.test.ts` watches over this.
+- **Measured** with the test bot, which has the inputs of a player: a lap takes 0:37.8, the citadel 0:55.6. She is below 5 m/s for 2.3 s of it instead of 5.6 s, and runs 11 m/s on average instead of 8.9. `tests/peak.test.ts` watches over this.
 - **Off the course**: a crystal on the summit in the middle, and a practice corner beside the start with ledges from 1.5 to 3.6 m, a pair of walls to jump up between and platforms from there to the summit.
 - **Choosing a map**: M, or the first line of the tuning panel. The game remembers it. Each map has its own best lap, and the old one is still there. `?map=citadel` in the address works too.
 - **Same language as before**: pale stone to run on, gold edges to grab, dark slate with blue runes for wall runs.
