@@ -10,6 +10,8 @@ export interface Mark {
 export interface Marks {
   spells: readonly [Mark, Mark, Mark];
   cast: Mark;
+  /** Fires while she aims. */
+  fire: Mark;
   /** Puts the weapon away. */
   hands: Mark;
   /** Daggers or sword. */
@@ -22,9 +24,12 @@ const UP = { shape: 'M0-6.500L5.500 0H2V6H-2V0H-5.500Z' };
 const RIGHT = { shape: 'M6.500 0L0-5.500V-2H-6V2H0V5.500Z' };
 const DOWN = { shape: 'M0 6.500L5.500 0H2V-6H-2V0H-5.500Z' };
 
-const KEYS: Marks = { spells: [{ text: '1' }, { text: '2' }, { text: '3' }], cast: { text: 'E' }, hands: { text: 'Tab' }, blade: { text: 'X' } };
-const pad = (cast: string, hands: string): Marks => ({ spells: [LEFT, UP, RIGHT], cast: { text: cast }, hands: { text: hands }, blade: DOWN });
-const PADS: Readonly<Record<PadBrand, Marks>> = { xbox: pad('Y', 'View'), playstation: pad('△', 'Share'), nintendo: pad('X', '−') };
+/** A mouse with its left button lit. */
+const MOUSE = { shape: 'M0-9.500C4.500-9.500 6.500-6.500 6.500-3V3C6.500 7 4 9.500 0 9.500C-4 9.500-6.500 7-6.500 3V-.5H0ZM1.200-7.800V-1.800H4.900V-3C4.900-5.600 3.700-7.400 1.200-7.800Z' };
+
+const KEYS: Marks = { spells: [{ text: '1' }, { text: '2' }, { text: '3' }], cast: { text: 'E' }, fire: MOUSE, hands: { text: 'Tab' }, blade: { text: 'X' } };
+const pad = (cast: string, fire: string, hands: string): Marks => ({ spells: [LEFT, UP, RIGHT], cast: { text: cast }, fire: { text: fire }, hands: { text: hands }, blade: DOWN });
+const PADS: Readonly<Record<PadBrand, Marks>> = { xbox: pad('Y', 'RT', 'View'), playstation: pad('△', 'R2', 'Share'), nintendo: pad('X', 'ZR', '−') };
 
 export const marksOf = (device: Device, brand: PadBrand): Marks => (device === 'pad' ? PADS[brand] : KEYS);
 

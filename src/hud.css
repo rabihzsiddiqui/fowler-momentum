@@ -264,9 +264,92 @@
   align-items: center;
   gap: calc(5 * var(--h));
 }
+.spells i {
+  font-style: normal;
+}
 .spells .cast {
   width: calc(22 * var(--h));
   height: calc(22 * var(--h));
+}
+
+/* The crosshair of Peak Fowler, while she aims */
+
+.crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.crosshair.on {
+  opacity: 1;
+}
+#hud .crosshair svg {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  transform-origin: 0 0;
+  filter: none;
+}
+.crosshair :is(path, circle) {
+  fill: var(--pale);
+  stroke: rgb(11 13 28 / 60%);
+  stroke-width: 1;
+  paint-order: stroke;
+}
+.crosshair :is(.ring-edge, .ring) {
+  fill: none;
+}
+.crosshair .ring-edge {
+  stroke-width: 4;
+}
+.crosshair .ring {
+  stroke: var(--pale);
+  stroke-width: 2;
+  transition: stroke 0.1s;
+}
+.crosshair :is(.line, .gems) {
+  fill: color-mix(in srgb, var(--spell) 45%, white);
+  transition: fill 0.2s;
+}
+.crosshair.over .ring {
+  stroke: color-mix(in srgb, var(--spell) 75%, white);
+}
+.crosshair.over :is(.line, .gems) {
+  fill: color-mix(in srgb, var(--spell) 80%, white);
+  transition: none;
+}
+.crosshair.lit .ring {
+  stroke: color-mix(in srgb, var(--spell) 80%, white);
+}
+/* The ray gathers its light: a faint triangle that fills in. */
+.crosshair.waiting .ring {
+  opacity: 0.6;
+}
+.crosshair.waiting .ring-edge {
+  stroke: rgb(11 13 28 / 50%);
+  stroke-width: 2;
+}
+.crosshair.waiting .dot {
+  opacity: 0.45;
+}
+/* Out of sight until she hits somebody. */
+.crosshair .mark path {
+  fill: #ffd977;
+  opacity: 0;
+}
+.crosshair .kill path {
+  fill: #ff2b3c;
+  stroke-linejoin: miter;
+  stroke-miterlimit: 12;
+}
+.crosshair.on-enemy .ring {
+  stroke: #ff4a55;
+}
+.crosshair.on-enemy :is(.line, .gems, .dot) {
+  fill: #ff8a8a;
 }
 
 /* Weapons */

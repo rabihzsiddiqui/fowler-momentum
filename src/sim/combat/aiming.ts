@@ -14,7 +14,7 @@ const CHANGE = 0.15;
 /** Her hand while she aims: to her right, up, forward. */
 const HAND = { right: 0.16, up: 1.42, forward: 0.62 };
 /** The line of the camera counts from this far past her, so nothing behind her or next to her is aimed at (m). */
-const PAST = 0.45;
+export const PAST = 0.45;
 /** Steps in which the way of an ember is followed (s). */
 const STEP = 1 / 60;
 

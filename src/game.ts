@@ -249,7 +249,7 @@ export class Game {
     root.classList.toggle('arrow', input.arrow > 0);
     this.help.update(input.device, input.pad.brand, input.pad.refused, dt);
     this.hud.visible = this.options.HUD;
-    this.hud.update(this.player, input.device, input.pad.brand, dt);
+    this.hud.update(this.player, input.device, input.pad.brand, this.follow.camera, this.canvas.clientHeight, dt);
     if (input.device === 'touch') this.glass.update(this.player, dt);
   }
 

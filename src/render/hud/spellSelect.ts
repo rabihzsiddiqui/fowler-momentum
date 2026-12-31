@@ -34,7 +34,9 @@ export class SpellSelect {
   private readonly image: SVGSVGElement;
   private readonly spots: { place: SVGGElement; root: SVGGElement; ring: SVGElement; tab: Tab }[];
   private readonly arms: SVGGElement[];
-  private readonly cast: Tab;
+  private readonly key: Tab;
+  private readonly how = document.createElement('i');
+  private marks: Marks | null = null;
   private readonly name = document.createElement('strong');
   private drawn = '';
 
@@ -65,8 +67,8 @@ export class SpellSelect {
     const label = document.createElement('div');
     const how = document.createElement('span');
     const key = svg('svg', { viewBox: '-11 -11 22 22', class: 'cast' }, how);
-    this.cast = new Tab(key, 0, 0);
-    how.append('Cast');
+    this.key = new Tab(key, 0, 0);
+    how.append(this.how);
     label.append(this.name, how);
     this.el.append(label);
   }
@@ -81,7 +83,8 @@ export class SpellSelect {
       // The arrows on the cross say it already.
       tab.show(layout === 'pad' ? null : marks.spells[i]);
     });
-    this.cast.show(marks.cast);
+    this.marks = marks;
+    this.drawn = '';
   }
 
   /** A spell leaves her hand. */
@@ -91,11 +94,17 @@ export class SpellSelect {
     this.el.classList.add('flash');
   }
 
-  /** `ready` runs from 0 to 1 while she cannot cast the next one yet. `spent`: she used up the one cast of this jump. */
-  update(spell: SpellKind, ready: number, spent: boolean): void {
-    const now = `${spell} ${ready.toFixed(2)} ${spent}`;
-    if (now === this.drawn) return;
+  /**
+   * `ready` runs from 0 to 1 while she cannot cast the next one yet, or while a bolt charges. `spent`: she used up the one
+   * cast of this jump. While she aims, the line below the name says how to fire.
+   */
+  update(spell: SpellKind, ready: number, spent: boolean, aiming: boolean): void {
+    const now = `${spell} ${ready.toFixed(2)} ${spent} ${aiming}`;
+    if (now === this.drawn || !this.marks) return;
     this.drawn = now;
+    this.key.show(aiming ? this.marks.fire : this.marks.cast);
+    this.how.textContent = !aiming ? 'Cast, hold to aim' : spell === 'bolt' ? 'Fire, hold to charge' : 'Fire';
+    this.el.classList.toggle('aiming', aiming);
     const chosen = SPELLS.indexOf(spell);
     this.spots.forEach(({ root, ring }, i) => {
       root.classList.toggle('current', i === chosen);
