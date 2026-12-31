@@ -47,6 +47,7 @@ npm run build    # type check and production build in dist/
 | Charge a bolt without aiming, on the run or in the air | Hold V | Hold RT | Hold Fire |
 | Tuning panel | ` | | Sliders, top left |
 | Hide or show the list of controls | H | | |
+| Go to the other map | M | | In the tuning panel, first line |
 
 The list of controls, the keys on the HUD and the buttons on the screen follow whatever was used last. PlayStation and Nintendo controllers get their own button names.
 
@@ -62,16 +63,20 @@ Sound starts with the first click, touch, key or controller button, because brow
 | `src/sim/combat` | Strikes, spells, aiming, opponents and who hits whom |
 | `src/sim/course.ts` | Gates, lap time, splits and best lap |
 | `src/physics` | Exact boxes and bent walls, ray, sphere and capsule queries |
-| `src/level` | The playground as plain data, its greybox look and the finished citadel built from the same parts |
+| `src/level` | The maps. `maps.ts` lists them, the first one is where a new player starts |
+| `src/level/peak*.ts` | The training grounds: the line she runs and the course along it (`peak.ts`), the shape of the mountain (`peakGround.ts`), ruins, rocks and the practice corner (`peakRuins.ts`) |
+| `src/level/grounds.ts` | Their look: meadow and paths (`meadow.ts`), grass (`grass.ts`), clouds, cliffs, peaks and birds (`skyland.ts`) |
+| `src/level/playground.ts`, `citadel.ts` | The night citadel: the course as plain data, and the finished look built from the same parts |
 | `src/anim` | Reads the state and poses Kestrel and her opponents. Never writes back |
-| `src/render` | Stage, night sky, glow, camera, gates, lap clock, opponents' bodies, daggers, effects, help and the buttons on a phone |
+| `src/render/mood.ts` | Night and day: where the light comes from and the colours of the air. Both maps share every shader |
+| `src/render` | Stage, night sky (`night.ts`), day sky (`day.ts`), glow, camera, gates, lap clock, opponents' bodies, daggers, effects, help and the buttons on a phone |
 | `src/anim/aim`, `src/render/aim` | Aiming with the gestures of Peak Fowler: her body, and the look of the three spells |
 | `src/render/hud` | Health bar, spell select, weapon select and crosshair. The weapons' names are in `weapons.ts`, the look is in `src/hud.css` |
 | `src/audio` | Sounds. `cues.ts` says which recording plays when, `steps.ts` what goes with how she moves, `voice.ts` who may speak, `sound.ts` plays them and makes the rest in code. No music |
 | `src/debug` | Tuning panel and readout |
 | `src/version.ts` | The number in the corner of the game. The rule for raising it and what came with each version is in `CHANGELOG.md` |
 | `tests/hands.ts` | A controller and two thumbs for tests |
-| `tests/bot.ts` | Runs a whole lap with the inputs a player has |
+| `tests/bot.ts`, `tests/peakBot.ts` | Run a whole lap of the citadel and of the training grounds with the inputs a player has |
 | `assets` | Kestrel and the README that describes her |
 | `assets/sounds` | Recordings from Peak Fowler, and those that the scripts in `tools` make |
 | `tools` | `bake-sounds.mjs` builds the sounds of this game's own, `cut-steps.mjs` cuts her heels out of public domain recordings, `cut-voice.mjs` cuts Kestrel's shouts out of Rabih's |
@@ -572,6 +577,33 @@ Rabih asked for a mark over whoever she would target, which turns into the lock-
 - **Bare hands** can lock on now. She keeps running freely there instead of circling, because her run is the attack.
 - The keyboard keeps its buttons.
 - The new rules are in `tests/aim.test.ts`, `tests/pad.test.ts`, `tests/fight.test.ts` and `tests/camera.test.ts`. In the browser, with a simulated controller, the crosshair was 0 to 2 pixels off a target she ran past. Not yet tried with a real one.
+
+### Training grounds on a mountain top
+
+Rabih asked for a new default map: daytime, almost sunset, grassy, closed off because it is the top of a mountain with clouds all around, and with a better flow than the citadel. The citadel stays as a choice.
+
+What stopped her in the citadel, and what the new course does instead:
+
+| In the citadel | On the training grounds |
+|---|---|
+| Three places to slide, one right after the other | One long slide, downhill, under one beam. She picks up speed in it |
+| The arena is a sharp left out of the slides, easy to miss | The slide runs straight into it, and the way out is straight ahead |
+| Square corners between the parts | The whole lap is one loop that bends left a little at a time |
+| Seven things to vault, some of them at an angle | Four on a wide bend, each square to the way she runs |
+| A missed gap is a fall of five metres and a walk back to the stairs | The meadow beside the gaps leads up to the same place, so after a miss she keeps running |
+| Three ledges to pull up on, about five seconds at walking speed | Three steps up between two walls. Two jumps clear each one at full sprint |
+| A shaft to jump up in, straight after the wall runs | Wall runs that lead on: from one wall to the other, then a bent wall carries her around the corner. Jumping up between walls is in the practice corner |
+| Three drops from the tower, the last one 7.6 m | One drop that she rolls out of, onto the slope of the slide |
+
+- **Measured** with the test bot, which has the inputs of a player: a lap takes 0:37.6, the citadel 0:54.5. She is below 5 m/s for 2.3 s of it instead of 5.6 s, and runs 11 m/s on average instead of 8.9. `tests/peak.test.ts` watches over this.
+- **Off the course**: a crystal on the summit in the middle, and a practice corner beside the start with ledges from 1.5 to 3.6 m, a pair of walls to jump up between and platforms from there to the summit.
+- **Choosing a map**: M, or the first line of the tuning panel. The game remembers it. Each map has its own best lap, and the old one is still there. `?map=citadel` in the address works too.
+- **Same language as before**: pale stone to run on, gold edges to grab, dark slate with blue runes for wall runs.
+- **Ground**: hills are a grid of heights (`src/physics/ground.ts`), and the picture is drawn from the same triangles she stands on. Everything else is still exact boxes and bent walls.
+- **Grass**: single blades up to 95 m away that move in the wind, bend under her feet and stand up again after her. Steps on grass are softer, without the click of her heels. Sliders: `meadow` and `day`.
+- **Cost**: about 1.2 million triangles where the citadel has 0.6, nearly all of it grass. On this machine, which has no graphics card, a picture takes 1.8 times as long as in the citadel. Where the frame rate drops, sharpness and grass both go down together. Phones start with fewer blades and a shorter reach.
+- The citadel looks the same as before: pictures from before and after are equal except for dust and the moving parts of the HUD.
+- **Open**: nobody has tried it on a real graphics card or a real phone yet.
 
 ### Fire, Aim and Spell on the phone
 

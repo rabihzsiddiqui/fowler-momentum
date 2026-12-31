@@ -26,6 +26,12 @@ export class CollisionWorld {
   private readonly contact: Contact = { normal: new Vector3(), point: new Vector3(), depth: 0, collider: null! };
   private stamp = 0;
 
+  /** Takes everything out again, for another map. */
+  clear(): void {
+    this.colliders.length = 0;
+    this.cells.clear();
+  }
+
   add(collider: Collider): void {
     this.colliders.push(collider);
     const b = collider.aabb;
@@ -116,12 +122,13 @@ export class CollisionWorld {
     return any;
   }
 
-  /** Signed distance from a point to the nearest solid within `reach`, or `reach` when there is none. */
-  distance(p: Vector3, reach: number, out?: RayHit): number {
+  /** Signed distance from a point to the nearest solid within `reach`, or `reach` when there is none. `except` does not count. */
+  distance(p: Vector3, reach: number, out?: RayHit, except?: Collider): number {
     _box.min.copy(p).subScalar(reach);
     _box.max.copy(p).addScalar(reach);
     let best = reach;
     for (const c of this.query(_box)) {
+      if (c === except) continue;
       const d = c.closest(p, _q, _n);
       if (d < best) {
         best = d;

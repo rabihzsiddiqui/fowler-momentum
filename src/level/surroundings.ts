@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { C } from '../config';
-import { AIR, MOONLIGHT, vec } from '../render/night';
+import { AIR, LIGHT, airUniforms } from '../render/mood';
 import { Beyond } from './beyond';
 import { pointedRoof, windowTexture } from './citadel';
 import { type FarShadow, surface } from './surface';
@@ -236,13 +236,14 @@ function mountains(): Mesh {
   }
   const m = new ShaderMaterial({
     side: DoubleSide,
+    uniforms: { towards: { value: LIGHT }, ...airUniforms },
     vertexShader: 'attribute vec2 far; varying vec2 f; varying vec3 n; varying vec3 d; varying float y; void main() { f = far; n = normal; y = position.y; d = position - cameraPosition; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
-      varying vec2 f; varying vec3 n; varying vec3 d; varying float y;
+      varying vec2 f; varying vec3 n; varying vec3 d; varying float y; uniform vec3 towards;
       ${AIR}
       void main() {
         vec3 k = normalize(n); if (k.y < 0.0) k = -k;
-        float moon = max(0.0, dot(k, ${vec(MOONLIGHT)}));
+        float moon = max(0.0, dot(k, towards));
         float snow = smoothstep(0.3, 0.55, f.y + 0.3 * (k.y - 0.6));
         vec3 rock = mix(vec3(0.008, 0.011, 0.026), vec3(0.09, 0.12, 0.21), snow) * (0.22 + 1.9 * moon * moon);
         vec3 air = airColor(d);
@@ -263,7 +264,7 @@ function mist(): Mesh<PlaneGeometry, ShaderMaterial> {
   const m = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { time: { value: 0 } },
+    uniforms: { time: { value: 0 }, ...airUniforms },
     vertexShader: 'varying vec3 w; void main() { w = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
     fragmentShader: `
       varying vec3 w; uniform float time;
@@ -287,10 +288,11 @@ function mist(): Mesh<PlaneGeometry, ShaderMaterial> {
 }
 
 /** Small lights that drift around her. They live in a box that moves with the eye. */
-class Motes {
+export class Motes {
   readonly object: Points<BufferGeometry, ShaderMaterial>;
 
-  constructor(count = 260) {
+  /** Two colours, the second for about a quarter of them. */
+  constructor(count = 260, [most, some]: readonly (readonly number[])[] = [[0.3, 0.6, 1.8], [1.7, 0.95, 0.35]]) {
     const r = dice(5);
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < pos.length; i++) pos[i] = r();
@@ -320,13 +322,20 @@ class Motes {
         varying float a; varying float warm; uniform float light;
         void main() {
           float d = length(gl_PointCoord - 0.5) * 2.0;
-          gl_FragColor = vec4(mix(vec3(0.3, 0.6, 1.8), vec3(1.7, 0.95, 0.35), warm), pow(max(0.0, 1.0 - d), 2.0) * max(0.0, a) * light);
+          gl_FragColor = vec4(mix(vec3(${most.join(', ')}), vec3(${some.join(', ')}), warm), pow(max(0.0, 1.0 - d), 2.0) * max(0.0, a) * light);
           #include <colorspace_fragment>
         }`,
     });
     this.object = new Points(g, m);
     this.object.frustumCulled = false;
     this.object.renderOrder = 3;
+  }
+
+  update(dt: number, pixels: number, light: number): void {
+    const { uniforms } = this.object.material;
+    uniforms.time.value += dt;
+    uniforms.light.value = light;
+    uniforms.scale.value = pixels;
   }
 }
 
@@ -346,9 +355,6 @@ export class Surroundings {
   update(dt: number, pixels: number): void {
     this.sea.material.uniforms.time.value += dt;
     this.beyond.update(dt);
-    const { uniforms } = this.motes.object.material;
-    uniforms.time.value += dt;
-    uniforms.light.value = C.look.motes;
-    uniforms.scale.value = pixels;
+    this.motes.update(dt, pixels, C.look.motes);
   }
 }
