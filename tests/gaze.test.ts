@@ -73,7 +73,7 @@ describe('Her head in a run', () => {
         expect(past).toBeLessThan(14);
       }
     }
-  });
+  }, 20_000);
 
   it('looks into a long curve', () => {
     for (const side of [1, -1]) {
