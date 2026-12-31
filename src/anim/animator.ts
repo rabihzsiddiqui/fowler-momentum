@@ -484,11 +484,11 @@ export class Animator {
     // Body layers
     // She dips as soon as the slide button goes down, whatever it turns into.
     const crouch = c.state === 'squat' || (c.state === 'ground' && c.low === 'wait') ? C.blend.crouch : 0;
-    this.body.drive(dt, localStep, view.speed, yawRate, grounded ? c.grade() : 0, grounded, crouch, this.gait.fast, planted);
+    this.body.drive(dt, localStep, view.speed, forward, yawRate, grounded ? c.grade() : 0, grounded, crouch, planted);
     // With somebody or something else to look at, she doesn't look where she is going.
     const { fight, intent } = c;
     const elsewhere = c.state !== 'ground' || fight.engaged(c);
-    this.gaze.update({ on: this.source === 'run' && !fight.cast && this.rising < 0.5, wish: elsewhere ? NOWHERE : intent.move, yaw: view.yaw }, dt);
+    this.gaze.update({ on: this.source === 'run' && !fight.cast && this.rising < 0.5, wish: elsewhere ? NOWHERE : intent.move, yaw: view.yaw }, this.gait, dt);
     // In a second jump her arms go their own quiet way.
     this.body.apply(this.pose, this.gait, this.source === 'run' ? 1 - this.rising : 0, this.soar.on ? 0.2 : 1, this.gaze.weight * this.gait.run);
     this.brace(this.source === 'air' && !this.soar.on ? -view.vel.y : 0, dt);
@@ -515,6 +515,7 @@ export class Animator {
         grounded: standing,
         standing: this.source === 'hurt' || this.source === 'settle' || (this.source === 'run' && this.gait.run < 0.3),
         velocity: view.vel,
+        stride: this.source === 'run' ? this.gait.run : 0,
         toes: planted,
       },
       world,
@@ -816,7 +817,7 @@ export class Animator {
     const flat = LYING.has(this.source);
     this.climb.update(view, grounded, flat, world, dt);
     if (!grounded || flat || this.source === 'trick' || FIGHT.has(this.source)) this.body.relax(dt);
-    _e.set(this.body.tiltX.x, view.yaw, this.body.tiltZ.x);
+    _e.set(this.body.pitch, view.yaw, this.body.tiltZ.x);
     this.rotation.setFromEuler(_e);
     // Low moves lie along the slope instead of standing upright on it.
     this.surface.lerp(flat && grounded ? this.climb.lie(c.ground.normal, _v) : UP, damp(0.05, dt)).normalize();

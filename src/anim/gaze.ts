@@ -1,17 +1,15 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { C } from '../config';
-import { DEG, Spring, TAU, UP, angleTo, clamp, dampTo, lerp, smoothstep, yawOf } from '../core/math';
+import { DEG, Spring, TAU, angleTo, clamp, dampTo, lerp, smoothstep, yawOf } from '../core/math';
 import type { BodyLayer } from './body';
 import { setModelRotation } from './ik';
 import type { Locomotion } from './locomotion';
 import type { ModelSpace, Pose, Skeleton } from './skeleton';
 
-const X = new Vector3(1, 0, 0);
-const Z = new Vector3(0, 0, 1);
+const NONE = Object.freeze(new Quaternion()) as Quaternion;
 const _q = new Quaternion();
-const _turn = new Quaternion();
+const _lean = new Quaternion();
 const _head = new Quaternion();
-const _up = new Vector3();
 const _v = new Vector3();
 const _e = new Euler(0, 0, 0, 'YXZ');
 
@@ -50,6 +48,9 @@ export class Gaze {
   private readonly look = new Spring();
   private readonly sway = new Spring();
   private readonly glance = new Spring();
+  /** How her head is held, without the rocking of her body. */
+  private readonly down = new Spring();
+  private readonly tilt = new Spring();
   /** The way she wants to go, for her eyes. */
   private target = 0;
   /** The same for her head. */
@@ -66,7 +67,7 @@ export class Gaze {
   }
 
   reset(): void {
-    for (const s of [this.look, this.sway, this.glance]) s.set(0);
+    for (const s of [this.look, this.sway, this.glance, this.down, this.tilt]) s.set(0);
     this.eyes = this.weight = this.rate = this.target = this.soft = 0;
     this.lastWish = this.lastYaw = null;
   }
@@ -93,14 +94,14 @@ export class Gaze {
   }
 
   /** Picks what she looks at. Before the pose is made. */
-  update(input: GazeInput, dt: number): void {
+  update(input: GazeInput, gait: Locomotion, dt: number): void {
     this.clock += dt;
     this.weight = dampTo(this.weight, input.on ? 1 : 0, 0.05, dt);
     const aim = this.aim(input, dt);
     this.target = aim.eyes;
     // It starts softly, a moment after her eyes.
     this.soft = dampTo(this.soft, aim.head, 0.03, dt);
-    this.look.update(this.soft, C.head.halflife, dt);
+    this.look.update(this.soft, lerp(C.head.halflife, C.head.sprint, gait.fast), dt);
   }
 
   /** Turns neck and head. `model` has to match the pose, and does afterwards. */
@@ -112,32 +113,40 @@ export class Gaze {
     const chest = Math.atan2(_v.x, _v.z);
     // The shoulders only take her head along when she runs the way she faces. Sideways she watches somebody.
     this.sway.update(chest * cfg.sway * Math.max(0, gait.direction.z), cfg.late, dt);
+
+    // Where the pose holds her head, seen from the way she faces, with up as up. The lean comes after this layer.
+    _lean.setFromEuler(_e.set(body.pitch, 0, body.tiltZ.x));
+    _e.setFromQuaternion(_head.multiplyQuaternions(_lean, model.rot[b.head]));
+    const { x: down, z: tilt } = _e;
+    // Her neck takes up what her body does under it. A runner's head hardly rocks, however hard the rest works.
+    const keep = 1 - cfg.level;
     if (w < 1e-3) {
+      this.down.set(down * keep);
+      this.tilt.set(tilt * keep);
       this.eyes = this.glance.update(0, EYES, dt);
       return;
     }
+    this.down.update(down * keep, cfg.steady, dt);
+    this.tilt.update(tilt * keep, cfg.steady, dt);
+
     // Slow and never the same twice, so that no stride looks like the one before.
     const t = this.clock;
     const drift = cfg.drift * DEG * (0.6 * Math.sin(t * 1.31) + 0.4 * Math.sin(t * 2.17 + 1));
-    const uneven = 1 + 0.25 * Math.sin(t * 1.73 + 2) * Math.sin(t * 0.61);
+    const calm = lerp(1, cfg.calm, gait.fast);
     // The chin drops a moment after each foot has taken her weight.
-    const gain = lerp(Math.min(1, gait.stride), cfg.sprint, gait.fast);
-    const nod = cfg.nod * DEG * gain * uneven * Math.cos(2 * TAU * (gait.phase - 0.07)) + 0.5 * cfg.drift * DEG * Math.sin(t * 0.97 + 4);
+    const nod = cfg.nod * DEG * Math.min(1, gait.stride) * calm * Math.cos(2 * TAU * (gait.phase - 0.07)) + 0.4 * cfg.drift * DEG * Math.sin(t * 0.97 + 4);
 
-    // It leans over the foot she stands on, as the clips do a little.
-    const tilt = cfg.tilt * DEG * Math.min(1, gait.stride) * uneven * Math.max(0, gait.direction.z) * Math.cos(TAU * (gait.phase - 0.72));
-
-    // The spine already looks into the turn a little.
-    const wanted = this.look.x + this.sway.x + drift;
-    const turned = clamp(wanted, chest - NECK, chest + NECK) * w;
+    const wanted = this.look.x + this.sway.x * calm + drift;
+    const turned = clamp(wanted, chest - NECK, chest + NECK);
     // Whatever the head has not reached yet, or does on its own, is up to her eyes.
     const reach = cfg.eyes * DEG;
-    this.eyes = this.glance.update(clamp(this.target * w - turned, -reach, reach), EYES, dt);
-    const turn = turned - body.glance * w;
-    _up.copy(UP).applyQuaternion(_q.setFromEuler(_e.set(body.tiltX.x, 0, body.tiltZ.x)).invert());
-    const rock = (share: number, out: Quaternion) => out.setFromAxisAngle(X, nod * w * share).premultiply(_turn.setFromAxisAngle(Z, tilt * w * share));
-    _head.copy(model.rot[b.head]).premultiply(rock(1, _q)).premultiply(_turn.setFromAxisAngle(_up, turn));
-    rock(0.5, _q).premultiply(_turn.setFromAxisAngle(_up, turn * SHARE)).multiply(model.rot[b.neck_01]);
+    this.eyes = this.glance.update(clamp(this.target - turned, -reach, reach) * w, EYES, dt);
+
+    _e.set(lerp(down, this.down.x + nod, w), lerp(_e.y, turned, w), lerp(tilt, this.tilt.x, w));
+    _head.setFromEuler(_e).premultiply(_lean.invert());
+    // The neck goes a part of the way.
+    _q.copy(model.rot[b.head]).invert().premultiply(_head);
+    _q.slerp(NONE, 1 - SHARE).multiply(model.rot[b.neck_01]);
     setModelRotation(this.sk, pose, model, b.neck_01, _q);
     setModelRotation(this.sk, pose, model, b.head, _head);
   }

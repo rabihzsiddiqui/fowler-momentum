@@ -25,12 +25,16 @@ function look({ animator: { model, rotation, sk } }: Her): { left: number; down:
   const side = new Vector3(1, 0, 0).applyQuaternion(model.rot[sk.b.head]).applyQuaternion(rotation);
   return { left: Math.atan2(ahead.x, ahead.z) / DEG, down: -Math.asin(ahead.y) / DEG, tilt: Math.asin(side.y) / DEG };
 }
+/** Where a bone is in the world. */
+function at({ animator: { model, rotation, position, sk } }: Her, bone: 'head' | 'pelvis'): Vector3 {
+  return model.pos[sk.b[bone]].clone().applyQuaternion(rotation).add(position);
+}
 const range = (all: number[]) => Math.max(...all) - Math.min(...all);
 const mean = (all: number[]) => all.reduce((a, b) => a + b, 0) / all.length;
 
 describe('Her head in a run', () => {
-  it('moves with every stride and still looks where she runs', () => {
-    for (const sprint of [false, true]) {
+  it('moves with every stride and still looks where she runs, calmest in a sprint', () => {
+    const sway = [false, true].map((sprint) => {
       const { her, look } = running(sprint);
       const all: ReturnType<typeof look>[] = [];
       const gaze: number[] = [];
@@ -39,14 +43,29 @@ describe('Her head in a run', () => {
         gaze.push(look().left + her.animator.gaze.eyes / DEG);
       });
       const left = all.map((a) => a.left);
-      expect(range(left)).toBeGreaterThan(9);
-      expect(range(left)).toBeLessThan(26);
       expect(Math.abs(mean(left))).toBeLessThan(3);
-      expect(range(all.map((a) => a.down))).toBeGreaterThan(5);
-      expect(range(all.map((a) => a.down))).toBeLessThan(13);
-      expect(range(all.map((a) => a.tilt))).toBeLessThan(20);
+      // Level, however much her body leans and rocks. Before, it nodded by 10 and tilted by 18.
+      expect(Math.abs(mean(all.map((a) => a.down)))).toBeLessThan(7);
+      expect(range(all.map((a) => a.down))).toBeLessThan(5);
+      expect(range(all.map((a) => a.tilt))).toBeLessThan(5);
       // Her eyes stay on the way.
       expect(range(gaze)).toBeLessThan(range(left) * 0.4);
+      return range(left);
+    });
+    expect(sway[0]).toBeGreaterThan(7);
+    expect(sway[0]).toBeLessThan(15);
+    expect(sway[1]).toBeGreaterThan(3);
+    expect(sway[1]).toBeLessThan(sway[0] * 0.8);
+  });
+
+  it('goes up and down in one soft wave per step', () => {
+    for (const sprint of [false, true]) {
+      const { her } = running(sprint, 120);
+      const y: number[] = [];
+      her.play(1, 120, () => y.push(at(her, 'head').y));
+      const push = y.slice(2).map((v, i) => Math.abs(v - 2 * y[i + 1] + y[i]) * 120 * 120);
+      // It was 62 in a sprint, where the foot she left behind pulled her hips down a second time.
+      expect(Math.max(...push)).toBeLessThan(50);
     }
   });
 
@@ -119,12 +138,12 @@ describe('Her head in a run', () => {
   });
 
   it('is the same at every frame rate', () => {
-    const at = [60, 144].map((fps) => {
+    const seen = [60, 144].map((fps) => {
       const { sim, her, look } = running(false, fps);
       sim.move(90);
       return [0.1, 0.1, 0.3].map((t) => (her.play(t, fps), look().left));
     });
-    at[0].forEach((x, i) => expect(Math.abs(x - at[1][i])).toBeLessThan(6));
+    seen[0].forEach((x, i) => expect(Math.abs(x - seen[1][i])).toBeLessThan(6));
   });
 
   it('is left alone while she stands, and stays on whoever she fights', () => {
@@ -142,5 +161,67 @@ describe('Her head in a run', () => {
     const off: number[] = [];
     other.play(1, 60, () => off.push(Math.abs(angleTo(fight.c.yaw, look(other).left * DEG)) / DEG));
     expect(Math.max(...off)).toBeLessThan(18);
+  });
+});
+
+describe('Her lean in a run', () => {
+  /** From her hips to her head, in degrees off upright. */
+  const lean = (her: Her) => {
+    const d = at(her, 'head').sub(at(her, 'pelvis'));
+    return Math.atan2(d.z, d.y) / DEG;
+  };
+  const steady = (sprint: boolean, amount = 1) => {
+    const { sim, her } = running();
+    sim.move(0, sprint);
+    sim.c.intent.move.multiplyScalar(amount);
+    her.play(1.5, 60);
+    const all: number[] = [];
+    her.play(1, 60, () => all.push(lean(her)));
+    return mean(all);
+  };
+
+  it('grows with her speed', () => {
+    const [slow, run, sprint] = [steady(false, 0.5), steady(false), steady(true)];
+    expect(run).toBeGreaterThan(slow + 2);
+    expect(sprint).toBeGreaterThan(run + 9);
+    expect(sprint).toBeLessThan(38);
+  });
+
+  it('builds up and goes away softly', () => {
+    const { sim, her } = running();
+    let last = lean(her);
+    let worst = 0;
+    const each = () => {
+      const now = lean(her);
+      worst = Math.max(worst, Math.abs(now - last));
+      last = now;
+    };
+    sim.move(0, true);
+    her.play(0.1, 60, each);
+    const early = last;
+    her.play(1.2, 60, each);
+    expect(last).toBeGreaterThan(early + 5);
+    sim.move(0, false);
+    her.play(1, 60, each);
+    sim.move(null);
+    her.play(1, 60, each);
+    expect(worst).toBeLessThan(4);
+    expect(Math.abs(last)).toBeLessThan(12);
+  });
+
+  it('leaves her feet on the floor', () => {
+    const { her } = running(true, 120);
+    const { sk, model, rotation, position, gait } = her.animator;
+    const low: number[] = [];
+    her.play(1, 120, () => {
+      if (!gait.contact[0]) return;
+      const sole = data.hull.filter((h) => h.bone === sk.b.foot_l).flatMap((h) => h.points);
+      const foot = sk.b.foot_l;
+      low.push(Math.min(...sole.map((p) => p.clone().applyQuaternion(model.rot[foot]).add(model.pos[foot]).applyQuaternion(rotation).add(position).y)));
+    });
+    expect(low.length).toBeGreaterThan(8);
+    // Halfway through a step. At its end the foot rolls off.
+    expect(low.sort((a, b) => a - b)[low.length >> 1]).toBeLessThan(0.03);
+    expect(low[0]).toBeGreaterThan(-0.02);
   });
 });

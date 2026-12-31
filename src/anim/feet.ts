@@ -45,6 +45,8 @@ export interface FeetInput {
   /** Standing rather than running: a foot left behind is picked up and put back under her. */
   standing: boolean;
   velocity: Vector3;
+  /** 0 to 1: she runs, and a foot that is left behind may leave the ground early. */
+  stride: number;
   /** Her feet turn on their toes: a planted one is held by the ball, so the heel can rise and swing out. */
   toes: boolean;
 }
@@ -117,7 +119,10 @@ export class Feet {
     for (const k of [0, 1] as const) {
       const foot = this.feet[k];
       const contact = grounded && input.contact[k];
-      const animated = _w.copy(input.ankles[k]).applyQuaternion(rotation).add(position);
+      const animated = _w.copy(input.ankles[k]).applyQuaternion(rotation);
+      // Her body leans in a run, the ground doesn't. Leaning with it, a foot behind her would come off the floor.
+      animated.y += (input.ankles[k].y - animated.y) * input.stride;
+      animated.add(position);
 
       const ball = _ball.set(0, 0, 0);
       if (input.toes) ball.copy(BALL).applyQuaternion(input.soles[k]).applyQuaternion(rotation);
@@ -217,7 +222,9 @@ export class Feet {
       const reach = this.legLength * 0.992;
       const height = Math.sqrt(Math.max(0.01, reach * reach - (_hip.lengthSq() - above * above)));
       const need = above - height;
-      drop = Math.max(drop, need * foot.weight);
+      // At the end of a stride the foot comes up on its toes. It doesn't pull her down with it.
+      const behind = (_hip.x * input.velocity.x + _hip.z * input.velocity.z) / Math.max(1, input.velocity.length());
+      drop = Math.max(drop, need * foot.weight * (1 - input.stride * smoothstep(0.08, 0.3, behind)));
       room = Math.min(room, above);
     }
     // With her feet on different steps never so low that a leg folds up to her chest. The lower foot leaves its step then.
