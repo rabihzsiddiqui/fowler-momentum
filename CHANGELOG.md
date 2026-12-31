@@ -8,6 +8,12 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 8.20 (December 31, 2026, 1:18 PM)
+
+- She aims and casts with her left hand now and stands side on to where she aims, with the same gestures as before
+- The sword stays in her right hand while she aims
+- The camera comes closer over her right shoulder while she aims
+
 ## 8.11 (December 31, 2026, 12:06 PM)
 
 - Only the opponent that the lock button would take has a mark above their head
