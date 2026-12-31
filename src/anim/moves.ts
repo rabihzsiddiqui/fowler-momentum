@@ -287,8 +287,8 @@ export const FLICK = new Move([
     armL: [2, 32, 0, 30, 0], armR: [-4, 32, 0, 32, 0], legL: [34, 4, 0, 40, 8], legR: [16, 4, 0, 36, 16],
   },
 ]);
-/** The somersault of a full one: from where to where she turns over, while the wings lie down as her cape. */
-export const FLIP = [0.14, 0.78] as const;
+/** Where the somersault of a full one is over. It begins as soon as the button was held long enough. */
+export const FLIPPED = 0.78;
 /**
  * Her shape in it. The turn itself is added to this. It runs through her: her chest dives first and her legs trail long
  * behind her, one knee folds in after the other, and one after the other they reach out again. Her chest comes up last.
