@@ -82,6 +82,8 @@ export class Pad {
   /** How long the slide button has been down, and how long ago a hold of it ended (s). */
   private slid = 0;
   private sinceSlide = 99;
+  /** The last shake: until when it goes on (ms), and how strong it is. */
+  private readonly shaking = { until: 0, power: 0 };
 
   /** The right trigger is down, whatever it does at the moment. */
   get trigger(): boolean {
@@ -251,8 +253,22 @@ export class Pad {
     }
   }
 
-  /** Shakes the controller: the heavy motor, the fine one, and for how long (s). */
+  /** Shakes the controller: the heavy motor, the fine one, and for how long (s). Something weaker does not cut it short. */
   rumble(heavy: number, fine: number, seconds: number): void {
+    const now = performance.now();
+    const power = heavy * 2 + fine;
+    if (now < this.shaking.until && power < this.shaking.power) return;
+    this.shaking.until = now + seconds * 1000;
+    this.shaking.power = power;
+    this.shake(heavy, fine, seconds);
+  }
+
+  /** Shakes along with something that goes on, below everything that happens. */
+  hum(heavy: number, fine: number, seconds: number): void {
+    if (performance.now() >= this.shaking.until) this.shake(heavy, fine, seconds);
+  }
+
+  private shake(heavy: number, fine: number, seconds: number): void {
     const k = C.pad.rumble;
     const motor = this.device?.vibrationActuator;
     if (k <= 0 || !motor?.playEffect) return;

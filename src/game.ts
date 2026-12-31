@@ -6,7 +6,7 @@ import { Sound } from './audio/sound';
 import { Input } from './core/input';
 import { DEG, clamp, saturate, yawOf } from './core/math';
 import { FixedLoop } from './core/loop';
-import { pulse } from './core/rumble';
+import { HUM, hum, pulse } from './core/rumble';
 import { mayTurn } from './core/screen';
 import { DebugDraw } from './debug/draw';
 import { DebugPanel } from './debug/panel';
@@ -80,6 +80,9 @@ export class Game {
   /** The canvas has a new size. */
   private resized = false;
   private toldAboutLaps = false;
+  /** Seconds a charge is held, and when the controller last hummed with it. */
+  private held = 0;
+  private hummed = 0;
   /** Length of the current hitstop. */
   private stopped = 0;
   /** Lets tests drive the intent instead of the keyboard. */
@@ -214,6 +217,11 @@ export class Game {
     else if (e.type === 'hit') follow.jolt(e.dir, kick * (e.weight === 'heavy' ? 2 : e.weight === 'finisher' ? 1.6 : e.weight === 'light' ? 0.8 : 0.35) * (1 + e.drive * 0.6));
     else if (e.type === 'hurt') follow.jolt(e.dir, kick * 2);
     else if (e.type === 'guard' && e.what !== 'up') follow.jolt(_p.subVectors(player.pos, e.at).setY(0).normalize(), kick * (e.what === 'break' ? 2.2 : 1));
+    else if (e.type === 'fire') {
+      // A push back from the hand, as much as she put into it.
+      const k = e.gold ? 1.8 : e.charge > 0 ? 0.4 + 0.9 * e.charge : e.spell === 'bolt' ? 0.12 : 0.7;
+      follow.jolt(_p.copy(player.fight.aiming.look).negate(), kick * k);
+    } else if (e.type === 'burst' && e.shot.aimed && e.shot.blast > 0) follow.jolt(_p.set(0, -1, 0), (kick * 9) / Math.max(4, e.shot.pos.distanceTo(player.pos)));
     else if (e.type === 'slam') follow.jolt(_p.set(0, -1, 0), (kick * 14) / Math.max(4, e.at.distanceTo(player.pos)));
     else if (e.type === 'dive' && e.landed) follow.jolt(_p.set(0, -1, 0), kick * 1.4);
     this.shake(e);
@@ -238,6 +246,19 @@ export class Game {
     if (input.device === 'pad') input.pad.rumble(...p);
     // A phone only has on and off, so a lighter moment is a shorter one.
     else if (C.touch.buzz > 0) navigator.vibrate?.(Math.round(C.touch.buzz * p[2] * 400 * Math.max(p[0], p[1] * 0.5)));
+  }
+
+  /** She holds a bolt that charges, and the controller hums along with it. */
+  private tremble(dt: number): void {
+    const { charge, over } = this.player.fight.aiming;
+    this.held = charge > 0 ? this.held + dt : 0;
+    if (this.input.device !== 'pad' || this.held < this.hummed + HUM) {
+      if (!charge) this.hummed = 0;
+      return;
+    }
+    this.hummed = this.held;
+    const p = hum(charge, over >= 1, this.held);
+    if (p) this.input.pad.hum(...p);
   }
 
   /** The page shows the buttons of whatever the player holds. */
@@ -299,6 +320,7 @@ export class Game {
       }
     }
     this.course.events.length = 0;
+    this.tremble(real);
     this.lapClock.update(real);
     this.sound.update(player, this.animator.footing(), dt);
     const roll = player.state === 'wall' && player.wall!.run ? player.wall!.side * C.wall.camera * DEG : 0;

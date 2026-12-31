@@ -76,6 +76,8 @@ const TOUCH = { join: 0.36, part: 0.2 } as const;
 const FOLDS: ReadonlySet<SimEvent['type']> = new Set(['strike', 'dive', 'wall', 'grab', 'trick', 'land', 'hurt', 'respawn']);
 /** What she does here comes from her feet more than from her speed. */
 const FIGHTING: ReadonlySet<Character['state']> = new Set(['strike', 'charge', 'rush']);
+/** The bolt she aims is heard gathering from this much charge, so quick ones stay clean. */
+const GATHERS = 0.15;
 /** She may strain from this much charge. */
 const STRAIN = 0.45;
 
@@ -274,11 +276,12 @@ export class Sound {
     if (left <= 0.05 || AT_ONCE.has(state)) this.fusing = null;
   }
 
-  /** Builds up over `fill` seconds and goes on until it is faded out. */
-  private gather(name: keyof typeof BUILDUPS, fill: number, volume: number, at: Place, ease = 0.04): Playing | null {
+  /** Builds up over `fill` seconds and goes on until it is faded out. `done` is the share of it that is already over. */
+  private gather(name: keyof typeof BUILDUPS, fill: number, volume: number, at: Place, ease = 0.04, done = 0): Playing | null {
     const { rise, hold } = BUILDUPS[name];
-    const p = this.start(name, volume, rise > 0 ? clamp(rise / Math.max(fill, 0.01), 0.5, 2) : 1, at);
+    const p = this.start(name, volume, rise > 0 ? clamp(rise / Math.max(fill, 0.01), 0.5, 2) : 1, at, done > 0 ? { rise: rise * done } : {});
     if (!p) return null;
+    p.gain.gain.cancelScheduledValues(0);
     p.source.loop = true;
     p.source.loopStart = p.source.buffer!.duration - hold;
     p.source.loopEnd = p.source.buffer!.duration;
@@ -440,6 +443,7 @@ export class Sound {
         this.strained = false;
         this.charging = [this.gather('bolt-charge', C.heavy.charge, C.sound.spells, null)].filter((p) => p !== null);
         return;
+      case 'gold':
       case 'charged': {
         // It settles into a hum under the signal, for as long as she holds it.
         for (const p of this.charging) this.fade(p, 0.1);
@@ -516,8 +520,15 @@ export class Sound {
     // The keys that choose and cast at once have the sound of the spell.
     if (turned && !fight.cast && C.sound.volume > 0) this.play({ name: 'switch', mix: 'spells', volume: 1.5 });
 
-    if (state === 'charge') {
-      if (!this.strained && fight.charge >= STRAIN && C.sound.volume > 0) {
+    const { aiming } = fight;
+    const held = state === 'charge' ? fight.charge : aiming.charge;
+    if (aiming.charge > GATHERS && !this.charging.length && C.sound.volume > 0) {
+      this.strained = false;
+      const p = this.gather('bolt-charge', C.aim.charge, C.sound.spells, null, 0.04, aiming.charge);
+      if (p) this.charging.push(p);
+    }
+    if (state === 'charge' || held > 0) {
+      if (!this.strained && held >= STRAIN && C.sound.volume > 0) {
         this.strained = true;
         if (Math.random() < C.sound.strain) this.say(this.her, 'strain', 'voice-strain', C.sound.voice, 1, null);
       }

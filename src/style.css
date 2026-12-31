@@ -381,6 +381,19 @@ body:has(.lil-gui.lil-root:not(.lil-closed)) .readout {
   --lit: 1;
 }
 
+/* She aims: the spell in her hand is lit, and a tap on it ends it. */
+#touch .button.raised {
+  --lit: 1;
+}
+#touch .button.raised svg {
+  opacity: 1;
+  scale: 1.14;
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--tint) 60%, white));
+}
+#touch.golden .ring {
+  stroke: #ffc23d;
+}
+
 /* It waits in the corner as a hint, then stays wherever the thumb last was. */
 .stick {
   position: absolute;

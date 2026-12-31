@@ -58,6 +58,8 @@ const heels = (volume: number): Cue[] => [0, 0.04].map((delay) => ({ name: 'step
 export function cues(e: SimEvent, scene: Scene): Cue[] {
   switch (e.type) {
     case 'shot': {
+      // Aimed ones are heard as they are fired.
+      if (e.shot.aimed) return [];
       const at = e.shot.pos;
       if (e.shot.kind === 'orb') return [{ name: 'ember', mix: 'foes', at, pitch: 0.82, volume: 1.5 }];
       return [{ name: e.shot.kind, mix: 'spells', at }];
@@ -67,8 +69,21 @@ export function cues(e: SimEvent, scene: Scene): Cue[] {
       if (e.shot.travelled > e.shot.range) return [];
       const at = e.shot.pos;
       if (e.shot.kind === 'orb') return [{ name: 'blast', mix: 'foes', at, pitch: 1.12 }];
+      const { aimed } = e.shot;
+      if (aimed && e.shot.blast === 0) {
+        // Quick ones come so fast that only the hits count.
+        if (aimed.charge < CHARGED) return [];
+        const blow: Cue[] = scene.direct ? [{ name: 'slam', mix: 'hits', at }] : [];
+        return [{ name: aimed.gold ? 'burst' : 'bolt-land', mix: 'spells', at }, ...blow];
+      }
       if (e.shot.blast > 0) return [{ name: 'blast', mix: 'spells', at, volume: 1.3 }];
       return scene.direct ? [] : [{ name: 'chip', mix: 'spells', at }];
+    }
+    case 'fire': {
+      const { spell, charge, gold } = e;
+      if (gold) return [{ name: 'bolt-release', mix: 'spells' }];
+      if (charge >= CHARGED) return [{ name: 'bolt-full', mix: 'spells' }];
+      return [{ name: spell, mix: 'spells', pitch: 1 - 0.4 * charge }];
     }
     case 'hit': {
       const { at } = e;
@@ -189,6 +204,8 @@ export function herLine(e: SimEvent, scene: Scene): Shout | null {
     case 'swing':
       if (e.strike.series !== 'heavy' || e.strike.charge < CHARGED) return null;
       return { line: e.strike.charge >= 1 ? 'overcast' : 'cast', chance: 1 };
+    case 'fire':
+      return e.charge < CHARGED ? null : { line: e.gold ? 'overcast' : 'cast', chance: 1 };
     case 'dive':
       return e.landed ? null : { line: scene.armed ? 'power' : 'kick', chance: scene.armed ? s.strikeCalls : s.kickCalls };
     case 'hurt':

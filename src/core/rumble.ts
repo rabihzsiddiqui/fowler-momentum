@@ -7,6 +7,17 @@ export type Pulse = readonly [heavy: number, fine: number, seconds: number];
 /** Falls slower than this are not worth a shake (m/s). A full jump lands at about 11. */
 const SOFT = 9;
 
+/** The bolt in her hand is felt from this much charge, and as often as this (s). */
+const GATHERS = 0.15;
+export const HUM = 0.045;
+
+/** A charge heaves in the hands twice a second, harder the fuller it is. Each pulse outlasts the pause to the next one, so they run together. */
+export function hum(charge: number, gold: boolean, time: number): Pulse | null {
+  if (charge <= GATHERS) return null;
+  const k = (charge * (0.7 + 0.3 * Math.sin(time * Math.PI * 4))) ** 1.8;
+  return gold ? [0.3 * k, 0.3 * k, 0.15] : [0.22 * k, 0.32 * k, 0.15];
+}
+
 /** What a moment does to the controller, or null when it is not felt. `away` is how far from her it happened (m). */
 export function pulse(e: SimEvent, away = 0): Pulse | null {
   switch (e.type) {
@@ -17,6 +28,14 @@ export function pulse(e: SimEvent, away = 0): Pulse | null {
       if (e.weight === 'light') return [saturate(0.28 * k), saturate(0.45 * k), 0.09];
       return [0, 0.3, 0.06];
     }
+    case 'fire':
+      // As in Peak Fowler: letting go is harder than anything felt while she held it, and quick bolts are only a tick.
+      if (e.spell === 'ray') return [0.6, 0.8, 0.18];
+      if (e.spell === 'ember') return [0.3, 0.3, 0.14];
+      if (e.gold) return [1, 1, 0.4];
+      return e.charge > 0 ? [0.55 + 0.45 * e.charge, 0.45 + 0.35 * e.charge, 0.16 + 0.18 * e.charge] : [0, 0.22, 0.04];
+    case 'gold':
+      return [0.4, 0.4, 0.1];
     case 'hurt':
       return [e.down ? 1 : 0.8, 0.8, e.down ? 0.32 : 0.2];
     case 'guard':

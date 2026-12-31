@@ -4,6 +4,7 @@ import { clamp } from '../core/math';
 import { pageSize, spotOf } from '../core/screen';
 import type { Tool } from '../core/touch';
 import type { Character } from '../sim/character';
+import { SPELLS } from '../sim/combat/shots';
 import { ORDER, drawWeapon } from './hud/weapons';
 import { svg } from './svg';
 import { type Art, type Button, KNOB, LOOKS, type Look, NAMES, RING, SIGNS } from './touchArt';
@@ -273,11 +274,17 @@ export class TouchControls {
     const near = locked || fight.foes.some((f) => f.up && Math.hypot(f.pos.x - player.pos.x, f.pos.z - player.pos.z) < C.lock.range * NEAR);
     this.set('fight', String(armed && near), () => this.layer.classList.toggle('fight', armed && near));
     this.set('locked', String(locked), () => this.layer.classList.toggle('locked', locked));
-    this.sign('strike', fight.arms);
+    const { aiming, spell } = fight;
+    this.set('aiming', String(aiming.on), () => this.layer.classList.toggle('aiming', aiming.on));
+    this.set('gold', String(aiming.over >= 1), () => this.layer.classList.toggle('golden', aiming.over >= 1));
+    for (const s of SPELLS) this.set(`raised ${s}`, String(aiming.on && spell === s), () => this.buttons.get(s)!.classList.toggle('raised', aiming.on && spell === s));
+    // The large button fires while she aims, and the lit one of the three puts her hand down.
+    if (aiming.on) this.sign('strike', spell, 'Fire');
+    else this.sign('strike', fight.arms);
     if (locked) this.sign('slide', 'hop', 'Dodge');
     else this.sign('slide', 'slide');
     for (const arms of ORDER) this.set(`arms ${arms}`, String(fight.arms === arms), () => this.buttons.get(arms)!.classList.toggle('current', fight.arms === arms));
-    const wound = player.state === 'charge' ? fight.charge : 0;
+    const wound = player.state === 'charge' ? fight.charge : !aiming.on ? 0 : spell === 'bolt' ? aiming.charge : aiming.cooldown > 0 ? 1 - aiming.cooldown / aiming.pause : 0;
     this.set('charge', wound.toFixed(2), () => {
       this.charge.style.strokeDasharray = `${wound.toFixed(3)} 2`;
       // Some browsers draw a dot for an empty dash.
