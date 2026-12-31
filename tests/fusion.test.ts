@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Fusion, MEET } from '../src/anim/fusion';
+import { Fusion, MEET, touch } from '../src/anim/fusion';
 import { C } from '../src/config';
 
 const DT = 1 / 60;
@@ -22,6 +22,17 @@ describe('daggers and sword', () => {
       expect(f.moving).toBe(true);
       for (let i = 0; i < 60; i++) f.update(arms, true, false, DT);
       expect([f.moving, f.arms, f.trail]).toEqual([false, 0, 0]);
+    }
+  });
+
+  it('touch when the sound says so', () => {
+    const f = new Fusion();
+    for (const arms of ['sword', 'daggers'] as const) {
+      const was = f.one;
+      let t = 0;
+      while (f.one === was && t < 5) f.update(arms, true, false, (t += DT, DT));
+      expect(Math.abs(t - touch(arms === 'sword'))).toBeLessThan(0.02);
+      for (let i = 0; i < 90; i++) f.update(arms, true, false, DT);
     }
   });
 

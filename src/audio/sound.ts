@@ -1,5 +1,5 @@
 import { type PerspectiveCamera, Vector3 } from 'three';
-import { MEET } from '../anim/fusion';
+import { AT_ONCE, HURRY, touch } from '../anim/fusion';
 import { C } from '../config';
 import { clamp } from '../core/math';
 import type { Character } from '../sim/character';
@@ -70,6 +70,8 @@ const LEVEL = 0.32;
 const GIANT = 0.84;
 /** The same recording is not started twice within this time, as when one blast hits three opponents (s). */
 const ONCE = 0.03;
+/** When the blades touch in these recordings, or let go of each other (s). */
+const TOUCH = { join: 0.36, part: 0.2 } as const;
 /** Whatever folds her wings before their time. */
 const FOLDS: ReadonlySet<SimEvent['type']> = new Set(['strike', 'dive', 'wall', 'grab', 'trick', 'land', 'hurt', 'respawn']);
 /** What she does here comes from her feet more than from her speed. */
@@ -80,7 +82,7 @@ const STRAIN = 0.45;
 /**
  * Everything that can be heard. Most of it are recordings: `cues.ts` says what plays when something happens, `steps.ts`
  * what goes with how she moves.
- * Fists, ward, lock-on, the weapon switch and gates have none and are made here from noise and simple waves. There is no music.
+ * Fists, ward, lock-on and gates have none and are made here from noise and simple waves. There is no music.
  */
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -97,6 +99,8 @@ export class Sound {
   private bolt: Playing | null = null;
   /** The beat of her wings, which comes a moment after the jump. */
   private flap: Playing | null = null;
+  /** The daggers becoming one, or parting, until they touch at `at`. */
+  private fusing: { name: keyof typeof TOUCH; sound: Playing | null; at: number } | null = null;
   /** Wind-ups that can still be interrupted. */
   private readonly winding = new Map<Foe, (() => void)[]>();
   private readonly her: Speaker = { voice: new Voice(), said: null };
@@ -217,17 +221,6 @@ export class Sound {
     for (const [k, g] of [[1, 1], [2.76, 0.5], [5.4, 0.28]] as const) this.tone(n, { type: 'triangle', from: pitch * k, to: pitch * k * 0.985, time: time / Math.sqrt(k), gain: gain * g, attack: 0.002, delay });
   }
 
-  /** Two daggers become one sword, or part again: a breath of air, the clang when they touch, and light that runs up or down the blade. */
-  private join(one: boolean): void {
-    const whole = C.weapons.fuse;
-    const meet = whole * (one ? MEET : 1 - MEET);
-    this.whoosh(null, 1100, 0.12, meet);
-    this.ring(null, one ? 1500 : 1040, 0.08, 0.25, meet);
-    this.ring(null, one ? 1040 : 1620, 0.08, one ? 0.6 : 0.3, meet + 0.03);
-    const glow = one ? meet : meet - whole * 0.38;
-    this.tone(this.made, { from: one ? 420 : 1300, to: one ? 1300 : 420, time: whole * 0.4, gain: 0.07, attack: 0.05, delay: Math.max(0, glow) });
-  }
-
   // Recordings
 
   private play({ name, mix, at, volume = 1, pitch = 1, delay = 0, until }: Cue): Playing | null {
@@ -237,13 +230,18 @@ export class Sound {
     return p;
   }
 
-  /** `peak` is when it should be loudest, in seconds from now. It starts right away if that is too soon. */
-  private start(name: SoundName, volume: number, rate: number, at: Place, { delay = 0, peak = 0, file }: { delay?: number; peak?: number; file?: string } = {}): Playing | null {
+  /**
+   * `peak` is when it should be loudest, in seconds from now. It starts right away if that is too soon. With `rise`, the moment that far
+   * into the recording is meant instead, and if that is too soon it starts somewhere on the way there.
+   */
+  private start(name: SoundName, volume: number, rate: number, at: Place, { delay = 0, peak = 0, file, rise }: { delay?: number; peak?: number; file?: string; rise?: number } = {}): Playing | null {
     const ctx = this.ctx!;
     if (volume <= 0 || ctx.currentTime + delay - (this.recent.get(name) ?? -1) < ONCE) return null;
     const take = this.samples.pick(name, file);
     if (!take) return null;
-    delay = Math.max(delay, peak - take.rise / rate);
+    const lead = (rise ?? take.rise) / rate;
+    const into = rise === undefined ? 0 : Math.max(0, lead - peak);
+    delay = Math.max(delay, peak - lead);
     const from = ctx.currentTime + delay;
     this.recent.set(name, from);
     const source = ctx.createBufferSource();
@@ -252,8 +250,28 @@ export class Sound {
     source.playbackRate.value = rate;
     gain.gain.value = volume * (RECORDED[name] ?? 1);
     source.connect(gain).connect(this.place(at, this.tape));
-    source.start(from);
-    return { source, gain, file: take.file, length: delay + take.buffer.duration / rate, from };
+    if (into > 0) {
+      gain.gain.setValueAtTime(0, from);
+      gain.gain.linearRampToValueAtTime(volume * (RECORDED[name] ?? 1), from + 0.008);
+    }
+    source.start(from, into * rate);
+    return { source, gain, file: take.file, length: delay + take.buffer.duration / rate - into, from };
+  }
+
+  /** Two daggers become one sword, or part again. They touch `wait` seconds from now. */
+  private fuse(name: keyof typeof TOUCH, wait: number): void {
+    this.fade(this.fusing?.sound ?? null, 0.015);
+    this.recent.delete(name);
+    this.fusing = { name, sound: this.start(name, C.sound.fusing, 1, null, { peak: wait, rise: TOUCH[name] }), at: this.ctx!.currentTime + wait };
+  }
+
+  /** She attacks while the blades are still on their way: then they touch much sooner, and so does the sound. */
+  private hurry(state: Character['state']): void {
+    const { fusing } = this;
+    if (!fusing) return;
+    const left = fusing.at - this.ctx!.currentTime;
+    if (left > 0.05 && AT_ONCE.has(state)) this.fuse(fusing.name, left / HURRY);
+    if (left <= 0.05 || AT_ONCE.has(state)) this.fusing = null;
   }
 
   /** Builds up over `fill` seconds and goes on until it is faded out. */
@@ -398,9 +416,8 @@ export class Sound {
         } else this.tone(this.made, { type: 'triangle', from: 900, to: 620, time: 0.12, gain: 0.07 });
         return;
       case 'style':
-        if (e.arms === 'hands') return;
-        if (e.from !== 'hands') return this.join(e.arms === 'sword');
-        return this.ring(null, e.arms === 'daggers' ? 1500 : 1040, 0.09, e.arms === 'sword' ? 0.4 : 0.22);
+        if (e.arms !== 'hands' && e.from !== 'hands') this.fuse(e.arms === 'sword' ? 'join' : 'part', touch(e.arms === 'sword'));
+        return;
       case 'strike':
         return this.whoosh(null, 420, 0.1, 0.1);
       case 'swing':
@@ -495,6 +512,7 @@ export class Sound {
     if (this.ctx?.state !== 'running') return;
     this.level();
     this.move(player, feet, dt);
+    this.hurry(state);
     // The keys that choose and cast at once have the sound of the spell.
     if (turned && !fight.cast && C.sound.volume > 0) this.play({ name: 'switch', mix: 'spells', volume: 1.5 });
 

@@ -8,7 +8,7 @@ import type { View } from '../sim/view';
 import { add } from './body';
 import { Contact, type Mark } from './contact';
 import { type CastPose, CASTS } from './casts';
-import { Fusion } from './fusion';
+import { AT_ONCE, Fusion } from './fusion';
 import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, DIVE_STEPS, DROP_AIR, DROP_LAND, DROP_ONTO, DROP_ONTO_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import type { KestrelData } from './kestrel';
@@ -41,8 +41,6 @@ const RECOIL = 0.26;
 const RETURN = 0.32;
 /** From the hand to the point of what is in it (m). */
 const REACH = { daggers: 0.36, sword: 0.85, hands: 0 } as const;
-/** She needs the whole weapon at once. */
-const AT_ONCE = new Set(['strike', 'rush', 'charge', 'dive', 'guard', 'dodge']);
 /** Turn of the hips in her stance, the middle of every wind-up and follow-through. */
 const REST_TURN = -24;
 
