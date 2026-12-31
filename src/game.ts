@@ -8,6 +8,7 @@ import { DEG, dampTo, saturate, yawOf } from './core/math';
 import { FixedLoop } from './core/loop';
 import { HUM, hum, pulse } from './core/rumble';
 import { mayTurn } from './core/screen';
+import type { Command } from './core/actions';
 import { DebugDraw } from './debug/draw';
 import { DebugPanel } from './debug/panel';
 import { Readout } from './debug/readout';
@@ -16,6 +17,8 @@ import { buildGreybox } from './level/greybox';
 import { type GameMap, MAPS, type Scenery, chosenMap, discard, rememberMap } from './level/maps';
 import { fillSolid } from './level/solid';
 import type { Skins } from './level/textures';
+import { coverAgain, drawn, pressEnter, showLoading, uncover } from './loading';
+import { Menu } from './menu/menu';
 import { CollisionWorld } from './physics/world';
 import { FollowCamera, lineTo } from './render/camera';
 import { Weapon } from './render/weapon';
@@ -29,13 +32,17 @@ import { Opponents } from './render/opponents';
 import { CLEAR, seeThrough } from './render/seeThrough';
 import { Stage } from './render/stage';
 import { Stirring } from './render/stirring';
-import { TouchControls } from './render/touchControls';
+import { TouchControls, canFill, fill } from './render/touchControls';
 import type { Character } from './sim/character';
 import { Battle } from './sim/combat/battle';
 import type { Foe } from './sim/combat/foe';
 import { Course, type Lap } from './sim/course';
 import type { SimEvent } from './sim/events';
+import { tuck } from './sim/trick';
 import { View } from './sim/view';
+
+/** A slow machine need not get smooth before the game begins (ms). */
+const PATIENCE = 2500;
 
 /** Wires simulation, input, camera and drawing together. */
 export class Game {
@@ -59,13 +66,16 @@ export class Game {
   private readonly gates: Gates;
   private readonly stirring: Stirring;
   private readonly lapClock: LapClock;
-  readonly options = { HUD: true, 'frames per second': true, 'all numbers while playing': false, 'show body and velocity': false, 'show foot locks': false, 'show greybox': false, 'time scale': 1 };
+  readonly options = { 'all numbers while playing': false, 'show body and velocity': false, 'show foot locks': false, 'show greybox': false, 'time scale': 1 };
   private readonly draw = new DebugDraw();
   private scenery!: Scenery;
   /** Pictures that both maps use. */
   private readonly kept: ReadonlySet<Texture>;
-  /** Dark for the moment in which the map changes. */
-  private readonly curtain = document.createElement('div');
+  /** The map is changing. */
+  private travelling = false;
+  private readonly menu: Menu;
+  /** Seconds in which the camera goes on moving behind the menu, because a slider changed where it belongs. */
+  private framing = 0;
   /** The plain level underneath, built when somebody asks for it. */
   private greybox: Group | null = null;
   private readonly readout: Readout;
@@ -115,45 +125,58 @@ export class Game {
     this.stage.scene.add(this.effects.object, this.gates.object);
     this.sound = new Sound(this.follow.camera);
     this.input.onPad = () => this.sound.wake();
+    this.input.onCommand = (command) => this.command(command);
+    this.input.onLoose = () => this.pause();
+    this.input.onRefused = () => this.lapClock.say('Click to take the mouse', '', 4);
+    addEventListener('blur', () => this.pause());
+    document.addEventListener('visibilitychange', () => document.hidden && this.pause());
+    addEventListener('keydown', (e) => {
+      // Without a captured mouse Esc comes as a key, and also from inside the tuning panel.
+      if (e.code === 'Escape' && !e.defaultPrevented && !this.loop.paused) this.pause();
+    });
     // Safari holds a page inside another one at half the frames until the first touch.
     addEventListener('pointerup', () => this.stage.remeasure(), { once: true });
     this.pain.className = 'pain';
     this.readout = new Readout(document.body);
     this.lapClock = new LapClock(document.body, this.course);
     this.course.best = loadBest(this.map);
-    this.curtain.className = 'curtain';
-    document.body.append(this.pain, this.curtain);
+    document.body.append(this.pain);
     this.loop = new FixedLoop((dt) => this.tick(dt), (dt, alpha, real, raw) => this.frame(dt, alpha, real, raw));
 
-    const panel = (this.panel = new DebugPanel({
+    this.panel = new DebugPanel({
       view: this.options,
-      maps: { names: MAPS.map((m) => m.name), now: this.map.name, go: (name) => this.travel(MAPS.find((m) => m.name === name)!) },
+      maps: { names: MAPS.map((m) => m.name), now: this.map.name, go: (name) => void this.travel(MAPS.find((m) => m.name === name)!) },
       actions: {
         'Forget the best lap': () => {
           this.course.best = null;
           saveBest(this.map, null);
         },
       },
-    }));
-    const back = () => this.goTo(this.player.spawn, this.player.spawnYaw);
-    const again = () => this.visit(this.level.stations[0]);
-    this.input.onKey = (code) => {
-      if (code === 'Backquote') panel.toggle();
-      if (code === 'KeyR') back();
-      if (code === 'KeyT') again();
-      if (code === 'KeyH') this.help.toggle();
-      if (code === 'KeyM') this.travel(MAPS[(MAPS.indexOf(this.map) + 1) % MAPS.length]);
-    };
+    });
     this.signpost();
     this.help = new Help(document.body);
     this.hud = new Hud(document.body);
     const arch = () => {
-      back();
+      this.command('gate');
       if (!this.course.running || this.toldAboutLaps) return;
       this.toldAboutLaps = true;
       this.lapClock.say('Hold the arch for a new lap', '', 3);
     };
-    this.glass = new TouchControls(document.body, this.input, { gate: arch, lap: again, tuning: () => panel.toggle() });
+    this.glass = new TouchControls(document.body, this.input, { gate: arch, lap: () => this.command('lap'), menu: () => this.pause() });
+    this.menu = new Menu(document.body, this.course, {
+      resume: () => this.resume(),
+      command: (command) => {
+        // The open panel keeps the mouse free.
+        if (command === 'tuning' && !this.panel.open) this.panel.toggle();
+        this.resume();
+        if (command !== 'tuning') this.command(command);
+      },
+      travel: (map) => void this.travel(map),
+      bestOf: (map) => (map === this.map ? this.course.best : loadBest(map))?.time ?? null,
+      look: () => (this.framing = 0.8),
+      taste: (name, voice) => this.sound.taste(name, voice),
+      fill: canFill() ? fill : null,
+    });
 
     this.visit(this.level.stations[0]);
     // Also hears about a phone that is turned, which not every browser reports as a new window size. It is told
@@ -181,18 +204,74 @@ export class Game {
     this.panel.moved(this.map.name, this.level.stations.map((s) => ({ name: s.name, go: () => this.visit(s) })));
   }
 
-  /** Goes to another map. It is built on the spot, which takes a moment, so the picture goes dark for it. */
-  travel(map: GameMap): void {
-    if (map === this.map || this.curtain.textContent) return;
-    this.curtain.textContent = map.name;
-    this.curtain.classList.add('shut');
-    const open = () => {
-      this.switchTo(map);
-      this.curtain.classList.remove('shut');
-      this.curtain.textContent = '';
-    };
-    // Not before it is dark and the name of the map shows.
-    setTimeout(() => requestAnimationFrame(open), 260);
+  /** What the player asks of the game, from a key, a button or the menu. */
+  private command(command: Command): void {
+    if (command === 'menu') this.pause();
+    else if (command === 'gate') this.goTo(this.player.spawn, this.player.spawnYaw);
+    else if (command === 'lap') this.visit(this.level.stations[0]);
+    else if (command === 'map') void this.travel(MAPS[(MAPS.indexOf(this.map) + 1) % MAPS.length]);
+    else if (command === 'help') this.help.toggle();
+    else {
+      this.panel.toggle();
+      // An open panel needs the mouse.
+      if (this.panel.open) this.input.loosen();
+    }
+  }
+
+  /** Stands still without a menu, for as long as the loading screen is there. */
+  wait(): void {
+    this.loop.paused = true;
+    this.input.sleep();
+    this.sound.pause();
+  }
+
+  pause(): void {
+    if (this.loop.paused) return;
+    this.wait();
+    document.documentElement.classList.add('paused');
+    this.menu.show(this.map, this.input.pad);
+  }
+
+  resume(): void {
+    if (this.travelling) return;
+    const { input } = this;
+    this.menu.hide();
+    document.documentElement.classList.remove('paused');
+    this.loop.paused = false;
+    input.wake();
+    this.sound.resume();
+    if (input.device === 'keys' && !this.panel.open) input.grab();
+  }
+
+  /** Resolves when the picture runs smoothly, because the first few take the longest. Gives up after a moment on a slow machine. */
+  async settled(): Promise<void> {
+    const start = performance.now();
+    let before = start;
+    for (let smooth = 0; smooth < 3 && before - start < PATIENCE; ) {
+      const now = await new Promise(requestAnimationFrame);
+      smooth = now - before < 50 ? smooth + 1 : 0;
+      before = now;
+    }
+    // Those were no measure of how fast this machine is.
+    this.stage.remeasure();
+  }
+
+  /** Goes to another map. It is built on the spot, which takes a moment. */
+  async travel(map: GameMap): Promise<void> {
+    if (map === this.map || this.travelling) return;
+    this.travelling = true;
+    const playing = !this.loop.paused;
+    if (playing) this.wait();
+    await coverAgain(`To the ${map.name}`);
+    this.switchTo(map);
+    showLoading(0.8, `To the ${map.name}`);
+    await drawn();
+    await this.settled();
+    showLoading(1, `To the ${map.name}`);
+    this.travelling = false;
+    uncover();
+    if (playing) this.resume();
+    else this.menu.arrived(map);
   }
 
   switchTo(map: GameMap): void {
@@ -321,7 +400,7 @@ export class Game {
     root.classList.toggle('upright', !mayTurn());
     root.classList.toggle('arrow', input.arrow > 0);
     this.help.update(input.device, input.pad.brand, input.pad.refused, dt);
-    this.hud.visible = this.options.HUD;
+    this.hud.visible = C.hud.show;
     this.hud.update(this.player, input.device, input.pad.brand, this.follow.camera, this.canvas.clientHeight, dt);
     if (input.device === 'touch') this.glass.update(this.player, dt);
   }
@@ -335,7 +414,11 @@ export class Game {
     // While she aims, the crosshair takes care of the target.
     const target = aiming.on ? null : player.fight.target;
     this.input.bearing = target ? yawOf(target.pos.x - player.pos.x, target.pos.z - player.pos.z) : null;
-    if (!this.driver) this.input.sample(player.intent, real);
+    if (this.loop.paused) {
+      this.input.idle(raw);
+      if (this.menu.active) this.menu.update(this.input.device, raw);
+      else if (this.input.pad.pressed) pressEnter();
+    } else if (!this.driver) this.input.sample(player.intent, real);
     // She aims from the picture that the player sees.
     const { camera } = this.follow;
     player.intent.eye.copy(camera.position);
@@ -380,7 +463,8 @@ export class Game {
     this.sight(aiming.on ? player.fight.target : null, real);
     // A blow freezes the fighters, the camera keeps breathing.
     const low = player.height < C.body.height;
-    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, bounce: player.lastWall?.how === 'jumped' ? player.lastWall.normal : null, target: target?.pos ?? null, heavy, aiming: aiming.on, charge: aiming.charge }, this.input, this.world, real);
+    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, wall: player.state === 'wall' && player.wall!.run ? player.wall : null, tucked: player.state === 'trick' && player.trick ? tuck(player.trick, view.time, view.pos.y) : 0, bounce: player.lastWall?.how === 'jumped' ? player.lastWall.normal : null, target: target?.pos ?? null, heavy, aiming: aiming.on, charge: aiming.charge }, this.input, this.world, this.framing > 0 ? raw : real);
+    this.framing = this.loop.paused ? this.framing - raw : 0;
     this.follow.camera.updateMatrixWorld();
     this.effects.update(view, this.follow.camera, this.stage.renderer.domElement.height, alpha, dt, real);
     // Only the night has mist on the ground.
@@ -397,7 +481,7 @@ export class Game {
     this.dress();
     this.drawDebug();
     const all = this.panel.open || this.options['all numbers while playing'];
-    this.readout.visible = all || this.options['frames per second'];
+    this.readout.visible = all || C.hud.fps;
     this.outfit(real);
     const { mouse } = this.input;
     this.readout.update(player, raw, all, `\nmouse   ${!this.input.locked ? 'free' : this.input.raw ? 'direct' : 'system'}, ${mouse.dropped} false jumps dropped`);

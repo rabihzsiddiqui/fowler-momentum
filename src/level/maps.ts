@@ -46,6 +46,8 @@ export interface Scenery {
 export interface GameMap {
   id: string;
   name: string;
+  /** What it says below the name in the menu. */
+  about: string;
   mood: Mood;
   lap: readonly Gate[];
   arena: Ring;
@@ -58,11 +60,11 @@ export interface GameMap {
 /** The first one is where a new player starts. */
 export const MAPS: readonly GameMap[] = [
   {
-    id: 'peak', name: 'Training grounds', mood: DAY, lap: PEAK_LAP, arena: PEAK_ARENA, best: 'kestrel.best.peak', build: buildPeak,
+    id: 'peak', name: 'Training grounds', about: 'A grassy mountain top near sunset', mood: DAY, lap: PEAK_LAP, arena: PEAK_ARENA, best: 'kestrel.best.peak', build: buildPeak,
     scenery: (kit) => new Grounds(kit),
   },
   {
-    id: 'citadel', name: 'Night citadel', mood: NIGHT, lap: LAP, arena: { ...ARENA, y: 0 }, best: 'kestrel.best', build: buildPlayground,
+    id: 'citadel', name: 'Night citadel', about: 'Stone towers in the moonlight', mood: NIGHT, lap: LAP, arena: { ...ARENA, y: 0 }, best: 'kestrel.best', build: buildPlayground,
     scenery({ level, world, renderer, far, env, skins }) {
       const citadel = new Citadel(level, world, far, env, skins);
       const around = new Surroundings(skins, env, far);

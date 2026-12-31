@@ -37,6 +37,8 @@ export interface Ring {
   /** The way she comes in (degrees), and how far to the side the dummies stand, as a share of the radius. */
   facing?: number;
   row?: number;
+  /** One more dummy for blows out of a wall run, beside the wall: metres to her left, and ahead of the middle. */
+  byWall?: { left: number; ahead: number };
 }
 
 /** Where a spell leaves her left hand: left, up, forward. */
@@ -64,12 +66,13 @@ export class Battle {
     this.foes.length = 0;
     this.shots.length = 0;
     this.player.fight.target = null;
-    const { facing = 0, row = 0.52 } = ring;
+    const { facing = 0, row = 0.52, byWall } = ring;
     const [s, c] = [Math.sin(facing * DEG), Math.cos(facing * DEG)];
     // `x` is to her left as she comes in and `z` ahead.
     const add = (kind: FoeKind, x: number, z: number, yaw: number) => this.foes.push(new Foe(kind, new Vector3(ring.x + x * c + z * s, ring.y, ring.z - x * s + z * c), (yaw + facing) * DEG));
     const n = Math.round(C.dummy.count);
     for (let i = 0; i < n; i++) add('dummy', ring.radius * row, (i - (n - 1) / 2) * 2.8 - 2, 270);
+    if (n > 0 && byWall) add('dummy', byWall.left, byWall.ahead, 270);
     if (C.brute.active) add('brute', -ring.radius * 0.42, ring.radius * 0.62, 180);
     if (C.caster.active) add('caster', ring.radius * 0.45, ring.radius * 0.66, 180);
   }

@@ -29,8 +29,9 @@ npm run build    # type check and production build in dist/
 | Wall run | Jump along a dark wall and keep moving along it | | |
 | Wall jump | Space at every dark wall, whatever direction you hold. Also shortly before and after touching it | A | Jump |
 | On a ledge | Sideways to shimmy, C to drop, away and Space to kick off | | |
-| Back to the last gate, or to the current station | R | Menu | Arch, top left |
-| New lap from the start | T | Hold Menu | Hold the arch |
+| Pause menu, with graphics, sound, controls and the maps | Esc | Menu | Pause button, top left |
+| Back to the last gate, or to the current station | R | Hold Menu | Arch, top left |
+| New lap from the start | T | In the menu | Hold the arch |
 | Janah (knives) or Janahayn (sword) | X | D-pad down | Tap one of the three, top right |
 | Unarmed (fists) and back | Tab | View | Tap one of the three, top right |
 | Strike, hold for a heavy | Left click or F. Keep pressing for two sets of three | X | Strike |
@@ -45,13 +46,15 @@ npm run build    # type check and production build in dist/
 | Aim it | Hold E | Hold LT | Tap Aim, tap it again to stop. Strike, Guard and Slide stop it too |
 | Fire while aiming. A bolt charges while it is held | Left click, F or V | RT or X | Fire. Dragging from it moves the crosshair |
 | Charge a bolt without aiming, on the run or in the air | Hold V | Hold RT | Hold Fire |
-| Tuning panel | ` | | Sliders, top left |
+| Tuning panel | ` | In the menu, under Settings | In the menu, under Settings |
 | Hide or show the list of controls | H | | |
-| Go to the other map | M | | In the tuning panel, first line |
+| Go to the other map | M | In the menu | In the menu |
+
+These are what the game starts with. Every key and controller button except Esc and Menu can be changed under Controls in the menu.
 
 The list of controls, the keys on the HUD and the buttons on the screen follow whatever was used last. PlayStation and Nintendo controllers get their own button names.
 
-Sound starts with the first click, touch, key or controller button, because browsers do not allow it earlier.
+Sound starts with the Enter button on the loading screen, because browsers do not allow it before the first click, touch or button.
 
 ## How it is put together
 
@@ -59,6 +62,10 @@ Sound starts with the first click, touch, key or controller button, because brow
 |---|---|
 | `src/config.ts` | Every tuning value. The debug panel is generated from it |
 | `src/core` | Clock, and the devices: keys, mouse, controller and touch become one set of wishes for her |
+| `src/core/bindings.ts` | Which key or button does what: the defaults, what players change, and what can't be used |
+| `src/menu` | The pause menu. What the graphics page sets is in `graphics.ts`, the screen for keys and buttons is `remap.ts`, moving around with a controller is `navigator.ts` |
+| `src/loading.ts` | The loading screen and its tips |
+| `src/tuning.ts` | Keeps changed values in this browser, for the menu and the tuning panel |
 | `src/sim` | Movement state machine and physics. No rendering in here |
 | `src/sim/combat` | Strikes, spells, aiming, opponents and who hits whom |
 | `src/sim/course.ts` | Gates, lap time, splits and best lap |
@@ -377,7 +384,7 @@ The rendering look of Peak Fowler, brought over to the citadel. Nothing she can 
 **Controller**
 
 - Every action has a button now. The triggers and LB have moved since, see `Targeting and the triggers`. A slide goes on for a moment after the thumb left it, so there is time to strike.
-- Moved: Menu goes back to the last gate, holding it starts a new lap. The D-pad has the three spells and the weapon.
+- The Menu button has moved since, see `Pause menu, settings and loading screen`. The D-pad has the three spells and the weapon.
 - Each stick has its own dead zone. The camera turns finely near the middle and faster when the stick stays at the edge.
 - The camera swings behind her sooner than with a mouse. Clicking the right stick with nobody near does it at once.
 - Rumble grows with the weight of hits, landings and guards. What a charged bolt does is under "Charging on the run".
@@ -408,7 +415,7 @@ The gilding, type and spells of Peak Fowler, laid out for a game seen from behin
 - Every key or button is printed next to what it does, for keyboard, Xbox, PlayStation and Nintendo controllers.
 - **Phone:** the three weapons are buttons at the top right, one tap each. The spells are under "Fire, Aim and Spell on the phone".
 - The list of controls is on the left for 25 s at the start, then H brings it back.
-- The numbers for tuning now show while the tuning panel is open. `View and time` can keep them on while playing, and can hide the HUD. Size and timing are under `HUD`.
+- The numbers for tuning now show while the tuning panel is open. `View and time` can keep them on while playing. Hiding the HUD, its size and its timing are under `HUD`.
 - The typefaces are Grenze and Grenze Gotisch (SIL Open Font License, `src/fonts/LICENSE.txt`).
 
 ### Wings on the second jump
@@ -605,13 +612,48 @@ What stopped her in the citadel, and what the new course does instead:
 
 - **Measured** with the test bot, which has the inputs of a player: a lap takes 0:37.8, the citadel 0:55.6. She is below 5 m/s for 2.3 s of it instead of 5.6 s, and runs 11 m/s on average instead of 8.9. `tests/peak.test.ts` watches over this.
 - **Off the course**: a crystal on the summit in the middle, and a practice corner beside the start with ledges from 1.5 to 3.6 m, a pair of walls to jump up between and platforms from there to the summit.
-- **Choosing a map**: M, or the first line of the tuning panel. The game remembers it. Each map has its own best lap, and the old one is still there. `?map=citadel` in the address works too.
+- **Choosing a map**: the menu, or M. The game remembers it. Each map has its own best lap, and the old one is still there. `?map=citadel` in the address works too.
 - **Same language as before**: pale stone to run on, gold edges to grab, dark slate with blue runes for wall runs.
 - **Ground**: hills are a grid of heights (`src/physics/ground.ts`), and the picture is drawn from the same triangles she stands on. Everything else is still exact boxes and bent walls.
 - **Grass**: single blades up to 95 m away that move in the wind, bend under her feet and stand up again after her. Steps on grass are softer, without the click of her heels. Sliders: `meadow` and `day`.
 - **Cost**: about 1.2 million triangles where the citadel has 0.6, nearly all of it grass. On this machine, which has no graphics card, a picture takes 1.8 times as long as in the citadel. Where the frame rate drops, sharpness and grass both go down together. Phones start with fewer blades and a shorter reach.
 - The citadel looks the same as before: pictures from before and after are equal except for dust and the moving parts of the HUD.
 - **Open**: nobody has tried it on a real graphics card or a real phone yet.
+
+**After Rabih's first laps**
+
+Rabih's notes: somebody closer to the wall to try the wall run attacks on, a judder and some slowdown when she goes over a small wall or a fence, a camera that clips between the close walls, and one that stops in the bent wall run instead of following.
+
+- **Over fences and low walls** (`src/sim/states/tricks.ts`). She used to brake from 11.8 to 8 or 9 m/s, her body was pulled to her hand and back, and each trick lost a tick at both ends. Now she crosses at the speed she came with, takes off earlier and lands further on. Her feet still follow a warped path that is pinned to the obstacle, her palm still lands on the stone to the centimetre, and the run before and after is the baked one. Her hips fly in one calm curve while her legs are drawn up under them (`hipsOver` in `src/sim/trick.ts`).
+- **Onto low blocks** it was worse: down to 3 m/s and back up. Same treatment, and she lands as far in as her speed takes her. The three steps before the tower no longer slow her down either.
+
+| Her hips at a sprint | Before | Now |
+|---|---|---|
+| Speed over a fence | 3.5 to 16 m/s | 11.2 to 12.3 m/s |
+| Speed onto a block | 2.7 to 14 m/s | 10.7 to 12.7 m/s |
+| Hardest jerk over a fence | 817 m/s² | 88 m/s² |
+
+- **Camera on walls** (`turnWith` and `walk` in `src/render/camera.ts`). It turns with a bent wall, also while the mouse moves, and looks a little ahead into the bend: 3° off her direction where it was up to 54° behind. A wall that is in its way no longer pushes it into her back. It slides along the wall and keeps its distance. It also stands a little off the wall she runs on, so jumps from wall to wall swing the picture less.
+- **The clipping** came from the check for walls itself: along a wall that the camera almost touched, it ran out of steps and found nothing (`sphereCast` in `src/physics/world.ts`).
+- A lap takes the test bot 0:36.9 now, 0.9 s less.
+- **Dummy at the wall.** One more stands 3 m from the arena's wall, which is 3.5 m longer now. Attacks out of a wall run reach it from both ends, with bare hands, knives and sword. The way straight through stays free.
+- Sliders: `camera`, everything with "wall" in it, and `vault`. Tests: `tests/vault.test.ts`, `tests/camera.test.ts`, `tests/peak.test.ts`.
+
+### Pause menu, settings and loading screen
+
+Rabih asked for a pause menu, graphics settings, controller binds and a loading screen. They look and work like those of Peak Fowler, whose screens they grew from. This replaces the early rule of no menus.
+
+- **Pausing.** Esc, the Menu button or the pause button on the glass. Losing the mouse, the window or the tab pauses as well. The clock of the game stops, sound and rumble too, and the picture is still drawn behind the menu, so a change shows at once. What is held down on the way out does nothing until it is let go, so the button that resumes never makes her roll.
+- **Game.** The lap so far, last gate, new lap, and the two maps with their best laps. Another map is built behind the loading screen, and the menu stays open.
+- **Controls.** Speed and direction of the mouse, stick or thumb, and everything the buttons do, for the device in use.
+- **Keys and buttons** (`src/core/bindings.ts`, `src/menu/remap.ts`). Two places for each action, for the keyboard with the mouse and for the controller. A key that already does something trades places with the old one, so nothing is left without a key by accident. Reset can be taken back. Dead zones, rumble, and swapped or inverted sticks have a page too. Esc and Menu are fixed, so the menu can always be reached. The HUD and both lists of controls are written from the bindings.
+- **Graphics** (`src/menu/graphics.ts`). Low, Medium and High set everything at once: resolution, smooth edges, shadows, stone and wood, grass, ground fog, light from spells, hot air and glow. Each can be set alone too. Computers start on High and phones on Medium. In the first picture of the training grounds Low draws 0.47 million triangles, Medium 0.89 and High 1.24.
+- **Settings.** Volume, effects and voices, field of view, distance and shake of the camera, the HUD, full screen and the tuning panel, which is no longer a button of its own on phones.
+- **All of these are values in `src/config.ts`**, so the tuning panel shows and saves the same ones. New: `look.scale`, `look.smooth`, `look.shadows`, `look.glow`, `look.brightness`, `sound.effects`, `sound.voices`, `camera.invert`, `pad.speed`, `pad.swap`, `hud.show`, `hud.fps`.
+- **Loading screen** (`src/loading.ts`, drawn by `index.html` before any code arrives). Kestrel's wing fills with light as things load, with a tip below. It waits for the first pictures to run smoothly, so the game does not begin with a stutter. Enter starts it, and with that click the browser allows sound and the mouse.
+- **On a controller** the stick or the D-pad moves, A selects, B goes back and the shoulder buttons change the page. Arrow keys work as well.
+- For tests, `?play` skips Enter and `?manual` leaves the clock to the test.
+- `tests/menu.test.ts` covers the bindings, pausing, the graphics levels and the way around a page. In the browser: mouse and keyboard, a simulated controller, and simulated fingers on a phone held upright and sideways. Not yet tried on a real controller, a real phone or a real graphics card.
 
 ### Fire, Aim and Spell on the phone
 

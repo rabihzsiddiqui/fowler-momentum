@@ -1,0 +1,208 @@
+/* The loading screen, and the plates that it shares with the menu. The look is that of Peak Fowler. */
+
+.loading body > :not(#loading, #view) {
+  visibility: hidden;
+}
+#loading {
+  --loaded: 0;
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: center;
+  color: #ece6da;
+  background: radial-gradient(circle at 50% 42%, #1a2046, #0b0d1c 45%, #070812 80%);
+  font-size: 19px;
+  transition: opacity 0.22s;
+}
+#loading.done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.7s, visibility 0.7s;
+}
+#loading p {
+  margin: 0;
+}
+#loading .emblem {
+  position: relative;
+  width: clamp(120px, 34cqmin, 200px);
+  aspect-ratio: 1;
+}
+#loading .emblem svg {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+}
+/* This only turns, which goes on smoothly even while the map is being built. */
+#loading .ring {
+  fill: #d3a75f;
+  animation: loading-turn 14s linear infinite;
+  will-change: transform;
+}
+#loading .ring circle {
+  fill: none;
+  stroke: #7d5a2e;
+  stroke-width: 1;
+}
+#loading .ring .marks {
+  stroke: #d3a75f;
+  stroke-width: 3;
+  stroke-dasharray: 0.5 1.5;
+  opacity: 0.45;
+}
+#loading .wing {
+  padding: 25%;
+  fill: #232a55;
+}
+/* The wing fills with light from the bottom up. */
+#loading .lit {
+  fill: #6f9bff;
+  filter: drop-shadow(0 0 6px rgb(111 155 255 / 70%));
+  clip-path: inset(calc(74% - 48% * var(--loaded)) 0 0 0);
+  transition: clip-path 0.3s ease-out;
+}
+#loading .name {
+  margin-top: 18px;
+  font: 600 clamp(40px, 9cqmin, 76px) / 1 var(--display);
+  color: #f3dcae;
+}
+#loading .state {
+  margin-top: 10px;
+  color: #d3a75f;
+}
+#loading .tip {
+  text-wrap: balance;
+  max-width: 34ch;
+  min-height: 2.7em;
+  margin-top: 14px;
+  opacity: 0.75;
+}
+#loading .fresh {
+  animation: tip-in 0.5s ease-out;
+}
+/* The button keeps its place while it is out of sight, so that nothing jumps when it appears. */
+#loading .actions {
+  justify-content: center;
+  margin-top: 20px;
+  transition: opacity 0.4s;
+}
+#loading:not(.ready) .actions {
+  opacity: 0;
+  visibility: hidden;
+}
+#loading.failed .ring {
+  animation: none;
+}
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes loading-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+/* On a phone's side there is no room for the words below the wing, so they go next to it. */
+@container (max-height: 480px) and (min-aspect-ratio: 9/10) {
+  #loading {
+    grid-template-columns: auto auto;
+    column-gap: 36px;
+    justify-items: start;
+    padding: 12px calc(24px + var(--right)) 12px calc(24px + var(--left));
+    text-align: left;
+    font-size: 17px;
+  }
+  #loading > * {
+    grid-column: 2;
+  }
+  #loading .emblem {
+    grid-area: 1 / 1 / span 4 / 1;
+    align-self: center;
+    width: clamp(90px, 18cqw, 150px);
+  }
+  #loading .name {
+    margin-top: 0;
+    font-size: 40px;
+  }
+  #loading :is(.state, .tip) {
+    margin-top: 4px;
+  }
+  #loading .actions {
+    margin-top: 12px;
+  }
+}
+
+/* A plate with pointed ends. The gold is the button itself, and the darker face lies on top of it. */
+:where(.pause-menu, #loading) button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #ece6da;
+  font: inherit;
+  cursor: pointer;
+  /* Two quick taps are two taps, and do not zoom in. */
+  touch-action: manipulation;
+}
+:where(.pause-menu, #loading) .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+:where(.pause-menu, #loading) .actions button {
+  --point: 18px;
+  --face: #14162f;
+  position: relative;
+  z-index: 0;
+  min-width: 150px;
+  height: 56px;
+  padding: 0 34px;
+  clip-path: polygon(var(--point) 0, calc(100% - var(--point)) 0, 100% 50%, calc(100% - var(--point)) 100%, var(--point) 100%, 0 50%);
+  background: linear-gradient(#f0d397, #8a6030);
+  font: 600 24px/1 var(--display);
+}
+:where(.pause-menu, #loading) .actions button::before {
+  content: '';
+  position: absolute;
+  inset: 2px 3px;
+  z-index: -1;
+  clip-path: inherit;
+  background: var(--face);
+}
+:where(.pause-menu, #loading) .actions button.main {
+  --face: linear-gradient(#3f5cf0, #1b2288);
+  min-width: 210px;
+  color: #fff;
+  font-size: 30px;
+}
+:where(.pause-menu, #loading) .actions button:hover {
+  filter: brightness(1.2);
+}
+/* The clipped shape would cut off an outline, so focus turns the edge white and thick. */
+:where(.pause-menu, #loading) .actions button:focus-visible,
+[data-device='pad'] :where(.pause-menu, #loading) .actions button:focus {
+  outline: none;
+  background: #fff;
+}
+:where(.pause-menu, #loading) .actions button:focus-visible::before,
+[data-device='pad'] :where(.pause-menu, #loading) .actions button:focus::before {
+  inset: 4px 6px;
+}
+[data-device='pad']:not(.arrow) :where(.pause-menu, #loading),
+[data-device='pad']:not(.arrow) :where(.pause-menu, #loading) * {
+  cursor: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #loading .ring,
+  #loading .fresh {
+    animation: none;
+  }
+}

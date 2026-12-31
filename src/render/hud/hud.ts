@@ -1,6 +1,7 @@
 import type { PerspectiveCamera } from 'three';
 import { C } from '../../config';
 import type { Device } from '../../core/actions';
+import { binds } from '../../core/bindings';
 import type { PadBrand } from '../../core/pad';
 import type { Character } from '../../sim/character';
 import type { SimEvent } from '../../sim/events';
@@ -52,11 +53,11 @@ export class Hud {
   /** `height` is that of the picture in pixels of the page. */
   update(her: Character, device: Device, brand: PadBrand, camera: PerspectiveCamera, height: number, dt: number): void {
     const { fight, ground } = her;
-    const marked = `${device} ${brand}`;
+    const marked = `${device} ${brand} ${binds.stamp}`;
     if (marked !== this.marked) {
       this.marked = marked;
       const marks = marksOf(device, brand);
-      this.spells.arrange(device, marks);
+      this.spells.arrange(marks);
       this.weapons.label(marks);
     }
     if (C.hud.size !== this.size) {

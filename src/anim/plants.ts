@@ -42,6 +42,8 @@ export class Contact {
   /** Direction for the knee or elbow in model space. */
   readonly pole = new Vector3();
   hasPole = false;
+  /** She is flying past: the hand holds on as long as the arm reaches, and her body keeps its way. */
+  passing = false;
   private used = false;
 
   /** Asks for a contact this frame. The first request takes the place at once, later ones may glide. */
@@ -109,14 +111,14 @@ export class Plants {
   /** Moves the body so that planted hands can be reached. Call before the legs are solved. */
   reach(model: ModelSpace, position: Vector3, rotation: Quaternion, dt: number): void {
     const { b } = this.sk;
-    const active = this.hands.some((c) => c.weight >= 0.01) && C.hands.ik > 0;
+    const active = this.hands.some((c) => c.weight >= 0.01 && !c.passing) && C.hands.ik > 0;
     const before = this.pull.clone();
     if (active) this.pull.set(0, 0, 0);
     else this.pull.multiplyScalar(1 - damp(0.05, dt));
     for (let pass = 0; active && pass < 3; pass++) {
       for (const k of [0, 1] as const) {
         const c = this.hands[k];
-        if (c.weight < 0.01) continue;
+        if (c.weight < 0.01 || c.passing) continue;
         this.wrist(k, c, _v, _q);
         // The hand travels first. The body only gives way as it settles.
         const hand = _z.copy(model.pos[k === 0 ? b.hand_l : b.hand_r]).applyQuaternion(rotation).add(position).add(this.pull);
@@ -195,13 +197,15 @@ export class Plants {
       const c = this.hands[k];
       this.error[k] = 0;
       if (c.weight > 0 && C.hands.ik > 0) {
-        const w = c.weight * C.hands.ik;
         const side = k === 0 ? 'l' : 'r';
         const [upper, fore, hand] = [b[`upperarm_${side}`], b[`lowerarm_${side}`], b[`hand_${side}`]];
         const rot = new Quaternion();
         this.wrist(k, c, _v, rot);
         rot.premultiply(_inv);
-        this.target.position.copy(toModel(_v)).lerp(model.pos[hand], 1 - w);
+        toModel(_v);
+        const far = c.passing ? _v.distanceTo(model.pos[upper]) - this.armLength : 0;
+        const w = c.weight * C.hands.ik * (1 - smoothstep(0, 0.35, far));
+        this.target.position.copy(_v).lerp(model.pos[hand], 1 - w);
         if (w < 0.99) {
           // On its way in and out the hand stays in front of the stone.
           const at = _v.copy(this.target.position).applyQuaternion(rotation).add(position);

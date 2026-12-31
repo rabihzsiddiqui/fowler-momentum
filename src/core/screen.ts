@@ -1,4 +1,5 @@
 import { C } from '../config';
+import { clamp } from './math';
 
 // The game is played sideways, like Peak Fowler. Browsers rarely let a page turn the screen (iPhones
 // never do, Android only in fullscreen), so on a phone that is held upright src/style.css lays the page
@@ -33,4 +34,59 @@ export function pageSize(): { width: number; height: number } {
 /** Where on the page a finger is. */
 export function spotOf(e: { clientX: number; clientY: number }): { x: number; y: number } {
   return turned() ? { x: e.clientY, y: innerWidth - e.clientX } : { x: e.clientX, y: e.clientY };
+}
+
+/** Where on the page something is, and how large. */
+export function boxOf(thing: Element): DOMRect {
+  const box = thing.getBoundingClientRect();
+  return turned() ? new DOMRect(box.top, innerWidth - box.right, box.height, box.width) : box;
+}
+
+/** Width of the gem on a slider, which stops with its edge at either end. */
+const GEM = 24;
+
+/**
+ * Browsers slide and scroll along the phone's own sides. While the page lies on its side, this moves the sliders of `root`
+ * and scrolls whatever in it is marked with the class `scrolls`. The tuning panel has its own in src/debug/sideways.ts.
+ */
+export function slideAndScroll(root: HTMLElement): void {
+  let finger: { id: number; move(spot: { x: number; y: number }): void } | null = null;
+  const sliderAt = (e: Event) => (turned() ? (e.target as Element).closest<HTMLInputElement>('input[type=range]') : null);
+
+  root.addEventListener('pointerdown', (e) => {
+    if (finger || !turned() || e.pointerType === 'mouse') return;
+    const slider = sliderAt(e);
+    const list = (e.target as Element).closest<HTMLElement>('.scrolls');
+    if (slider) {
+      const [min, max] = [Number(slider.min), Number(slider.max)];
+      const move = ({ x }: { x: number }) => {
+        const { left, width } = boxOf(slider);
+        const before = slider.value;
+        slider.value = String(min + clamp((x - left - GEM / 2) / (width - GEM), 0, 1) * (max - min));
+        if (slider.value !== before) slider.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      finger = { id: e.pointerId, move };
+      move(spotOf(e));
+    } else if (list && list.scrollHeight > list.clientHeight) {
+      const { scrollTop } = list;
+      const { y } = spotOf(e);
+      finger = { id: e.pointerId, move: (spot) => (list.scrollTop = scrollTop + y - spot.y) };
+    }
+  });
+  addEventListener('pointermove', (e) => {
+    if (e.pointerId === finger?.id) finger.move(spotOf(e));
+  });
+  for (const type of ['pointerup', 'pointercancel'] as const) {
+    addEventListener(type, (e) => {
+      if (e.pointerId === finger?.id) finger = null;
+    });
+  }
+  // Keeps the browser from moving the slider as well.
+  root.addEventListener('touchstart', (e) => {
+    if (sliderAt(e)) e.preventDefault();
+  }, { passive: false });
+  // After a stroke that it takes for a scroll of its own, it would swallow the next tap.
+  root.addEventListener('touchmove', (e) => {
+    if (finger && e.cancelable) e.preventDefault();
+  }, { passive: false });
 }

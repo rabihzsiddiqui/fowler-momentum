@@ -1,21 +1,12 @@
 import { C } from '../config';
-import type { Action } from './actions';
+import { type Deed, binds, deedOf, padCode } from './bindings';
 import { DEG, saturate, smoothstep } from './math';
 
 /** Whose names the buttons go by. */
 export type PadBrand = 'xbox' | 'playstation' | 'nintendo';
 
-/** What a button does, by its place in the browser's standard layout. */
-const BUTTONS: Readonly<Record<number, Action>> = {
-  0: 'jump', 1: 'slide', 2: 'strike', 3: 'cast',
-  // The slide has a second button, so that the thumb can stay on the right stick.
-  4: 'slide', 5: 'guard', 6: 'cast', 7: 'fire',
-  8: 'style', 11: 'lock',
-  12: 'ember', 13: 'weapon', 14: 'bolt', 15: 'ray',
-};
 const MENU = 9;
 const LEFT_CLICK = 10;
-const SLIDES = [1, 4];
 const TRIGGERS: ReadonlySet<number> = new Set([6, 7]);
 /** A stick has to go this far past its dead zone to say that somebody plays with this controller. Worn ones rest up to there. */
 const AWAKE = 0.3;
@@ -59,12 +50,19 @@ export class Pad {
   used = false;
   /** A button went down in this frame. */
   pressed = false;
+  /** For menus: the buttons that went down and came up in this frame, and where the sticks are. Up is positive. */
+  readonly went: number[] = [];
+  readonly gone: number[] = [];
+  readonly leftStick = { x: 0, y: 0 };
+  readonly rightStick = { x: 0, y: 0 };
   /** The page may not read controllers at all. */
   refused = false;
   brand: PadBrand = 'xbox';
 
   private readonly down = new Set<number>();
-  private readonly fresh = new Set<Action>();
+  private readonly fresh = new Set<Deed>();
+  /** Buttons that do nothing until they come up. */
+  private readonly muted = new Set<number>();
   private readonly known = new Map<number, Known>();
   private index = -1;
   private id = '';
@@ -83,16 +81,47 @@ export class Pad {
   /** The last shake: both motors, until when it goes on, when it has died away, and when that was last passed on (ms). */
   private readonly shaking = { heavy: 0, fine: 0, until: 0, ends: 0, told: 0 };
 
-  held(action: Action): boolean {
-    if (action === 'sprint' && this.running) return true;
+  /** There is a controller, and somebody has touched it. */
+  get connected(): boolean {
+    return this.device !== null;
+  }
+
+  held(deed: Deed): boolean {
+    if (deed === 'sprint' && this.running) return true;
     // A slide goes on while the thumb is on its way to strike.
-    if (action === 'slide' && this.sinceSlide < C.pad.linger) return true;
-    for (const b of this.down) if (BUTTONS[b] === action) return true;
+    if (deed === 'slide' && this.sinceSlide < C.pad.linger) return true;
+    // A click on the stick turns the sprint on and off. Any other button for it has to be held.
+    return this.presses(deed, deed === 'sprint' ? LEFT_CLICK : -1);
+  }
+
+  private presses(deed: Deed, but = -1): boolean {
+    for (const b of this.down) if (b !== but && !this.muted.has(b) && deedOf(binds.pad, padCode(b)) === deed) return true;
     return false;
   }
 
-  hit(action: Action): boolean {
-    return this.fresh.has(action);
+  hit(deed: Deed): boolean {
+    return this.fresh.has(deed);
+  }
+
+  /** Whatever is down right now does nothing more until it comes up. */
+  mute(): void {
+    for (const b of this.down) this.muted.add(b);
+    this.fresh.clear();
+    this.running = false;
+    this.menuTime = -1;
+    this.menu = null;
+    this.slid = 0;
+    this.sinceSlide = 99;
+  }
+
+  /** Ends every shake. */
+  still(): void {
+    this.shaking.ends = this.shaking.told = 0;
+    try {
+      void this.device?.vibrationActuator?.reset?.().catch(() => {});
+    } catch {
+      /* this one has no motors */
+    }
   }
 
   /** `locked`: the camera is on an opponent, so the right stick picks targets. */
@@ -101,6 +130,8 @@ export class Pad {
     this.used = this.pressed = this.steering = false;
     this.menu = null;
     this.fresh.clear();
+    this.went.length = this.gone.length = 0;
+    this.leftStick.x = this.leftStick.y = this.rightStick.x = this.rightStick.y = 0;
     const pad = (this.device = this.pick());
     this.dieAway();
     if (!pad) {
@@ -114,6 +145,7 @@ export class Pad {
 
   private release(): void {
     this.down.clear();
+    this.muted.clear();
     this.running = false;
     this.slack = 0;
     this.rim = 0;
@@ -182,22 +214,27 @@ export class Pad {
       if (now === was) return;
       if (!now) {
         this.down.delete(i);
+        this.muted.delete(i);
+        this.gone.push(i);
         if (i === MENU && this.menuTime >= 0) this.menu = 'tap';
         if (i === MENU) this.menuTime = -1;
         return;
       }
       this.down.add(i);
+      this.went.push(i);
       this.pressed = true;
-      if (BUTTONS[i]) this.fresh.add(BUTTONS[i]);
+      const deed = deedOf(binds.pad, padCode(i));
+      // The menu waits to see if it is held.
+      if (deed && deed !== 'menu') this.fresh.add(deed);
       if (i === MENU) this.menuTime = 0;
-      if (i === LEFT_CLICK) {
+      if (i === LEFT_CLICK && deed === 'sprint') {
         // On the way out of the middle or through it, a click always means faster.
         this.running = !this.running || this.away < TURN;
         this.slack = 0;
       }
     });
     // Only a hold is a slide. A tap has to end at once, because it is a roll.
-    const sliding = SLIDES.some((i) => this.down.has(i));
+    const sliding = this.presses('slide');
     this.sinceSlide = !sliding && this.slid >= C.roll.tap ? 0 : this.sinceSlide + dt;
     this.slid = sliding ? this.slid + dt : 0;
     if (this.menuTime < 0) return;
@@ -210,7 +247,9 @@ export class Pad {
 
   private move(pad: Gamepad, dt: number): void {
     if (!this.known.get(pad.index)!.rested) return;
-    const [ax = 0, ay = 0] = pad.axes;
+    const [ax = 0, ay = 0] = sticks(pad)[0];
+    this.leftStick.x = ax;
+    this.leftStick.y = -ay;
     const far = Math.hypot(ax, ay);
     const push = stick(far, C.pad.dead);
     if (push > 0) {
@@ -227,7 +266,9 @@ export class Pad {
   private look(pad: Gamepad, dt: number, locked: boolean): void {
     // Without the standard layout only two pairs of axes are sure to be two sticks. A trigger there would spin the view.
     if (pad.mapping !== 'standard' && pad.axes.length !== 4) return;
-    const [, , ax = 0, ay = 0] = pad.axes;
+    const [ax = 0, ay = 0] = sticks(pad)[1];
+    this.rightStick.x = ax;
+    this.rightStick.y = -ay;
     const far = Math.hypot(ax, ay);
     const push = stick(far, C.pad.deadLook);
     this.rim = push > 0.97 ? this.rim + dt : 0;
@@ -235,8 +276,8 @@ export class Pad {
     this.steering = push > STEERS;
     if (push > 0) {
       const k = (push ** C.pad.curve / far) * (locked ? C.pad.lockLook : 1 + C.pad.boost * smoothstep(0.15, 0.6, this.rim)) * DEG * dt;
-      this.yaw = ax * k * C.pad.turn;
-      this.pitch = ay * k * C.pad.tilt * (C.pad.invert ? -1 : 1);
+      this.yaw = ax * k * C.pad.turn * C.pad.speed;
+      this.pitch = ay * k * C.pad.tilt * C.pad.speed * (C.pad.invert ? -1 : 1);
     }
     // One push changes the target once. The stick has to come back before the next.
     if (Math.abs(ax) < C.pad.flick * 0.55) this.cocked = true;
@@ -293,6 +334,12 @@ export class Pad {
       /* this one has no motors */
     }
   }
+}
+
+/** The stick that moves her, then the one that turns the camera. */
+function sticks({ axes, mapping }: Gamepad): [readonly number[], readonly number[]] {
+  const two: [readonly number[], readonly number[]] = [axes.slice(0, 2), axes.slice(2, 4)];
+  return C.pad.swap && (mapping === 'standard' || axes.length === 4) ? [two[1], two[0]] : two;
 }
 
 /** 0 inside the part that does nothing, 1 at the edge. */

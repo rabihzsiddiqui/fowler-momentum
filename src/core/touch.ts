@@ -3,7 +3,7 @@ import type { Action } from './actions';
 import { DEG, saturate } from './math';
 
 /** Buttons on the glass that are no action of hers. */
-export type Tool = 'gate' | 'tuning' | 'full';
+export type Tool = 'menu' | 'gate' | 'full';
 
 /** Where a finger came down. */
 export interface Landing {

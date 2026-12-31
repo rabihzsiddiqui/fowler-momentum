@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
 import { C } from '../config';
 import type { Intent } from '../sim/intent';
-import type { Action, Device } from './actions';
+import { type Action, COMMANDS, type Command, type Device } from './actions';
+import { type Deed, binds, deedOf, keyCode, wheelCode } from './bindings';
 import { DEG, angleTo, clamp, damp, smoothstep } from './math';
 import { MouseFilter } from './mouse';
 import { Pad } from './pad';
@@ -15,32 +16,10 @@ const BEHIND = 0.45;
 /** The mouse arrow hides again after this long while a controller is in use (s). */
 const ARROW = 2;
 
-const KEYS: Readonly<Record<Action, readonly string[]>> = {
-  jump: ['Space'],
-  slide: ['KeyC'],
-  sprint: ['ShiftLeft', 'ShiftRight'],
-  strike: ['Mouse0', 'KeyF'],
-  guard: ['Mouse2', 'KeyG'],
-  lock: ['Mouse1', 'KeyQ'],
-  cast: ['KeyE'],
-  // The key that strikes fires as well while she aims.
-  fire: ['KeyV'],
-  bolt: ['Digit1'],
-  ember: ['Digit2'],
-  ray: ['Digit3'],
-  nextSpell: ['WheelDown'],
-  lastSpell: ['WheelUp'],
-  aim: [],
-  spell: [],
-  weapon: ['KeyX'],
-  style: ['Tab'],
-  // Only the phone has a button for each.
-  hands: [],
-  daggers: [],
-  sword: [],
-};
-/** Keys that say somebody plays on the keyboard. The one for the volume does not. */
-const PLAYS: ReadonlySet<string> = new Set([...Object.values(KEYS).flat(), 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'KeyR', 'KeyT']);
+/** Keys that say nothing about whether somebody plays on the keyboard. The one for the volume does not either. */
+const ASIDE: ReadonlySet<Deed> = new Set(['map', 'help', 'tuning', 'menu']);
+/** The mouse can be taken again this long after Esc let it go (ms). */
+const AGAIN = 1300;
 const SPELL_ACTIONS = ['bolt', 'ember', 'ray'] as const;
 const ARMS = ['hands', 'daggers', 'sword'] as const;
 /** A trackpad sends many small steps for one stroke. The wheel turns one spell further at most this often (ms). */
@@ -60,30 +39,49 @@ export class Input {
   private readonly held = new Set<string>();
   private readonly pressed = new Set<string>();
   private readonly element: HTMLElement;
-  /** Keys the debug tools listen for. */
-  onKey: ((code: string) => void) | null = null;
+  /** The player wants something of the game: the menu, the last gate and so on. */
+  onCommand: ((command: Command) => void) | null = null;
   /** A button on the gamepad went down. */
   onPad: (() => void) | null = null;
+  /** The browser took the mouse back, which Esc makes it do. */
+  onLoose: (() => void) | null = null;
+  /** The mouse was asked for and is not coming. */
+  onRefused: (() => void) | null = null;
+  /** A menu is open, so keys and buttons belong to it. */
+  private asleep = false;
+  /** The mouse is let go on purpose. */
+  private letting = false;
 
   constructor(element: HTMLElement) {
     this.element = element;
     addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      if (['Space', 'Tab', 'AltLeft', 'KeyQ'].includes(e.code)) e.preventDefault();
+      if (this.asleep || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      const code = keyCode(e.code);
+      const deed = deedOf(binds.keys, code);
+      // Ctrl and a letter are for the browser.
+      if (['Space', 'Tab', 'AltLeft'].includes(code) || (deed && !e.ctrlKey && !e.metaKey)) e.preventDefault();
       if (e.repeat) return;
-      if (PLAYS.has(e.code)) this.device = 'keys';
-      this.held.add(e.code);
-      this.pressed.add(e.code);
-      this.onKey?.(e.code);
+      if (deed && !ASIDE.has(deed)) this.device = 'keys';
+      this.held.add(code);
+      this.pressed.add(code);
     });
     // Caught on the way down, because the tuning panel keeps key events to itself.
-    addEventListener('keyup', (e) => this.held.delete(e.code), true);
+    addEventListener('keyup', (e) => this.held.delete(keyCode(e.code)), true);
     addEventListener('blur', () => {
       this.held.clear();
       this.touch.release();
     });
     document.addEventListener('visibilitychange', () => document.hidden && this.touch.release());
+    document.addEventListener('pointerlockchange', () => {
+      const own = this.letting;
+      this.letting = false;
+      if (!this.locked) return own ? undefined : this.onLoose?.();
+      this.free = false;
+      // It came while a menu was opening.
+      if (this.asleep) this.loosen();
+    });
     element.addEventListener('mousedown', (e) => {
+      if (this.asleep) return;
       this.device = 'keys';
       if (document.pointerLockElement !== element) {
         this.capture(C.camera.raw);
@@ -105,16 +103,16 @@ export class Input {
         // With Ctrl it changes the size of the page.
         if (e.ctrlKey) return;
         e.preventDefault();
-        if (!e.deltaY || e.timeStamp - notch < NOTCH) return;
+        if (this.asleep || !e.deltaY || e.timeStamp - notch < NOTCH) return;
         notch = e.timeStamp;
         this.device = 'keys';
-        this.pressed.add(e.deltaY > 0 ? 'WheelDown' : 'WheelUp');
+        this.pressed.add(wheelCode(e.deltaY));
       },
       { passive: false },
     );
     addEventListener('mousemove', (e) => {
       if (e.movementX || e.movementY) this.arrow = ARROW;
-      if (document.pointerLockElement !== element && !this.dragging) return;
+      if (this.asleep || (document.pointerLockElement !== element && !this.dragging)) return;
       this.mouse.feed(e.movementX, e.movementY, e.timeStamp, C.camera.spikes);
     });
   }
@@ -123,11 +121,11 @@ export class Input {
    * Asks for the mouse. With `raw` its movements come straight from the device, so neither the
    * pointer acceleration of the system nor the browser's own cursor can bend them.
    */
-  private capture(raw: boolean): void {
+  private capture(raw: boolean, given: () => void = () => (this.free = true)): void {
     const refused = () => {
-      if (raw) this.capture(false);
+      if (raw) this.capture(false, given);
       // Not available in every embed. Dragging works as a fallback.
-      else this.free = true;
+      else given();
     };
     try {
       const asked = this.element.requestPointerLock(raw ? { unadjustedMovement: true } : undefined) as Promise<void> | undefined;
@@ -136,10 +134,58 @@ export class Input {
       refused();
     }
   }
+
+  /**
+   * Takes the mouse without a click on the picture, when the way out of a menu was a click as well. Browsers refuse that for a
+   * moment after Esc, so it asks twice.
+   */
+  grab(): void {
+    if (this.locked) return;
+    this.capture(C.camera.raw, () => {
+      setTimeout(() => {
+        if (!this.asleep && !this.locked && this.device === 'keys') this.capture(C.camera.raw, () => this.onRefused?.());
+      }, AGAIN);
+    });
+  }
+
+  /** Lets the mouse go, without anybody taking that for Esc. */
+  loosen(): void {
+    if (!document.pointerLockElement) return;
+    this.letting = true;
+    document.exitPointerLock();
+  }
+
+  /** A menu opens. Nothing that is held goes on, and nothing that is pressed reaches her. */
+  sleep(): void {
+    this.asleep = true;
+    this.dragging = false;
+    this.held.clear();
+    this.pressed.clear();
+    this.touch.release();
+    this.pad.still();
+    this.loosen();
+  }
+
+  /** The menu is gone. What is still held down was meant for it. */
+  wake(): void {
+    this.asleep = false;
+    this.pressed.clear();
+    this.pad.mute();
+  }
+
+  /** Reads only the controller, for a menu. */
+  idle(dt: number): void {
+    const { pad } = this;
+    pad.read(dt, false);
+    if (pad.used) this.device = 'pad';
+    if (pad.pressed) this.onPad?.();
+    this.arrow = pad.used ? 0 : Math.max(0, this.arrow - dt);
+  }
+
   private dragging = false;
   /** The device itself is read, without the system's pointer in between. */
   raw = false;
-  readonly mouse = new MouseFilter((x, y) => this.look(x * C.camera.sensitivity, y * C.camera.sensitivity));
+  readonly mouse = new MouseFilter((x, y) => this.look(x * C.camera.sensitivity, y * C.camera.sensitivity * (C.camera.invert ? -1 : 1)));
   /** Direction from her to the locked opponent, or null. */
   bearing: number | null = null;
   /** Where she faces. */
@@ -229,18 +275,19 @@ export class Input {
     return document.pointerLockElement === this.element;
   }
 
-  private any(...codes: string[]): boolean {
-    return codes.some((c) => this.held.has(c));
+  /** Whatever is bound to it on the keyboard or the mouse is down, or just went down. */
+  private keyed(deed: Deed): boolean {
+    return binds.keys[deed].some((c) => this.held.has(c));
   }
-  private hit(...codes: string[]): boolean {
-    return codes.some((c) => this.pressed.has(c));
+  private hit(deed: Deed): boolean {
+    return binds.keys[deed].some((c) => this.pressed.has(c));
   }
 
   private down(action: Action): boolean {
-    return this.any(...KEYS[action]) || this.pad.held(action) || this.touch.held(action);
+    return this.keyed(action) || this.pad.held(action) || this.touch.held(action);
   }
   private went(action: Action): boolean {
-    return this.hit(...KEYS[action]) || this.pad.hit(action) || this.touch.hit(action);
+    return this.hit(action) || this.pad.hit(action) || this.touch.hit(action);
   }
 
   /**
@@ -255,8 +302,8 @@ export class Input {
   sample(intent: Intent, dt: number): void {
     const { pad, touch } = this;
     this.lookIdle += dt;
-    let x = (this.any('KeyD', 'ArrowRight') ? 1 : 0) - (this.any('KeyA', 'ArrowLeft') ? 1 : 0);
-    let y = (this.any('KeyW', 'ArrowUp') ? 1 : 0) - (this.any('KeyS', 'ArrowDown') ? 1 : 0);
+    let x = (this.keyed('right') ? 1 : 0) - (this.keyed('left') ? 1 : 0);
+    let y = (this.keyed('forward') ? 1 : 0) - (this.keyed('back') ? 1 : 0);
     const len = Math.hypot(x, y);
     if (len > 1) {
       x /= len;
@@ -300,7 +347,7 @@ export class Input {
     intent.move.set(s * y - c * x, 0, c * y + s * x);
     intent.lookYaw = this.yaw;
     // A thumb that dodges around somebody goes too far all the time. It sprints again without the lock.
-    intent.sprint = this.any(...KEYS.sprint) || pad.held('sprint') || (touch.held('sprint') && this.bearing === null);
+    intent.sprint = this.keyed('sprint') || pad.held('sprint') || (touch.held('sprint') && this.bearing === null);
     intent.jumpHeld = this.down('jump');
     intent.crouchHeld = this.down('slide');
     intent.attackHeld = this.down('strike');
@@ -326,8 +373,6 @@ export class Input {
     // What needs her whole body ends it. So does another device, which has a button of its own for this.
     if (touch.hit('strike') || touch.hit('guard') || touch.hit('slide') || this.device !== 'touch') this.raised = false;
     intent.aimHeld = this.raised;
-    // The menu button: a tap goes back to the last gate, holding it starts a new lap.
-    if (pad.menu) this.onKey?.(pad.menu === 'tap' ? 'KeyR' : 'KeyT');
 
     this.flickWait = Math.max(0, this.flickWait - dt);
     // Looking for somebody to lock on to is no flick to the next one.
@@ -340,8 +385,12 @@ export class Input {
       this.swipe = 0;
     }
     this.swipe *= Math.exp(-dt * 9);
+    const asked = COMMANDS.filter((c) => this.hit(c) || pad.hit(c));
+    // The menu button of the controller: a tap opens the menu, holding it goes back to the last gate.
+    if (pad.menu) asked.push(pad.menu === 'tap' ? 'menu' : 'gate');
     this.pressed.clear();
     touch.next(dt);
+    for (const command of asked) this.onCommand?.(command);
   }
 
   private follow(dt: number): void {

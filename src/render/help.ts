@@ -1,57 +1,72 @@
 import { C } from '../config';
 import type { Device } from '../core/actions';
+import { type Deed, FIXED, type Kit, binds } from '../core/bindings';
+import { nameOf } from '../core/keycaps';
 import type { PadBrand } from '../core/pad';
 
 type Rows = readonly (readonly [button: string, does: string])[];
 
+const SLIDE = 'In a run: tap to roll, hold to slide. With a target: dodge';
+
 // Spells and weapons are missing here, because the HUD shows their keys next to them.
 
-const KEYS: Rows = [
-  ['WASD', 'Move'],
-  ['Shift', 'Sprint'],
-  ['Space', 'Jump, again in the air and on dark rune walls'],
-  ['C', 'In a run: tap to roll, hold to slide. With a target: dodge'],
-  ['Left click', 'Strike, hold for a heavy'],
-  ['Right click', 'Guard'],
-  ['Q', 'Target, or let go. Also while aiming'],
-  ['E', 'Tap to cast, hold to aim'],
-  ['Aiming', 'Left click fires, held it charges a bolt'],
-  ['V', 'Quick spell. Hold it to charge a bolt on the move'],
-  ['1 2 3', 'Choose a spell, or with the wheel'],
-  ['R', 'Last gate'],
-  ['T', 'New lap'],
-  ['M', 'Other map'],
-  ['`', 'Tuning'],
-  ['H', 'Hide or show this'],
-];
+/** The names of everything bound to these, or of the first one of each. */
+const names = (kit: Kit, brand: PadBrand, many: boolean, ...deeds: Deed[]) => deeds.flatMap((deed) => binds[kit][deed].filter(Boolean).slice(0, many ? 2 : 1)).map((code) => nameOf(code, brand));
 
-/** The buttons by their place: down, right, left, up, the shoulders, the triggers, and the two in the middle. */
-const NAMES: Readonly<Record<PadBrand, readonly string[]>> = {
-  xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu'],
-  playstation: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share or Create', 'Options'],
-  nintendo: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+'],
-};
-
-function padRows(brand: PadBrand): Rows {
-  const [down, right, left, up, l1, r1, l2, r2, , menu] = NAMES[brand];
+function keyRows(): Rows {
+  const k = (...deeds: Deed[]) => names('keys', 'xbox', false, ...deeds);
+  const steps = k('forward', 'left', 'back', 'right');
+  const strike = k('strike')[0];
   return [
-    ['Left stick', 'Move, click to sprint'],
-    [down, 'Jump, again in the air and on dark rune walls'],
-    [`${right} or ${l1}`, 'In a run: tap to roll, hold to slide. With a target: dodge'],
-    ['Right stick', 'Look, click to target or let go'],
-    [l2, 'Hold to aim, tap for a quick spell'],
-    [r2, 'Fire. Hold it to charge a bolt, aiming or not'],
-    [left, 'Strike, hold for a heavy'],
-    [r1, 'Guard'],
-    [up, 'Quick spell'],
-    ['D-pad', 'Choose a spell, down for the weapon'],
-    [menu, 'Last gate, hold for a new lap'],
+    [steps.join(steps.some((s) => s.length > 1) ? ' ' : ''), 'Move'],
+    [k('sprint').join(), 'Sprint'],
+    [k('jump').join(), 'Jump, again in the air and on dark rune walls'],
+    [k('slide').join(), SLIDE],
+    [k('strike').join(), 'Strike, hold for a heavy'],
+    [k('guard').join(), 'Guard'],
+    [k('lock').join(), 'Target, or let go. Also while aiming'],
+    [k('cast').join(), 'Tap to cast, hold to aim'],
+    [strike ? 'Aiming' : '', `${strike} fires, held it charges a bolt`],
+    [k('fire').join(), 'Quick spell. Hold it to charge a bolt on the move'],
+    [k('bolt', 'ember', 'ray').join(' '), binds.keys.nextSpell.includes('WheelDown') ? 'Choose a spell, or with the wheel' : 'Choose a spell'],
+    [k('gate').join(), 'Last gate'],
+    [k('lap').join(), 'New lap'],
+    [k('map').join(), 'Other map'],
+    [k('menu').join(), 'Menu and settings'],
+    [k('help').join(), 'Hide or show this'],
   ];
 }
+
+function padRows(brand: PadBrand): Rows {
+  const k = (...deeds: Deed[]) => names('pad', brand, true, ...deeds).join(' or ');
+  const [look, move] = C.pad.swap ? ['Left stick', 'Right stick'] : ['Right stick', 'Left stick'];
+  const spells = binds.pad;
+  // The usual places have a shorter name.
+  const cross = ['bolt', 'ember', 'ray', 'weapon'].every((deed, i) => spells[deed as Deed][0] === ['Pad14', 'Pad12', 'Pad15', 'Pad13'][i]);
+  return [
+    [move, 'Move'],
+    [k('sprint'), 'Sprint'],
+    [k('jump'), 'Jump, again in the air and on dark rune walls'],
+    [k('slide'), SLIDE],
+    [look, 'Look'],
+    [k('lock'), 'Target or let go'],
+    [k('cast'), 'Hold to aim, tap for a quick spell'],
+    [k('fire'), 'Fire. Hold it to charge a bolt, aiming or not'],
+    [k('strike'), 'Strike, hold for a heavy'],
+    [k('guard'), 'Guard'],
+    ...(cross ? ([['D-pad', 'Choose a spell, down for the weapon']] as const) : ([[k('bolt', 'ember', 'ray'), 'Choose a spell'], [k('weapon'), 'Change the weapon']] as const)),
+    [k('gate'), 'Last gate'],
+    [nameOf(FIXED.pad, brand), 'Menu, settings and maps. Hold for the last gate'],
+  ];
+}
+
+/** What every key or button does, as the player has set them. */
+export const controls = (kit: Kit, brand: PadBrand): Rows => (kit === 'pad' ? padRows(brand) : keyRows()).filter(([button]) => button);
 
 /** The keys or buttons for whatever the player holds, listed at the left for a while. On a phone the buttons are on the glass. */
 export class Help {
   private readonly el = document.createElement('dl');
+  private held = '';
   private shown = '';
   /** Seconds until it goes away. Endless once the player asked for it. */
   private left = 0;
@@ -68,11 +83,15 @@ export class Help {
   update(device: Device, brand: PadBrand, refused: boolean, dt: number): void {
     // Runs only while somebody looks, and long frames do not eat it up.
     this.left = Math.max(0, this.left - Math.min(dt, 0.1));
-    const now = `${device} ${brand} ${refused}`;
+    const held = `${device} ${brand} ${refused}`;
+    const now = `${held} ${binds.stamp} ${C.pad.swap}`;
+    if (held !== this.held) {
+      this.held = held;
+      this.left = Math.max(this.left, C.hud.help);
+    }
     if (now !== this.shown) {
       this.shown = now;
-      this.left = Math.max(this.left, C.hud.help);
-      this.fill(device === 'pad' ? padRows(brand) : KEYS, refused);
+      this.fill(controls(device === 'pad' ? 'pad' : 'keys', brand), refused);
     }
     this.el.classList.toggle('away', this.left <= 0);
   }

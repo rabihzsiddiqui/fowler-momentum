@@ -597,11 +597,11 @@ describe('controller in her hands', () => {
     expect(s.c.speed).toBeGreaterThan(3);
   });
 
-  it('asks for the last gate with menu, and for a new lap when it is held', () => {
+  it('opens the menu with a tap on its button, and goes to the last gate when it is held', () => {
     const hw = fakePad();
     const { input, play } = hands(hw);
     const asked: string[] = [];
-    input.onKey = (code) => asked.push(code);
+    input.onCommand = (command) => asked.push(command);
     const s = Sim.flat().place(0, 0, 0);
     hw.press(9);
     play(s, 0.1);
@@ -611,7 +611,7 @@ describe('controller in her hands', () => {
     play(s, 1);
     hw.let(9);
     play(s, 0.1);
-    expect(asked).toEqual(['KeyR', 'KeyT']);
+    expect(asked).toEqual(['menu', 'gate']);
   });
 });
 
@@ -619,18 +619,18 @@ describe('what a phone starts with', () => {
   afterEach(() => startHandheld(false));
 
   it('is a lighter look, and only what the player changed is saved', () => {
-    const [sharp, full] = [C.look.sharpness, C.shading.full];
+    const [sharp, full] = [C.look.scale, C.shading.full];
     startHandheld();
-    expect(C.look.sharpness).toBeLessThan(sharp);
+    expect(C.look.scale).toBeLessThan(sharp);
     expect([full, C.shading.full]).toEqual([true, false]);
     expect(changed()).toEqual({});
-    C.look.sharpness = sharp;
-    expect(changed()).toEqual({ look: { sharpness: sharp } });
+    C.look.scale = sharp;
+    expect(changed()).toEqual({ look: { scale: sharp } });
     resetConfig();
-    expect(C.look.sharpness).toBeLessThan(sharp);
+    expect(C.look.scale).toBeLessThan(sharp);
     applyChanges({ shading: { full: true } });
     expect(C.shading.full).toBe(true);
     startHandheld(false);
-    expect([C.look.sharpness, C.shading.full]).toEqual([sharp, full]);
+    expect([C.look.scale, C.shading.full]).toEqual([sharp, full]);
   });
 });

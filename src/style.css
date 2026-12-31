@@ -20,8 +20,8 @@
     transform: rotate(90deg);
     transform-origin: 0 0;
   }
-  /* Fingers do this through src/debug/sideways.ts. */
-  html:not(.upright) :is(.lil-gui.lil-root, .lil-gui .lil-slider) {
+  /* Fingers do this through src/debug/sideways.ts and slideAndScroll in src/core/screen.ts. */
+  html:not(.upright) :is(.lil-gui.lil-root, .lil-gui .lil-slider, .pause-menu .scrolls) {
     touch-action: none;
   }
 }
@@ -189,28 +189,6 @@ body:has(.lil-gui.lil-root:not(.lil-closed)) .readout {
 }
 .lil-gui .lil-boolean > .lil-widget {
   width: auto;
-}
-#status {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: #dfe8f6;
-}
-.curtain {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: #dfe8f6;
-  background: #0b0e18;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.6s;
-}
-.curtain.shut {
-  opacity: 1;
-  transition: opacity 0.22s;
 }
 /* The bar of the tuning panel is as wide as half of a small window. */
 @container (max-width: 820px) {

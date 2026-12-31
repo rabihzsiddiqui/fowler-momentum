@@ -34,7 +34,7 @@ const SPOTS: Readonly<Record<Button, Spot>> = {
   sword: { x: 40, y: -38, size: 60 },
 };
 /** Small ones at the top left, for things that are not done on the run. */
-const TOOLS: readonly Tool[] = ['gate', 'tuning', 'full'];
+const TOOLS: readonly Tool[] = ['menu', 'gate', 'full'];
 /** Size of the stick, and the radius of its ring as a share of that. */
 const STICK = { x: 108, y: 96, size: 116 };
 const RADIUS = 47 / 100;
@@ -44,6 +44,12 @@ const LEFT = 0.45;
 const NEAR = 1.2;
 /** A button loses its name after this many presses. */
 const LEARNED = 3;
+
+/** The largest `C.touch.size` that makes a difference on this page, for the slider in the menu. */
+export function largestButtons(): number {
+  const { width, height } = pageSize();
+  return clamp(Math.floor((height / 390 / roomOf(width, height)) * 20 + 0.01) / 20, 0.6, 1.5);
+}
 
 const el = (tag: string, name: string, parent: Element) => {
   const e = document.createElement(tag);
@@ -56,7 +62,8 @@ const el = (tag: string, name: string, parent: Element) => {
  * Pixels of the page for each pixel in the table above, for a page this wide and with this much height that is clear of notch and
  * home bar. Short pages get smaller buttons, or they would cover her in a fight. Larger than the height allows they would run into the weapons.
  */
-const unitOf = (width: number, height: number) => Math.min(C.touch.size * clamp(Math.min(height / 390, width / 844), 0.68, 1.15), height / 390);
+const unitOf = (width: number, height: number) => Math.min(C.touch.size * roomOf(width, height), height / 390);
+const roomOf = (width: number, height: number) => clamp(Math.min(height / 390, width / 844), 0.68, 1.15);
 
 /** Draws one button and returns its picture. */
 function picture(look: Look, parent: HTMLElement): SVGElement {
@@ -90,7 +97,7 @@ export class TouchControls {
   constructor(
     parent: HTMLElement,
     private readonly input: Input,
-    private readonly does: { gate(): void; lap(): void; tuning(): void },
+    private readonly does: { gate(): void; lap(): void; menu(): void },
   ) {
     const { layer } = this;
     layer.id = 'touch';
@@ -176,8 +183,8 @@ export class TouchControls {
 
   private listen(): void {
     const { input, layer } = this;
-    // The tuning panel handles its own fingers.
-    const ours = (e: Event) => !(e.target instanceof Element && e.target.closest('.lil-gui'));
+    // The tuning panel and the menus handle their own fingers.
+    const ours = (e: Event) => !(e.target instanceof Element && e.target.closest('.lil-gui, .pause-menu, #loading'));
     addEventListener('pointerdown', (e) => {
       if (!ours(e)) return;
       if (e.pointerType === 'mouse') {
@@ -191,7 +198,7 @@ export class TouchControls {
       input.device = 'touch';
       if (document.pointerLockElement) {
         // While the mouse is captured, every finger is said to be where the mouse was.
-        document.exitPointerLock();
+        input.loosen();
         return;
       }
       const { x, y } = spotOf(e);
@@ -226,7 +233,7 @@ export class TouchControls {
       if (tool === 'gate') {
         if (done && this.waiting >= 0) this.does.gate();
         this.waiting = -1;
-      } else if (done && tool === 'tuning') this.does.tuning();
+      } else if (done && tool === 'menu') this.does.menu();
       else if (done) fill();
     };
     addEventListener('pointerup', (e) => lift(e, true));
@@ -317,10 +324,10 @@ export class TouchControls {
 }
 
 /** Safari on an iPad leaves fullscreen when a finger flicks down, and no page can prevent it. */
-const canFill = () => document.fullscreenEnabled === true && !('GestureEvent' in window && navigator.maxTouchPoints > 1);
+export const canFill = () => document.fullscreenEnabled === true && !('GestureEvent' in window && navigator.maxTouchPoints > 1);
 
 /** Into fullscreen and back. In there a phone may also be told to stay sideways. */
-function fill(): void {
+export function fill(): void {
   if (document.fullscreenElement) {
     void document.exitFullscreen().catch(() => {});
     return;

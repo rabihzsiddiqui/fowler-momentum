@@ -7,7 +7,7 @@ import type { Character } from '../sim/character';
 import type { Strike } from '../sim/combat/strikes';
 import type { SimEvent } from '../sim/events';
 import { leftAlong } from '../sim/probes';
-import type { TrickKind } from '../sim/trick';
+import { type TrickKind, hipsOver } from '../sim/trick';
 import type { View } from '../sim/view';
 import { Airborne } from './airborne';
 import { AimBody, type Aimed } from './aim/aimBody';
@@ -831,18 +831,23 @@ export class Animator {
     if (this.source === 'trick' && c.trick) {
       const t = c.trick;
       TRICKS[t.kind].sample(view.time / t.duration, this.keys);
+      // Her hips fly over it in one calm curve, whatever her legs do.
+      if (t.above !== undefined) this.keys[1] = hipsOver(t, view.time, view.pos.y);
       for (const k of [0, 1] as const) {
         const hand = t.hands[k];
         const foot = t.feet[k];
+        hands[k].passing = t.above !== undefined;
         if (hand) hands[k].set(hand, plantWeight(hand, view.time));
         if (foot) feet[k].set(foot, plantWeight(foot, view.time, 0.09));
       }
     } else if (this.source === 'hang' && c.hang) {
+      hands[0].passing = hands[1].passing = false;
       this.side = 1;
       this.swing.updateBouncy(1, 0.16, 0.55, dt);
       HANG.sample(this.swing.x, this.keys);
       this.hangPlants(c, dt);
     } else if (this.source === 'cling' && c.wall) {
+      hands[0].passing = hands[1].passing = false;
       this.side = 1;
       this.coil.updateBouncy(c.wall.push >= 0 ? 1 : 0.25, 0.05, 0.3, dt);
       CLING.sample(clamp(this.coil.x, 0, 1), this.keys);
@@ -975,7 +980,9 @@ export class Animator {
   private place(view: View, grounded: boolean, dt: number, c: Character, world: CollisionWorld): void {
     const flat = LYING.has(this.source);
     this.climb.update(view, grounded, flat, world, dt);
-    if (!grounded || flat || this.source === 'trick' || FIGHT.has(this.source)) {
+    // Over a fence she keeps the lean of her run, so nothing throws her hips back.
+    const passing = this.source === 'trick' && c.trick?.above !== undefined;
+    if (!passing && (!grounded || flat || this.source === 'trick' || FIGHT.has(this.source))) {
       const jumping = this.leap.on && this.source === 'air';
       this.body.relax(dt, jumping ? C.blend.lean : undefined, jumping);
     }
@@ -985,7 +992,7 @@ export class Animator {
     this.surface.lerp(flat && grounded ? this.climb.lie(c.ground.normal, _v) : UP, damp(0.05, dt)).normalize();
     this.rotation.premultiply(_q.setFromUnitVectors(UP, this.surface));
     // On the ground she leans around her feet, in the air around her hips.
-    this.pivot.update(grounded ? 0 : 0.95, 0.05, dt);
+    this.pivot.update(grounded || passing ? 0 : 0.95, 0.05, dt);
     _v.set(0, this.pivot.x, 0);
     this.position.copy(view.pos).add(_v);
     this.position.sub(_v.applyQuaternion(this.rotation));

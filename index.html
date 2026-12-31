@@ -1,14 +1,35 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="loading">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Fowler Momentum</title>
     <meta name="claude:search" content="A third-person 3D parkour game in the browser. The player runs, vaults, climbs, slides and runs along walls across training grounds on a mountain top above the clouds in the late afternoon, or through a moonlit citadel as a second map, fights dummies and foes with twin daggers, a sword, bare hands and spells, and races the clock on a full loop with a saved best time. Keyboard and mouse, a game controller, or touch controls on a phone or tablet. Also known as a parkour playground, time trial or movement demo." />
+    <link rel="stylesheet" href="/src/loading.css" />
   </head>
   <body>
     <canvas id="view" tabindex="0"></canvas>
-    <div id="status">Loading Kestrel</div>
+    <div id="loading" role="progressbar" aria-label="Loading Fowler Momentum">
+      <div class="emblem" aria-hidden="true">
+        <svg class="ring" viewBox="-60 -60 120 120"><circle r="50" /><circle class="marks" r="55" pathLength="96" /><path d="M0-57L5-50 0-43-5-50ZM0 57L5 50 0 43-5 50ZM-57 0L-50 5-43 0-50-5ZM57 0L50 5 43 0 50-5Z" /></svg>
+        <svg class="wing" viewBox="-13 -13 26 26"><path fill-rule="evenodd" d="M11.4-11.2C4-11.6-4.6-9-8.4-1.6C-9.8 1.2-10.4 5-11.4 9.4C-8.8 8.2-6.8 6.6-5.4 4.6C-5.8 6.8-6.2 8.4-7 10.4C-3.4 9.2-1 6.8.2 3.8C.2 5.4 0 6.8-.6 8.6C2.8 6.8 4.6 4.2 5 .8C5.4 1.8 5.4 2.8 5.2 4C9.4-.2 11-5 11.4-11.2ZM8-8.4C6.6-4.4 3-1.6-2-1.2C-4.4-1-6-.2-7 1.2C-5.6-4.6.4-8 8-8.4Z" /></svg>
+        <svg class="wing lit" viewBox="-13 -13 26 26"><path fill-rule="evenodd" d="M11.4-11.2C4-11.6-4.6-9-8.4-1.6C-9.8 1.2-10.4 5-11.4 9.4C-8.8 8.2-6.8 6.6-5.4 4.6C-5.8 6.8-6.2 8.4-7 10.4C-3.4 9.2-1 6.8.2 3.8C.2 5.4 0 6.8-.6 8.6C2.8 6.8 4.6 4.2 5 .8C5.4 1.8 5.4 2.8 5.2 4C9.4-.2 11-5 11.4-11.2ZM8-8.4C6.6-4.4 3-1.6-2-1.2C-4.4-1-6-.2-7 1.2C-5.6-4.6.4-8 8-8.4Z" /></svg>
+      </div>
+      <p class="name">Fowler Momentum</p>
+      <p class="state">Loading</p>
+      <p class="tip"></p>
+      <div class="actions"><button class="main first" type="button">Enter</button></div>
+    </div>
+    <script>
+      // For when the code of the game does not arrive. Everything after that is in src/loading.ts.
+      addEventListener('error', (e) => {
+        if (e.target.tagName !== 'SCRIPT') return;
+        const screen = document.getElementById('loading');
+        screen.classList.add('failed');
+        screen.querySelector('.state').textContent = 'The game could not be loaded';
+        screen.querySelector('.tip').textContent = 'Reload the page to try again.';
+      }, true);
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
