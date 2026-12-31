@@ -160,7 +160,8 @@ describe('voices', () => {
   it('groans when she comes down from higher than she can jump', () => {
     const land = (fall: number, kind: 'hard' | 'roll' | 'crash') => herLine({ type: 'land', impact: 15, fall, kind }, calm)?.line ?? null;
     expect(land(C.jump.height + C.jump.airJumpHeight, 'hard')).toBeNull();
-    expect([land(4, 'hard'), land(6, 'roll'), land(13, 'crash')]).toEqual(['land', 'land', 'heavy']);
+    const high = C.jump.height + C.jump.airJumpHeight + 1;
+    expect([land(high, 'hard'), land(high, 'roll'), land(13, 'crash')]).toEqual(['land', 'land', 'heavy']);
   });
 
   it('strains when she pulls herself up, and hardly for a vault', () => {
