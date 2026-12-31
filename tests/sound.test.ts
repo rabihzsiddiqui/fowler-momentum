@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Scene, bruteLine, cues, herLine } from '../src/audio/cues';
 import { SOUNDS, catalogue, riseOf } from '../src/audio/samples';
-import { Footfalls, rush, scrape, step } from '../src/audio/steps';
+import { Footfalls, type Footing, rush, scrape, step } from '../src/audio/steps';
 import { Voice } from '../src/audio/voice';
 import { C, resetConfig } from '../src/config';
 import type { Foe, FoeKind, FoeState } from '../src/sim/combat/foe';
@@ -90,13 +90,14 @@ describe('what plays when', () => {
 describe('how she moves', () => {
   const dt = 1 / 60;
   /** How often a foot is heard. `at` says which feet are down in each picture. */
-  const heard = (f: Footfalls, frames: number, at: (i: number) => readonly [boolean, boolean]) => Array.from({ length: frames }, (_, i) => f.update(at(i), dt)).filter(Boolean).length;
+  const heard = (f: Footfalls, frames: number, at: (i: number) => readonly [boolean, boolean]) => Array.from({ length: frames }, (_, i) => f.update(feet(...at(i)), dt)).filter(Boolean).length;
+  const feet = (left: boolean, right: boolean): Footing[] => [left, right].map((down) => ({ down, at: O }));
 
   it('hears each foot once as it comes down', () => {
     // Two steps a cycle of 0.6 s, for 3 s.
     const run = (i: number) => [i % 36 < 12, i % 36 >= 18 && i % 36 < 30] as const;
     const f = new Footfalls();
-    f.update([false, false], dt);
+    f.update(feet(false, false), dt);
     expect(heard(f, 180, run)).toBe(10);
     expect(heard(new Footfalls(), 180, () => [true, true])).toBe(0);
   });
@@ -105,16 +106,52 @@ describe('how she moves', () => {
     const both = (i: number) => [i > 4, i > 5] as const;
     expect(heard(new Footfalls(), 60, both)).toBe(1);
     const f = new Footfalls();
-    f.update([false, false], dt);
+    f.update(feet(false, false), dt);
     f.hush();
     expect(heard(f, 60, both)).toBe(0);
   });
 
-  it('steps harder the faster she is', () => {
-    const [creep, run, sprint] = [1, C.run.speed, C.sprint.speed].map((v) => step(v));
-    expect(creep.volume!).toBeLessThan(run.volume!);
-    expect(run.volume!).toBeLessThan(sprint.volume!);
+  /** A left foot that comes down from `height` in `seconds` and slides along on the way, at some number of pictures a second. */
+  const stamp = (height: number, seconds: number, along = 0, fps = 60, normal?: Vector3) => {
+    const f = new Footfalls(), n = Math.round(seconds * fps);
+    const place = (u: number) => new Vector3(0, 0, along * seconds * u).addScaledVector(normal ?? new Vector3(0, 1, 0), height * (1 - u));
+    f.update([{ down: false, at: place(0) }, { down: true, at: O }], 1 / fps, false, normal);
+    let tread = null;
+    for (let i = 1; i <= n; i++) tread = f.update([{ down: i === n, at: place(i / n) }, { down: true, at: O }], 1 / fps, false, normal);
+    return tread!;
+  };
+
+  it('knows how fast a foot came down, at any frame rate and on walls', () => {
+    for (const fps of [30, 60, 120]) {
+      expect(stamp(0.3, 0.1, 4, fps).drop).toBeCloseTo(3, 1);
+      expect(stamp(0.3, 0.1, 4, fps).sweep).toBeCloseTo(4, 1);
+    }
+    expect(stamp(0.3, 0.1, 0, 60, new Vector3(1, 0, 0)).drop).toBeCloseTo(3, 5);
+  });
+
+  it('takes a new start for no step of hers', () => {
+    const f = new Footfalls();
+    f.update([{ down: false, at: new Vector3(0, 40, 0) }, { down: true, at: O }], dt);
+    expect(f.update([{ down: true, at: O }, { down: true, at: O }], dt)!.drop).toBe(0);
+  });
+
+  it('steps louder the faster she is, and deeper in a sprint', () => {
+    const [creep, jog, run, sprint] = [[0.8, 1.2], [1.2, 3.8], [1.8, C.run.speed], [2.8, C.sprint.speed]].map(([drop, speed]) => step({ drop, sweep: speed }, speed, false));
+    expect(creep.volume!).toBeLessThan(run.volume! * 0.35);
+    expect(jog.volume!).toBeLessThan(run.volume! * 0.7);
+    expect(sprint.volume!).toBeGreaterThan(run.volume! * 1.5);
     expect(sprint.pitch!).toBeLessThan(run.pitch!);
+    expect(run.pitch!).toBeLessThan(creep.pitch!);
+  });
+
+  it('hears in attacks whether she lunges or only shuffles', () => {
+    const [shuffle, plant, lunge] = [[0.3, 0.7], [2.5, 1], [3, 10]].map(([drop, sweep]) => step({ drop, sweep }, 0, true).volume!);
+    expect(shuffle).toBeLessThan(0.15);
+    expect(plant).toBeGreaterThan(shuffle * 4);
+    expect(lunge).toBeGreaterThan(plant);
+    C.sound.stepsFight = 0;
+    expect(step({ drop: 3, sweep: 10 }, 0, true).volume).toBe(0);
+    expect(step({ drop: 3, sweep: 10 }, 0, false).volume).toBeGreaterThan(0);
   });
 
   it('has no wind at a run, some in a sprint and all of it in a long fall', () => {

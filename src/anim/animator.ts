@@ -105,6 +105,7 @@ export class Animator {
   private readonly floor: [number, number] = [0, 0];
   private readonly stands: [boolean, boolean] = [false, false];
   private wasPlanted = false;
+  private readonly ground = [{ down: false, at: new Vector3() }, { down: false, at: new Vector3() }];
   private readonly ankles: [Vector3, Vector3] = [new Vector3(), new Vector3()];
   private readonly soles: [Quaternion, Quaternion] = [new Quaternion(), new Quaternion()];
   /** How far stride warping moved each ankle. Fades when another source takes over. */
@@ -155,10 +156,14 @@ export class Animator {
     this.ragdoll = new Ragdoll(this.sk);
   }
 
-  /** Which feet are on something in this picture: left, right. */
-  get planted(): readonly [boolean, boolean] {
-    const [left, right] = this.source === 'wall' ? this.wallRun.steps.map((s) => !s.free) : this.feet.feet.map((f) => f.down);
-    return [left, right];
+  /** Her feet in this picture, left and right: whether they stand on something, and where the ankles are in the world. */
+  footing(): readonly { down: boolean; at: Vector3 }[] {
+    const { b } = this.sk;
+    return this.ground.map((foot, k) => {
+      foot.down = this.source === 'wall' ? !this.wallRun.steps[k].free : this.feet.feet[k].down;
+      foot.at.copy(this.model.pos[k === 0 ? b.foot_l : b.foot_r]).applyQuaternion(this.rotation).add(this.position);
+      return foot;
+    });
   }
 
   private use(source: Source, halflife: number): void {

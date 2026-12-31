@@ -9,7 +9,7 @@ import type { CourseEvent } from '../sim/course';
 import type { SimEvent } from '../sim/events';
 import { type Cue, type Scene, bruteLine, cues, herLine } from './cues';
 import { Samples, type SoundName } from './samples';
-import { Footfalls, rush, scrape, step } from './steps';
+import { Footfalls, type Footing, rush, scrape, step } from './steps';
 import { type Line, Voice } from './voice';
 
 interface Tone {
@@ -71,6 +71,8 @@ const GIANT = 0.84;
 const ONCE = 0.03;
 /** Whatever folds her wings before their time. */
 const FOLDS: ReadonlySet<SimEvent['type']> = new Set(['strike', 'dive', 'wall', 'grab', 'trick', 'land', 'hurt', 'respawn']);
+/** What she does here comes from her feet more than from her speed. */
+const FIGHTING: ReadonlySet<Character['state']> = new Set(['strike', 'charge', 'rush']);
 /** She may strain from this much charge. */
 const STRAIN = 0.45;
 
@@ -305,10 +307,12 @@ export class Sound {
   }
 
   /** Her feet, the ground under a slide and the air past her ears. */
-  private move(player: Character, planted: readonly [boolean, boolean], dt: number): void {
+  private move(player: Character, feet: readonly Footing[], dt: number): void {
     const s = C.sound;
     const speed = player.vel.length();
-    if (this.feet.update(planted, dt)) this.play(step(speed));
+    const fighting = FIGHTING.has(player.state);
+    const tread = this.feet.update(feet, dt, fighting, player.state === 'wall' ? player.wall?.normal : undefined);
+    if (tread) this.play(step(tread, speed, fighting));
     const sliding = player.ground.on && (player.state === 'slide' || (player.state === 'rush' && player.fight.strike?.rush === 'slide'));
     if (sliding && !this.sliding) this.play({ name: 'skid', mix: 'moves', volume: 0.9 });
     this.sliding = sliding;
@@ -481,15 +485,15 @@ export class Sound {
     else if (e.type === 'finish') chime(e.best ? [523, 659, 784, 1047] : [523, 659, 784], 0.16, 0.09);
   }
 
-  /** Call every frame. Ends what is over, and hears about things that have no event. `planted` says which feet are down. */
-  update(player: Character, planted: readonly [boolean, boolean], dt: number): void {
+  /** Call every frame. Ends what is over, and hears about things that have no event. `feet` are hers in this picture. */
+  update(player: Character, feet: readonly Footing[], dt: number): void {
     const { fight, state } = player;
     const spell = fight.spell;
     const turned = this.spell !== null && spell !== this.spell;
     this.spell = spell;
     if (this.ctx?.state !== 'running') return;
     this.level();
-    this.move(player, planted, dt);
+    this.move(player, feet, dt);
     // The keys that choose and cast at once have the sound of the spell.
     if (turned && !fight.cast && C.sound.volume > 0) this.play({ name: 'switch', mix: 'spells', volume: 1.5 });
 

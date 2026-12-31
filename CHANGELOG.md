@@ -8,6 +8,10 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 6.92 (December 30, 2026, 5:17 PM)
+
+- Thinner heels in her footsteps. How loud a step is follows her speed and how hard the foot comes down, in attacks too
+
 ## 6.91 (December 30, 2026, 5:07 PM)
 
 - Footsteps from recordings of real heels
