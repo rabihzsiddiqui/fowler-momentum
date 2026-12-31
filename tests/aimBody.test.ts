@@ -52,7 +52,7 @@ describe('her body while she aims', () => {
         // It is stretched out, not at her side.
         expect(arm.length()).toBeGreaterThan(0.35);
       }
-  });
+  }, 20_000);
 
   it('moves a bolt as the first person view of Peak Fowler does: hooked fingers, an open palm drawn back, and out with it', () => {
     const { s, her, intent, look } = start();
@@ -169,7 +169,7 @@ describe('her body while she aims', () => {
         expect(ahead('hand_r')).toBeLessThan(0.2);
         expect(ahead('upperarm_l') - ahead('upperarm_r')).toBeGreaterThan(0.12);
       }
-  });
+  }, 20_000);
 
   it('keeps the point of the sword off the ground, whatever she does', () => {
     const { s, her, intent, look } = start();

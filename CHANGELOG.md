@@ -8,6 +8,12 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 8.30 (December 31, 2026, 1:56 PM)
+
+- Her hand moves with the bolt as it does in Peak Fowler's own view: ready, quick shots, charging, fully charged, letting go and gold, with the light of that hand
+- Quick casts of the bolt have the same hand
+- She charges with her left hand alone now, with bare hands too
+
 ## 8.20 (December 31, 2026, 1:18 PM)
 
 - She aims and casts with her left hand now and stands side on to where she aims, with the same gestures as before
