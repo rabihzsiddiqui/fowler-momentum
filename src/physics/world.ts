@@ -2,6 +2,8 @@ import { Box3, Vector3 } from 'three';
 import { type Collider, RayHit } from './colliders';
 
 const CELL = 8;
+/** Smallest step of a sphere along something it nearly touches (m). */
+const GRAZE = 0.02;
 
 export interface Contact {
   /** From the surface towards the capsule. */
@@ -101,7 +103,8 @@ export class CollisionWorld {
     let best = max;
     for (const c of this.query(this.rayBox(origin, dir, max, radius))) {
       let t = 0;
-      for (let i = 0; i < 48; i++) {
+      // Along a wall that it almost touches the steps get tiny, so they have a smallest size. Otherwise it would run out of them and miss the wall.
+      for (let i = 0; ; i++) {
         _p.copy(origin).addScaledVector(dir, t);
         const d = c.closest(_p, _q, _n) - radius;
         if (d < 1e-3) {
@@ -115,7 +118,7 @@ export class CollisionWorld {
           }
           break;
         }
-        t += d;
+        t += Math.max(d, GRAZE);
         if (t > best) break;
       }
     }

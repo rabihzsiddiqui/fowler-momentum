@@ -38,6 +38,7 @@ import { Battle } from './sim/combat/battle';
 import type { Foe } from './sim/combat/foe';
 import { Course, type Lap } from './sim/course';
 import type { SimEvent } from './sim/events';
+import { tuck } from './sim/trick';
 import { View } from './sim/view';
 
 /** A slow machine need not get smooth before the game begins (ms). */
@@ -461,7 +462,7 @@ export class Game {
     this.sight(aiming.on ? player.fight.target : null, real);
     // A blow freezes the fighters, the camera keeps breathing.
     const low = player.height < C.body.height;
-    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, bounce: player.lastWall?.how === 'jumped' ? player.lastWall.normal : null, target: target?.pos ?? null, heavy, aiming: aiming.on, charge: aiming.charge }, this.input, this.world, this.framing > 0 ? raw : real);
+    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, wall: player.state === 'wall' && player.wall!.run ? player.wall : null, tucked: player.state === 'trick' && player.trick ? tuck(player.trick, view.time, view.pos.y) : 0, bounce: player.lastWall?.how === 'jumped' ? player.lastWall.normal : null, target: target?.pos ?? null, heavy, aiming: aiming.on, charge: aiming.charge }, this.input, this.world, this.framing > 0 ? raw : real);
     this.framing = this.loop.paused ? this.framing - raw : 0;
     this.follow.camera.updateMatrixWorld();
     this.effects.update(view, this.follow.camera, this.stage.renderer.domElement.height, alpha, dt, real);

@@ -621,6 +621,25 @@ What stopped her in the citadel, and what the new course does instead:
 - The citadel looks the same as before: pictures from before and after are equal except for dust and the moving parts of the HUD.
 - **Open**: nobody has tried it on a real graphics card or a real phone yet.
 
+**After Rabih's first laps**
+
+Rabih's notes: somebody closer to the wall to try the wall run attacks on, a judder and some slowdown when she goes over a small wall or a fence, a camera that clips between the close walls, and one that stops in the bent wall run instead of following.
+
+- **Over fences and low walls** (`src/sim/states/tricks.ts`). She used to brake from 11.8 to 8 or 9 m/s, her body was pulled to her hand and back, and each trick lost a tick at both ends. Now she crosses at the speed she came with, takes off earlier and lands further on. Her feet still follow a warped path that is pinned to the obstacle, her palm still lands on the stone to the centimetre, and the run before and after is the baked one. Her hips fly in one calm curve while her legs are drawn up under them (`hipsOver` in `src/sim/trick.ts`).
+- **Onto low blocks** it was worse: down to 3 m/s and back up. Same treatment, and she lands as far in as her speed takes her. The three steps before the tower no longer slow her down either.
+
+| Her hips at a sprint | Before | Now |
+|---|---|---|
+| Speed over a fence | 3.5 to 16 m/s | 11.2 to 12.3 m/s |
+| Speed onto a block | 2.7 to 14 m/s | 10.7 to 12.7 m/s |
+| Hardest jerk over a fence | 817 m/s² | 88 m/s² |
+
+- **Camera on walls** (`turnWith` and `walk` in `src/render/camera.ts`). It turns with a bent wall, also while the mouse moves, and looks a little ahead into the bend: 3° off her direction where it was up to 54° behind. A wall that is in its way no longer pushes it into her back. It slides along the wall and keeps its distance. It also stands a little off the wall she runs on, so jumps from wall to wall swing the picture less.
+- **The clipping** came from the check for walls itself: along a wall that the camera almost touched, it ran out of steps and found nothing (`sphereCast` in `src/physics/world.ts`).
+- A lap takes the test bot 0:36.9 now, 0.9 s less.
+- **Dummy at the wall.** One more stands 3 m from the arena's wall, which is 3.5 m longer now. Attacks out of a wall run reach it from both ends, with bare hands, knives and sword. The way straight through stays free.
+- Sliders: `camera`, everything with "wall" in it, and `vault`. Tests: `tests/vault.test.ts`, `tests/camera.test.ts`, `tests/peak.test.ts`.
+
 ### Pause menu, settings and loading screen
 
 Rabih asked for a pause menu, graphics settings, controller binds and a loading screen. They look and work like those of Peak Fowler, whose screens they grew from. This replaces the early rule of no menus.

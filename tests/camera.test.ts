@@ -3,12 +3,15 @@ import { Vector3 } from 'three';
 import { C, resetConfig } from '../src/config';
 import type { Input } from '../src/core/input';
 import { TICK } from '../src/core/loop';
-import { DEG } from '../src/core/math';
+import { DEG, angleTo, yawOf } from '../src/core/math';
+import { RayHit } from '../src/physics/colliders';
+import { LAP as PEAK_LAP, HIGH, SPOTS } from '../src/level/peak';
 import { ARENA, LAP } from '../src/level/playground';
 import { FollowCamera, lineTo } from '../src/render/camera';
 import { Course } from '../src/sim/course';
 import { Bot } from './bot';
 import { fakePad, hands } from './hands';
+import { peakSteps } from './peakBot';
 import { Sim } from './sim';
 
 beforeEach(resetConfig);
@@ -172,5 +175,62 @@ describe('camera', () => {
     if (process.env.CAM) process.stderr.write(`largest ${sizes.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 12).map(([v, i]) => `${v.toFixed(2)} at ${(i * FRAME).toFixed(1)} s`).join(', ')}\nover .2: ${sizes.filter((v) => v > 0.2).length} over .3: ${sizes.filter((v) => v > 0.3).length}\n${worst.join('\n')}\n`);
     expect(worst).toEqual([]);
     expect(sizes.filter((v) => v > 0.55).length).toBeLessThan(3);
+  });
+
+  // A hand that leaves the mouse alone, one that turns it after her, and one that also swings it about.
+  it.each(['rests', 'follows', 'swings'] as const)('stays out of the walls she runs on and turns with them, while the hand %s', (hand) => {
+    const s = Sim.peak().place(SPOTS.start.x, HIGH.sprint, SPOTS.start.z - 6, 0);
+    const course = new Course(PEAK_LAP);
+    const bot = new Bot(course, peakSteps);
+    const cam = new FollowCamera();
+    const input = { yaw: 0, pitch: 0.22, lookIdle: 99 } as Input;
+    cam.snap(s.c.pos);
+    const hit = new RayHit();
+    const before = new Vector3();
+    const speed = new Vector3();
+    const now = new Vector3();
+    const wrong: string[] = [];
+    let walls = 0;
+    let bend = 0;
+    for (let f = 0; f < 27.5 / FRAME; f++) {
+      for (let k = 0; k < 2; k++) {
+        bot.drive(s.c, TICK);
+        s.battle.tick(TICK);
+        course.tick(s.c, TICK);
+      }
+      const { c } = s;
+      c.events.length = 0;
+      const way = yawOf(c.vel.x, c.vel.z);
+      if (hand === 'rests') input.lookIdle += FRAME;
+      else {
+        input.yaw += angleTo(input.yaw, way) * (1 - 2 ** (-FRAME / 0.35)) + (hand === 'swings' ? Math.cos(f / 14) * 0.06 : 0);
+        input.lookIdle = 0;
+      }
+      const run = c.state === 'wall' && c.wall!.run;
+      cam.update({ pos: c.pos, vel: c.vel, speed: c.speed, grounded: c.ground.on, low: c.height < C.body.height, roll: 0, wall: run ? c.wall : null, bounce: c.lastWall?.how === 'jumped' ? c.lastWall.normal : null, target: null, heavy: 0, aiming: false, charge: 0 }, input, s.world, FRAME);
+      const eye = cam.camera.position;
+      now.subVectors(eye, before).multiplyScalar(1 / FRAME);
+      const jerk = now.distanceTo(speed) / FRAME;
+      before.copy(eye);
+      speed.copy(now);
+      if (f * FRAME < 18.5) continue;
+      const when = `${(f * FRAME).toFixed(2)} s, ${c.state}`;
+      const near = s.world.distance(eye, 1);
+      if (near < 0.17) wrong.push(`${when}: ${near.toFixed(2)} m from a wall`);
+      now.copy(c.pos).setY(c.pos.y + 1.3);
+      const far = now.distanceTo(eye);
+      if (far < 1.8) wrong.push(`${when}: only ${far.toFixed(2)} m from her`);
+      if (s.world.raycast(now, eye.clone().sub(now).normalize(), far, hit)) wrong.push(`${when}: something is in front of her`);
+      if (!run) continue;
+      walls++;
+      if (hand !== 'swings' && jerk > 700) wrong.push(`${when}: jumps, ${jerk.toFixed(0)} m/s²`);
+      if (c.time < 0.5) continue;
+      bend++;
+      const off = Math.abs(angleTo(input.yaw, way)) / DEG;
+      if (hand !== 'swings' && off > 8) wrong.push(`${when}: looks ${off.toFixed(0)}° past her way`);
+    }
+    expect(walls).toBeGreaterThan(100);
+    expect(bend).toBeGreaterThan(60);
+    expect(wrong).toEqual([]);
   });
 });
