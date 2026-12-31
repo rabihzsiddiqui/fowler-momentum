@@ -91,16 +91,20 @@ export class Footfalls {
   }
 }
 
+/** Heels sink into grass and earth: the click is gone, and what is left is deeper. */
+const SOFT = { pitch: 0.72, dull: 950 };
+
 /**
  * One step in heels. It is as hard as her foot really comes down, and harder the faster she goes: soft when she only shifts her weight,
  * hard and a little deeper in a sprint. In a fight she hardly travels, so there it is the foot itself that counts: a lunge lands hard,
  * a shuffle hardly at all.
  */
-export function step({ drop, sweep }: Tread, speed: number, fighting: boolean): Cue {
+export function step({ drop, sweep }: Tread, speed: number, fighting: boolean, soft = false): Cue {
   const s = C.sound;
   const force = DOWN * Math.min(drop, fighting ? HARDEST : hardest(speed)) * s.stepForce + ALONG * (fighting ? sweep : speed) * s.stepSpeed;
   const volume = clamp(0.9 * force ** 1.25, 0.06, 1.7) * (fighting ? s.stepsFight : 1);
-  return { name: 'step', mix: 'steps', volume, pitch: clamp(1.15 - 0.14 * force, 0.9, 1.12) };
+  const pitch = clamp(1.15 - 0.14 * force, 0.9, 1.12);
+  return soft ? { name: 'step', mix: 'steps', volume: volume * s.stepsSoft, pitch: pitch * SOFT.pitch, dull: SOFT.dull } : { name: 'step', mix: 'steps', volume, pitch };
 }
 
 export interface Bed {

@@ -1,5 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { ArcCollider, BoxCollider, type Collider, type Surface } from '../physics/colliders';
+import type { GroundCollider } from '../physics/ground';
 
 /** Named looks. The greybox and the art pass each decide what these become. */
 export type Look = 'floor' | 'stone' | 'dark' | 'trim' | 'roof' | 'wood' | 'rail' | 'accent';
@@ -83,6 +84,14 @@ export class LevelBuilder {
   readonly stations: Station[] = [];
   readonly lamps: Lamp[] = [];
   readonly props: Prop[] = [];
+  /** Hills to stand on, instead of a flat floor. */
+  terrain: GroundCollider | null = null;
+
+  /** Lays the ground everything else stands on. */
+  land(ground: GroundCollider): void {
+    this.terrain = ground;
+    this.colliders.push(ground);
+  }
 
   /** A box standing on `bottom`, centred on x and z. */
   box(x: number, bottom: number, z: number, w: number, h: number, d: number, look: Look = 'stone', opts: Surface & Turn & { ghost?: boolean } = {}): void {

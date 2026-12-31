@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { C } from '../config';
 import { smoothstep } from '../core/math';
 import { ArcCollider, BoxCollider, type Collider } from '../physics/colliders';
+import { GroundCollider } from '../physics/ground';
 
 /** Cells along one side, and the size of one (m). */
 const N = 23;
@@ -142,6 +143,10 @@ export class GroundSheet {
     const { a, b, half, rise, solid } = top;
     const x = (this.x0 + i) * CELL;
     const z = (this.z0 + k) * CELL;
+    if (solid instanceof GroundCollider) {
+      this.y = solid.height(x, z);
+      return 0;
+    }
     if (solid instanceof ArcCollider) {
       this.y = solid.top;
       return Math.max(0, solid.closest(_p.set(x, solid.top - 1e-3, z), _q, _n));
@@ -172,6 +177,8 @@ export class GroundSheet {
   private drape(id: number): void {
     const { raw, cells, range, step } = this;
     const top = this.tops[id];
+    // Hills have no edges to hang from.
+    if (top.solid instanceof GroundCollider) return;
     this.span(top, this.step / SLOPE);
     for (let i = range[0]; i <= range[1]; i++) {
       for (let at = i * N + range[2], k = range[2]; k <= range[3]; k++, at++) {
@@ -206,7 +213,7 @@ export class GroundSheet {
         top.half[side] = s.half.getComponent(axis);
         top.rise[side] = e.y;
       });
-    } else if (!(s instanceof ArcCollider)) return false;
+    } else if (!(s instanceof ArcCollider || s instanceof GroundCollider)) return false;
     this.count++;
     return true;
   }

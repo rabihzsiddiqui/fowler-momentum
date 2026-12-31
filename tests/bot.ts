@@ -3,22 +3,22 @@ import { GAPS, LEDGES, TOWER } from '../src/level/playground';
 import type { Character } from '../src/sim/character';
 import type { Course } from '../src/sim/course';
 
-type Step = { name: string; act: (c: Character) => void; done: (c: Character) => boolean; limit?: number };
+export type Step = { name: string; act: (c: Character) => void; done: (c: Character) => boolean; limit?: number };
 
 const to = new Vector3();
 
 /** Holds the stick towards a point. */
-const steer = (c: Character, x: number, z: number, sprint = true) => {
+export const steer = (c: Character, x: number, z: number, sprint = true) => {
   to.set(x - c.pos.x, 0, z - c.pos.z).normalize();
   c.intent.move.copy(to);
   c.intent.sprint = sprint;
 };
-const hold = (c: Character, yawDeg: number, sprint = true) => {
+export const hold = (c: Character, yawDeg: number, sprint = true) => {
   const a = (yawDeg * Math.PI) / 180;
   c.intent.move.set(Math.sin(a), 0, Math.cos(a));
   c.intent.sprint = sprint;
 };
-const jump = (c: Character) => {
+export const jump = (c: Character) => {
   c.intent.jump = c.intent.jumpHeld = true;
 };
 
@@ -118,8 +118,8 @@ export class Bot {
   /** How every step ended, for finding out where a lap goes wrong. */
   readonly log: string[] = [];
 
-  constructor(course: Course) {
-    this.steps = lapSteps(course);
+  constructor(course: Course, steps = lapSteps) {
+    this.steps = steps(course);
   }
 
   get finished(): boolean {

@@ -8,6 +8,12 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 9.00 (December 31, 2026, 2:43 PM)
+
+- New default map: training grounds on a mountain top, late in the afternoon, grass underfoot and a sea of clouds all around
+- One loop that keeps the speed: a single long slide downhill that runs straight into the arena, three steps for two jumps at full sprint, one drop off the tower that she rolls out of
+- The night citadel is still there: M, or the first line of the tuning panel. The game remembers the choice, and each map has its own best lap
+
 ## 8.40 (December 31, 2026, 2:24 PM)
 
 - She can charge the bolt without aiming, while she runs, sprints and jumps: hold RT, or V on the keyboard. LT takes the charge into the aim

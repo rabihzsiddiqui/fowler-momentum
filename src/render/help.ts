@@ -20,6 +20,7 @@ const KEYS: Rows = [
   ['1 2 3', 'Choose a spell, or with the wheel'],
   ['R', 'Last gate'],
   ['T', 'New lap'],
+  ['M', 'Other map'],
   ['`', 'Tuning'],
   ['H', 'Hide or show this'],
 ];

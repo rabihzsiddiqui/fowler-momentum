@@ -177,6 +177,14 @@ describe('how she moves', () => {
     expect(step({ drop: 3, sweep: 10 }, 0, false).volume).toBeGreaterThan(0);
   });
 
+  it('steps softer on grass, without the click of her heels', () => {
+    const [stone, grass] = [false, true].map((soft) => step({ drop: 2.8, sweep: 11 }, 11, false, soft));
+    expect(grass.volume!).toBeLessThan(stone.volume!);
+    expect(grass.pitch!).toBeLessThan(stone.pitch!);
+    expect(grass.dull!).toBeLessThan(2000);
+    expect(stone.dull).toBeUndefined();
+  });
+
   it('has no wind at a run, some in a sprint and all of it in a long fall', () => {
     expect(rush(C.run.speed).volume).toBe(0);
     expect(rush(C.sprint.speed).volume).toBeGreaterThan(0.1);

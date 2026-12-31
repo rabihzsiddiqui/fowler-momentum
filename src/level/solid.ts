@@ -1,9 +1,11 @@
 import { Data3DTexture, LinearFilter, RedFormat, Vector3 } from 'three';
+import type { Collider } from '../physics/colliders';
+import { GroundCollider } from '../physics/ground';
 import type { CollisionWorld } from '../physics/world';
 
 /*
  * Where there is stone, as a coarse block of numbers for the graphics card. Light of spells looks into it on its way to a
- * surface, so that walls keep it from what is behind them. The ground is left out, as it is never between two places above it.
+ * surface, so that walls keep it from what is behind them. The ground is left out, as it is hardly ever between two places above it.
  */
 
 /** Metres between the numbers. */
@@ -15,12 +17,13 @@ export const BLUR = 0.35;
 export const SOLID = { stone: { value: null as Data3DTexture | null }, from: { value: new Vector3() }, span: { value: new Vector3() } };
 
 const ground = 0.05;
+const stands = (c: Collider) => c.aabb.max.y > ground && !(c instanceof GroundCollider);
 const _p = new Vector3();
 const _q = new Vector3();
 const _n = new Vector3();
 
 export function fillSolid({ colliders }: CollisionWorld): void {
-  const blocks = colliders.filter((c) => c.aabb.max.y > ground);
+  const blocks = colliders.filter(stands);
   const min = new Vector3(Infinity, 0, Infinity);
   const max = new Vector3(-Infinity, 0, -Infinity);
   for (const { aabb } of blocks) {
@@ -53,6 +56,7 @@ export function fillSolid({ colliders }: CollisionWorld): void {
   t.minFilter = t.magFilter = LinearFilter;
   t.unpackAlignment = 1;
   t.needsUpdate = true;
+  SOLID.stone.value?.dispose();
   SOLID.stone.value = t;
   SOLID.from.value.copy(min);
   SOLID.span.value.set(w, h, d).multiplyScalar(CELL);
@@ -61,7 +65,7 @@ export function fillSolid({ colliders }: CollisionWorld): void {
 /** Metres from a place to the nearest stone, up to `reach`. */
 export function freeAround(world: CollisionWorld, p: Vector3, reach: number): number {
   let least = reach;
-  for (const c of world.near(p, reach)) if (c.aabb.max.y > ground) least = Math.min(least, c.closest(p, _q, _n));
+  for (const c of world.near(p, reach)) if (stands(c)) least = Math.min(least, c.closest(p, _q, _n));
   return Math.max(0, least);
 }
 

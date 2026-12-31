@@ -39,7 +39,16 @@ export class Course {
   readonly events: CourseEvent[] = [];
   private hit = false;
 
-  constructor(readonly gates: readonly Gate[]) {}
+  constructor(public gates: readonly Gate[]) {}
+
+  /** Another map with another lap. */
+  lay(gates: readonly Gate[], best: Lap | null): void {
+    this.gates = gates;
+    this.best = best;
+    this.last = null;
+    this.events.length = 0;
+    this.reset();
+  }
 
   /** Gives up the current lap. */
   reset(): void {

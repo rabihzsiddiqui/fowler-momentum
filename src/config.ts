@@ -936,6 +936,26 @@ const schema = {
     sharpness: [2, 0.5, 2, 0.05, 'Most pixels per screen point'],
     steady: [true, 'Lower the resolution when frames get slow'],
   },
+  day: {
+    exposure: [1, 0.2, 4, 0.01, 'Exposure'],
+    sun: [5.2, 0, 16, 0.05, 'Sunlight'],
+    sky: [1.5, 0, 6, 0.05, 'Light from the sky'],
+    shine: [1.2, 0, 8, 0.05, 'Reflections on her and her opponents'],
+    lamps: [1.6, 0, 4, 0.05, 'Fires and runes'],
+    bloom: [0.2, 0, 2, 0.01, 'Glow'],
+    bloomFrom: [1.6, 0, 6, 0.05, 'Glow starts at this brightness'],
+    vignette: [0.25, 0, 1, 0.01, 'Darker corners'],
+    fogFrom: [30, 0, 200, 1, 'Haze starts at (m)'],
+    fogDepth: [420, 20, 1500, 5, 'Haze depth (m)'],
+    motes: [0.7, 0, 3, 0.05, 'Pollen in the air'],
+  },
+  meadow: {
+    density: [1, 0, 1, 0.05, 'How dense the grass is (0 turns it off)'],
+    tall: [0.55, 0.1, 1.2, 0.01, 'Longest blades (m)'],
+    reach: [95, 20, 160, 5, 'Grass grows up to this far away (m)'],
+    wind: [1, 0, 3, 0.05, 'Wind'],
+    flowers: [1, 0, 1, 0.05, 'Flowers'],
+  },
   sound: {
     volume: [0.5, 0, 1, 0.01, 'Volume'],
     voice: [1, 0, 2, 0.05, "Kestrel's voice"],
@@ -949,6 +969,7 @@ const schema = {
     stepSpeed: [1, 0, 2, 0.05, 'Footsteps: how much her speed counts'],
     stepForce: [1, 0, 2, 0.05, 'Footsteps: how much it counts how hard her foot comes down'],
     stepsFight: [1, 0, 2, 0.05, 'Footsteps in attacks'],
+    stepsSoft: [0.8, 0, 2, 0.05, 'Footsteps on grass'],
     slide: [1, 0, 2, 0.05, 'Sliding'],
     wind: [1, 0, 2, 0.05, 'Wind'],
     windFrom: [8.5, 0, 30, 0.5, 'Wind starts at (m/s)'],
@@ -1018,6 +1039,7 @@ const schema = {
 const HANDHELD: Record<string, Record<string, number | boolean>> = {
   look: { sharpness: 1.6 },
   shading: { full: false },
+  meadow: { density: 0.4, reach: 50, flowers: 0.6 },
 };
 let handheld = false;
 

@@ -1,4 +1,4 @@
-import { type Group, Vector3 } from 'three';
+import { type Group, Texture, Vector3 } from 'three';
 import { C } from './config';
 import { Animator } from './anim/animator';
 import type { KestrelData } from './anim/kestrel';
@@ -11,12 +11,10 @@ import { mayTurn } from './core/screen';
 import { DebugDraw } from './debug/draw';
 import { DebugPanel } from './debug/panel';
 import { Readout } from './debug/readout';
-import type { Station } from './level/builder';
-import { Citadel } from './level/citadel';
+import type { LevelBuilder, Station } from './level/builder';
 import { buildGreybox } from './level/greybox';
-import { ARENA, LAP, buildPlayground } from './level/playground';
+import { type GameMap, MAPS, type Scenery, chosenMap, discard, rememberMap } from './level/maps';
 import { fillSolid } from './level/solid';
-import { Surroundings } from './level/surroundings';
 import type { Skins } from './level/textures';
 import { CollisionWorld } from './physics/world';
 import { FollowCamera, lineTo } from './render/camera';
@@ -39,16 +37,15 @@ import { Course, type Lap } from './sim/course';
 import type { SimEvent } from './sim/events';
 import { View } from './sim/view';
 
-const BEST = 'kestrel.best';
-
 /** Wires simulation, input, camera and drawing together. */
 export class Game {
   readonly stage: Stage;
   readonly world = new CollisionWorld();
-  readonly level = buildPlayground();
+  map: GameMap = chosenMap();
+  level!: LevelBuilder;
   readonly input: Input;
   readonly battle: Battle;
-  readonly course = new Course(LAP);
+  readonly course = new Course(this.map.lap);
   readonly player: Character;
   readonly daggers: [Weapon, Weapon];
   readonly sword: Weapon;
@@ -64,8 +61,11 @@ export class Game {
   private readonly lapClock: LapClock;
   readonly options = { HUD: true, 'frames per second': true, 'all numbers while playing': false, 'show body and velocity': false, 'show foot locks': false, 'show greybox': false, 'time scale': 1 };
   private readonly draw = new DebugDraw();
-  private readonly citadel: Citadel;
-  private readonly surroundings: Surroundings;
+  private scenery!: Scenery;
+  /** Pictures that both maps use. */
+  private readonly kept: ReadonlySet<Texture>;
+  /** Dark for the moment in which the map changes. */
+  private readonly curtain = document.createElement('div');
   /** The plain level underneath, built when somebody asks for it. */
   private greybox: Group | null = null;
   private readonly readout: Readout;
@@ -91,18 +91,14 @@ export class Game {
   /** Lets tests drive the intent instead of the keyboard. */
   driver: ((dt: number) => void) | null = null;
 
-  constructor(canvas: HTMLCanvasElement, kestrel: KestrelData, skins: Skins) {
+  constructor(canvas: HTMLCanvasElement, kestrel: KestrelData, private readonly skins: Skins) {
     this.canvas = canvas;
+    this.kept = new Set(Object.values(skins).flatMap((s) => Object.values(s) as Texture[]));
     this.stage = new Stage(canvas);
-    for (const c of this.level.colliders) this.world.add(c);
-    fillSolid(this.world);
+    this.lay();
     this.animator = new Animator(kestrel);
     this.opponents = new Opponents(kestrel);
-    this.citadel = new Citadel(this.level, this.world, this.stage.farShadow, this.stage.nightEnv, skins);
-    this.surroundings = new Surroundings(skins, this.stage.nightEnv, this.stage.farShadow);
-    this.stage.farShadow.draw(this.stage.renderer, this.citadel.solid);
-    this.stage.lamps = this.level.lamps;
-    this.stage.scene.add(this.citadel.object, this.surroundings.object, this.animator.rig.object, this.opponents.object, this.draw.object);
+    this.stage.scene.add(this.animator.rig.object, this.opponents.object, this.draw.object);
     this.input = new Input(canvas);
     this.battle = new Battle(this.world);
     this.player = this.battle.player;
@@ -124,17 +120,18 @@ export class Game {
     this.pain.className = 'pain';
     this.readout = new Readout(document.body);
     this.lapClock = new LapClock(document.body, this.course);
-    this.course.best = loadBest();
-    document.body.append(this.pain);
+    this.course.best = loadBest(this.map);
+    this.curtain.className = 'curtain';
+    document.body.append(this.pain, this.curtain);
     this.loop = new FixedLoop((dt) => this.tick(dt), (dt, alpha, real, raw) => this.frame(dt, alpha, real, raw));
 
     const panel = (this.panel = new DebugPanel({
       view: this.options,
-      teleports: this.level.stations.map((s) => ({ name: s.name, go: () => this.visit(s) })),
+      maps: { names: MAPS.map((m) => m.name), now: this.map.name, go: (name) => this.travel(MAPS.find((m) => m.name === name)!) },
       actions: {
         'Forget the best lap': () => {
           this.course.best = null;
-          saveBest(null);
+          saveBest(this.map, null);
         },
       },
     }));
@@ -145,7 +142,9 @@ export class Game {
       if (code === 'KeyR') back();
       if (code === 'KeyT') again();
       if (code === 'KeyH') this.help.toggle();
+      if (code === 'KeyM') this.travel(MAPS[(MAPS.indexOf(this.map) + 1) % MAPS.length]);
     };
+    this.signpost();
     this.help = new Help(document.body);
     this.hud = new Hud(document.body);
     const arch = () => {
@@ -164,6 +163,52 @@ export class Game {
     this.stage.prepare(this.effects.hers.object, this.follow.camera);
   }
 
+  /** Builds the map: what she stands on, and what it looks like. */
+  private lay(): void {
+    const { map, stage, world, skins } = this;
+    this.level = map.build();
+    world.clear();
+    for (const c of this.level.colliders) world.add(c);
+    fillSolid(world);
+    stage.setMood(map.mood);
+    document.documentElement.dataset.light = map.mood.day ? 'day' : 'night';
+    this.scenery = map.scenery({ level: this.level, world, renderer: stage.renderer, far: stage.farShadow, env: stage.skyEnv, skins });
+    stage.lamps = this.level.lamps;
+    stage.scene.add(this.scenery.object);
+  }
+
+  private signpost(): void {
+    this.panel.moved(this.map.name, this.level.stations.map((s) => ({ name: s.name, go: () => this.visit(s) })));
+  }
+
+  /** Goes to another map. It is built on the spot, which takes a moment, so the picture goes dark for it. */
+  travel(map: GameMap): void {
+    if (map === this.map || this.curtain.textContent) return;
+    this.curtain.textContent = map.name;
+    this.curtain.classList.add('shut');
+    const open = () => {
+      this.switchTo(map);
+      this.curtain.classList.remove('shut');
+      this.curtain.textContent = '';
+    };
+    // Not before it is dark and the name of the map shows.
+    setTimeout(() => requestAnimationFrame(open), 260);
+  }
+
+  switchTo(map: GameMap): void {
+    discard(this.scenery.object, this.kept);
+    if (this.greybox) discard(this.greybox, this.kept);
+    this.greybox = null;
+    this.map = map;
+    rememberMap(map);
+    this.lay();
+    this.course.lay(map.lap, loadBest(map));
+    this.gates.lay();
+    this.signpost();
+    this.visit(this.level.stations[0]);
+    this.stage.remeasure();
+  }
+
   /** Goes to a station and gives up the lap. */
   visit(s: Station): void {
     this.course.reset();
@@ -175,7 +220,7 @@ export class Game {
     this.player.spawn.copy(at);
     this.player.spawnYaw = yaw;
     this.player.respawn();
-    this.battle.fill({ ...ARENA, y: 0 });
+    this.battle.fill(this.map.arena);
     this.input.yaw = yaw;
     this.input.pitch = 0.22;
     this.follow.snap(at);
@@ -322,7 +367,7 @@ export class Game {
       if (e.type === 'gate') this.gates.pass(e.index);
       if (e.type === 'finish') {
         this.gates.pass(0);
-        if (e.best) saveBest(e.lap);
+        if (e.best) saveBest(this.map, e.lap);
       }
     }
     this.course.events.length = 0;
@@ -337,12 +382,17 @@ export class Game {
     this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, bounce: player.lastWall?.how === 'jumped' ? player.lastWall.normal : null, target: target?.pos ?? null, heavy, aiming: aiming.on, charge: aiming.charge }, this.input, this.world, real);
     this.follow.camera.updateMatrixWorld();
     this.effects.update(view, this.follow.camera, this.stage.renderer.domElement.height, alpha, dt, real);
-    this.stirring.update(this.battle, view, this.opponents.actors, player.state === 'strike' || player.state === 'charge' ? this.effects.blades() : [], dt);
+    // Only the night has mist on the ground.
+    if (!this.map.mood.day) this.stirring.update(this.battle, view, this.opponents.actors, player.state === 'strike' || player.state === 'charge' ? this.effects.blades() : [], dt);
     this.gates.update(this.follow.camera.position, real);
     this.ache *= Math.exp(-real * 2.6);
     this.pain.style.opacity = this.ache < 0.01 ? '0' : this.ache.toFixed(3);
-    this.citadel.update(dt);
-    this.surroundings.update(real, (0.5 * this.stage.renderer.domElement.height) / Math.tan((this.follow.camera.fov * DEG) / 2));
+    this.scenery.update(dt, real, {
+      pixels: (0.5 * this.stage.renderer.domElement.height) / Math.tan((this.follow.camera.fov * DEG) / 2),
+      eye: this.follow.camera.position,
+      detail: this.stage.detail,
+      bodies: [view.pos, ...[...this.opponents.actors.values()].map((a) => a.position)],
+    });
     this.dress();
     this.drawDebug();
     const all = this.panel.open || this.options['all numbers while playing'];
@@ -357,7 +407,7 @@ export class Game {
     const plain = this.options['show greybox'];
     if (plain && !this.greybox) this.stage.scene.add((this.greybox = buildGreybox(this.level)));
     if (this.greybox) this.greybox.visible = plain;
-    this.citadel.object.visible = !plain;
+    this.scenery.built.visible = !plain;
   }
 
   private drawDebug(): void {
@@ -386,22 +436,22 @@ export class Game {
 }
 
 /** Changes with the gates, so a best lap never survives a change of the course. */
-const layout = LAP.map((g) => `${g.at.x},${g.at.y},${g.at.z}`).join(' ');
+const layout = (map: GameMap) => map.lap.map((g) => `${g.at.x},${g.at.y},${g.at.z}`).join(' ');
 
-function loadBest(): Lap | null {
+function loadBest(map: GameMap): Lap | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(BEST) ?? 'null');
-    const ok = saved?.layout === layout && Number.isFinite(saved.time) && saved.splits?.length === LAP.length && saved.splits.every(Number.isFinite);
+    const saved = JSON.parse(localStorage.getItem(map.best) ?? 'null');
+    const ok = saved?.layout === layout(map) && Number.isFinite(saved.time) && saved.splits?.length === map.lap.length && saved.splits.every(Number.isFinite);
     return ok ? { time: saved.time, splits: saved.splits } : null;
   } catch {
     return null;
   }
 }
 
-function saveBest(lap: Lap | null): void {
+function saveBest(map: GameMap, lap: Lap | null): void {
   try {
-    if (lap) localStorage.setItem(BEST, JSON.stringify({ layout, ...lap }));
-    else localStorage.removeItem(BEST);
+    if (lap) localStorage.setItem(map.best, JSON.stringify({ layout: layout(map), ...lap }));
+    else localStorage.removeItem(map.best);
   } catch {
     /* storage can be blocked, the best lap then lasts until the page closes */
   }

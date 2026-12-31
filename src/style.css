@@ -107,6 +107,12 @@ body:has(.lil-gui.lil-root:not(.lil-closed)) .readout {
   font-size: 16px;
   color: #a9c6ff;
 }
+:root[data-light='day'] .lap {
+  text-shadow: 0 1px 2px rgb(22 20 52 / 90%), 0 0 12px rgb(22 20 52 / 70%);
+}
+:root[data-light='day'] .lap .next {
+  color: #f1f4ff;
+}
 .lap .note {
   margin-top: 4px;
   font-size: 22px;
@@ -190,6 +196,21 @@ body:has(.lil-gui.lil-root:not(.lil-closed)) .readout {
   display: grid;
   place-items: center;
   color: #dfe8f6;
+}
+.curtain {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #dfe8f6;
+  background: #0b0e18;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s;
+}
+.curtain.shut {
+  opacity: 1;
+  transition: opacity 0.22s;
 }
 /* The bar of the tuning panel is as wide as half of a small window. */
 @container (max-width: 820px) {
