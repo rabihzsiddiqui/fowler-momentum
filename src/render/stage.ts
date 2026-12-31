@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, Color, DirectionalLight, Fog, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, type PerspectiveCamera, PointLight, Scene, SphereGeometry, type Texture, Vector3, WebGLRenderer,
+  ACESFilmicToneMapping, Color, DirectionalLight, Fog, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, type Object3D, type PerspectiveCamera, PointLight, Scene, SphereGeometry, type Texture, Vector3, WebGLRenderer,
 } from 'three';
 import { C } from '../config';
 import { damp } from '../core/math';
@@ -172,6 +172,11 @@ export class Stage {
   }
 
   /** `dt` is the time that passed for the picture, `raw` what the frame really took. */
+  /** Call for things that stay hidden at first, once they are in the scene. */
+  prepare(object: Object3D, camera: PerspectiveCamera): void {
+    this.post.prepare(this.renderer, object, this.scene, camera);
+  }
+
   render(camera: PerspectiveCamera, around: Vector3, dt: number, raw: number): void {
     const { look } = C;
     this.pace(raw);

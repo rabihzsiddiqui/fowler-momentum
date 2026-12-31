@@ -55,7 +55,7 @@ export class Effects {
   readonly lights: SpellLights;
   private readonly joining: Joining;
   /** The spells she aims, which look as they do in Peak Fowler. */
-  private readonly aimed: AimedSpells;
+  readonly aimed: AimedSpells;
   private readonly orbs = new Map<Foe, HeldOrb>();
   private readonly top = new Vector3();
   private marked: Foe | null = null;

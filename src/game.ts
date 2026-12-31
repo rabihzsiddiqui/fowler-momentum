@@ -158,6 +158,7 @@ export class Game {
     // after a picture was drawn, and a new size wipes the picture, so the change waits for the next one.
     new ResizeObserver(() => (this.resized = true)).observe(canvas);
     this.resize();
+    this.stage.prepare(this.effects.aimed.object, this.follow.camera);
   }
 
   /** Goes to a station and gives up the lap. */

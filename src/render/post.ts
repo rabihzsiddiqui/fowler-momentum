@@ -1,5 +1,5 @@
 import {
-  DepthTexture, HalfFloatType, LinearFilter, type PerspectiveCamera, type Scene, ShaderMaterial, Vector2, WebGLRenderTarget, type WebGLRenderer,
+  DepthTexture, HalfFloatType, LinearFilter, type Object3D, type PerspectiveCamera, type Scene, ShaderMaterial, Vector2, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { C } from '../config';
@@ -80,6 +80,14 @@ export class Post {
   }
 
   /** Size in real pixels. */
+  /** Builds the shaders of something hidden, so that the picture does not stop the first time it shows. */
+  prepare(renderer: WebGLRenderer, object: Object3D, scene: Scene, camera: PerspectiveCamera): void {
+    // They depend on where they are drawn to.
+    renderer.setRenderTarget(this.scene);
+    renderer.compile(object, camera, scene);
+    renderer.setRenderTarget(null);
+  }
+
   resize(w: number, h: number): void {
     this.scene.setSize(w, h);
     for (let i = 0; i < LEVELS; i++) {
