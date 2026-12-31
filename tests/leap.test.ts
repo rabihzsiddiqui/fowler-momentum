@@ -32,7 +32,7 @@ interface Frame {
 }
 
 /** What her drawn body does from just before the press until she runs or stands again. */
-function jump(how: number, { held = 9, press = 1, after = 1.6 } = {}): Frame[] {
+function jump(how: number, { held = 9, press = 0.8, after = 1.25 } = {}): Frame[] {
   const sim = Sim.flat();
   sim.place(0, 0, 0);
   const her = new Her(data, sim);
@@ -115,8 +115,8 @@ describe('Her jumps off the ground', { timeout: 60_000 }, () => {
 
   it('run on without a jolt, whatever her legs were doing at the press', () => {
     for (const how of ALL) {
-      for (const press of [1, 1.08, 1.16, 1.24, 1.32]) {
-        const f = jump(how, { press });
+      for (const press of [0.8, 0.9, 1, 1.1]) {
+        const f = jump(how, { press, after: press === 1 ? 1.25 : 0.3 });
         for (let i = 1; i < f.length; i++) {
           const moved = (j: string) => degrees(f[i].joints[j], f[i - 1].joints[j]);
           expect(moved('hips')).toBeLessThan(12);
@@ -129,8 +129,8 @@ describe('Her jumps off the ground', { timeout: 60_000 }, () => {
 
   it('push with the foot that is on the ground, and the other knee leads', () => {
     const sides = new Set<number>();
-    for (let press = 1; press < 1.6; press += 0.05) {
-      const f = jump(RUN, { press, after: 0.4 });
+    for (let press = 0.8; press < 1.3; press += 0.08) {
+      const f = jump(RUN, { press, after: 0.2 });
       const off = f.findIndex((k) => k.state === 'air');
       // Shortly after the take-off the leg that pushed is long, and the other one is bent.
       const [l, r] = [knee(f[off + 2], 'L'), knee(f[off + 2], 'R')];

@@ -37,6 +37,8 @@ import { Low } from './low';
 import { Wings } from './wings';
 
 type Source = 'run' | 'wind' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll' | 'wall' | 'cling' | 'strike' | 'dodge' | 'dive' | 'fuse' | 'hurt' | 'down' | 'rise';
+/** From here to here a fall is too deep for her feet (m/s). */
+const DEEP = [23, 30] as const;
 /** States with a pose source of their own in the fight. */
 const FIGHT: ReadonlySet<string> = new Set(['strike', 'rush', 'dodge', 'dive', 'hurt', 'down', 'rise']);
 
@@ -684,7 +686,8 @@ export class Animator {
     const flight = { vy: view.vel.y, drop: this.dropBelow(world, view.pos), lift: c.lift, y: view.pos.y };
     this.leap.update(flight, this.wound(view), dt, keys);
     this.poser.write(keys, this.scratch.copy(this.pose));
-    this.pose.blend(this.scratch, C.jump.flow);
+    // Falling this fast there is no landing on her feet any more, and the baked fall takes over.
+    this.pose.blend(this.scratch, C.jump.flow * (1 - smoothstep(...DEEP, -view.vel.y)));
   }
 
   /** Standing still she joins or parts her blades with her whole body. It never holds her back: one step, and only her arms go on. */

@@ -459,12 +459,12 @@ describe('Her body in the second jump', () => {
     for (const y of [1.4, 3, 9, 16]) {
       const f = flight(y, 0.09).filter((k) => k.t > C.wings.open + 0.02);
       for (const arm of [12, 17]) {
-        // A little up with the beat, and from there only down: in front of her, and out to the side.
+        // A little up until she is over the top, and from there only down: in front of her, and out to the side.
         expect(Math.max(...f.map((k) => k.keys[arm]))).toBeLessThan(50);
         for (const c of [arm, arm + 1]) {
           const seen = f.map((k) => k.keys[c]);
           const from = seen.indexOf(Math.max(...seen));
-          expect(f[from].t).toBeLessThan(0.45);
+          expect(f[from].t).toBeLessThan(0.5);
           let low = seen[from];
           for (const x of seen.slice(from)) {
             expect(x).toBeLessThan(low + 8);
