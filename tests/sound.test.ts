@@ -39,6 +39,20 @@ describe('what plays when', () => {
     expect(names({ type: 'burst', shot: shot('ember', C.cast.range + 1) })).toEqual([]);
   });
 
+  it('gives aimed spells the sounds of Peak Fowler, from the hand to where they land', () => {
+    const fire = (spell: 'bolt' | 'ember' | 'ray', charge = 0, gold = false) => names({ type: 'fire', spell, charge, gold });
+    expect([fire('bolt'), fire('bolt', 0.3), fire('bolt', 0.8), fire('bolt', 1, true), fire('ember'), fire('ray')]).toEqual([['bolt'], ['bolt'], ['bolt-full'], ['bolt-release'], ['ember'], ['ray']]);
+    const aimed = (charge: number, gold = false, kind: ShotKind = 'bolt') => Object.assign(shot(kind), { aimed: { charge, gold, size: 0.1, prey: null } });
+    // Not a second time as the shot appears.
+    expect(names({ type: 'shot', shot: aimed(0) })).toEqual([]);
+    // Quick ones come nine times a second, so stone stays silent.
+    expect(names({ type: 'burst', shot: aimed(0) })).toEqual([]);
+    expect(names({ type: 'burst', shot: aimed(0.8) })).toEqual(['bolt-land']);
+    expect(names({ type: 'burst', shot: aimed(1, true) }, { direct: true })).toEqual(['burst', 'slam']);
+    expect(names({ type: 'burst', shot: aimed(0, false, 'ember') })).toEqual(['blast']);
+    expect([0.2, 0.8, 1].map((charge) => herLine({ type: 'fire', spell: 'bolt', charge, gold: charge === 1 }, calm)?.line)).toEqual([undefined, 'cast', 'overcast']);
+  });
+
   it('makes a charged strike sound charged, from the swing to the blow', () => {
     const swing = (charge: number) => names({ type: 'swing', strike: makeHeavy(charge) });
     expect([swing(0.2), swing(0.7), swing(1)]).toEqual([['swing'], ['swing', 'bolt-full'], ['swing', 'bolt-release']]);

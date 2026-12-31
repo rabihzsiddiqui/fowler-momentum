@@ -21,9 +21,9 @@ npm run build    # type check and production build in dist/
 | Look | Mouse (click to capture) | Right stick, click to look ahead | Drag with the right thumb, also from a button you hold |
 | Sprint | Shift | RT, or click the left stick | Push the stick past its ring |
 | Jump, and again in the air | Space | A | Jump |
-| Roll | Tap C | Tap B or LB | Tap Slide |
-| Slide while running | Hold C | Hold B or LB | Hold Slide |
-| Roll or slide out of a drop | Tap or hold C just before landing | B or LB | Slide |
+| Roll | Tap C | Tap B | Tap Slide |
+| Slide while running | Hold C | Hold B | Hold Slide |
+| Roll or slide out of a drop | Tap or hold C just before landing | B | Slide |
 | Vault | Run at anything up to waist height | | |
 | Climb | Jump at a wall, keep holding forward to pull up | | |
 | Wall run | Jump along a dark wall and keep moving along it | | |
@@ -37,12 +37,13 @@ npm run build    # type check and production build in dist/
 | Direction of the strike | None: thrusts. Forward: verticals. Left or right: horizontals | Left stick | Stick |
 | Guard | Right click or G | RB | Guard, there when somebody is near |
 | Lock on, flick the camera to switch | Q or middle click | LT, flick the right stick | Lock on, there when somebody is near |
-| Side hop or backflip while locked | C | B or LB | Dodge |
+| Side hop or backflip while locked | C | B | Dodge |
 | Diving strike | Attack in the air | X | Strike |
 | Momentum attacks | Bare hands: strike while running, sprinting, turning, sliding, rolling, jumping or running along a wall. Knives and sword: strike while rolling, sliding or running along a wall | X | Strike |
-| Choose a spell | Mouse wheel | | |
-| Cast the chosen spell | E | Y | |
-| Bolt, ember, ray at once | 1, 2, 3 | D-pad left, up, right | Bolt, Ember, Ray |
+| Choose bolt, ember or ray | 1, 2, 3, or the mouse wheel | D-pad left, up, right | |
+| Cast the chosen spell | Tap E | Tap LB or Y | Tap Bolt, Ember or Ray |
+| Aim it | Hold E | Hold LB or Y | Hold Bolt, Ember or Ray, then let go. Tap the lit one to stop |
+| Fire while aiming. A bolt charges while it is held | Left click or F | RT or X | Fire, where Strike was |
 | Tuning panel | ` | | Sliders, top left |
 | Hide or show the list of controls | H | | |
 
@@ -57,13 +58,14 @@ Sound starts with the first click, touch, key or controller button, because brow
 | `src/config.ts` | Every tuning value. The debug panel is generated from it |
 | `src/core` | Clock, and the devices: keys, mouse, controller and touch become one set of wishes for her |
 | `src/sim` | Movement state machine and physics. No rendering in here |
-| `src/sim/combat` | Strikes, spells, opponents and who hits whom |
+| `src/sim/combat` | Strikes, spells, aiming, opponents and who hits whom |
 | `src/sim/course.ts` | Gates, lap time, splits and best lap |
 | `src/physics` | Exact boxes and bent walls, ray, sphere and capsule queries |
 | `src/level` | The playground as plain data, its greybox look and the finished citadel built from the same parts |
 | `src/anim` | Reads the state and poses Kestrel and her opponents. Never writes back |
 | `src/render` | Stage, night sky, glow, camera, gates, lap clock, opponents' bodies, daggers, effects, help and the buttons on a phone |
-| `src/render/hud` | Health bar, spell select and weapon select. The weapons' names are in `weapons.ts`, the look is in `src/hud.css` |
+| `src/anim/aim`, `src/render/aim` | Aiming as in Peak Fowler: her body, and the look of the three spells |
+| `src/render/hud` | Health bar, spell select, weapon select and crosshair. The weapons' names are in `weapons.ts`, the look is in `src/hud.css` |
 | `src/audio` | Sounds. `cues.ts` says which recording plays when, `steps.ts` what goes with how she moves, `voice.ts` who may speak, `sound.ts` plays them and makes the rest in code. No music |
 | `src/debug` | Tuning panel and readout |
 | `src/version.ts` | The number in the corner of the game. The rule for raising it and what came with each version is in `CHANGELOG.md` |
@@ -362,7 +364,7 @@ The rendering look of Peak Fowler, brought over to the citadel. Nothing she can 
 
 **Controller**
 
-- Every action has a button now. Slide sits on B and on LB, so a finger can hold it while the thumb strikes.
+- Every action has a button now. LB used to be a second button for the slide, and casts and aims since the aim mode. A slide on B goes on for a moment after the thumb left it, so there is time to strike.
 - Moved: Menu goes back to the last gate, holding it starts a new lap. The D-pad has the three spells and the weapon.
 - Each stick has its own dead zone. The camera turns finely near the middle and faster when the stick stays at the edge.
 - The camera swings behind her sooner than with a mouse. Clicking the right stick, or LT with nobody near, does it at once.
@@ -388,7 +390,7 @@ The rendering look of Peak Fowler, brought over to the citadel. Nothing she can 
 The gilding, type and spells of Peak Fowler, laid out for a game seen from behind.
 
 - **Health**, top left. A straight gilded bar next to Peak Fowler's silhouette of Kestrel. What a blow took stays pale for a moment. Below 30% the gem turns red and the bar pulses.
-- **Spells**, bottom left, laid out like the inputs: on the keyboard 1, 2 and 3 in a row, on a controller around a D-pad. The mouse wheel moves along the row without casting, E casts, and 1, 2, 3 still cast at once. The ring fills until the next cast is ready, and the spells dim when the one cast of a jump is used up.
+- **Spells**, bottom left, laid out like the inputs: on the keyboard 1, 2 and 3 in a row, on a controller around a D-pad. 1, 2, 3, the mouse wheel and the D-pad only choose, E casts. While she aims, the line under the name says how to fire. The ring fills until the next cast is ready, and the spells dim when the one cast of a jump is used up.
 - **Weapons**, bottom right. Unarmed, Janah, Janahayn, drawn after Rabih's pictures. Janah and Janahayn are linked twice, because the sword is the two knives fused. A light crosses between them when she switches.
 - Every key or button is printed next to what it does, for keyboard, Xbox, PlayStation and Nintendo controllers.
 - **Phone:** the three weapons are buttons at the top right, one tap each. The three spell buttons stay as they were.
@@ -507,3 +509,18 @@ Rabih made five recordings with ElevenLabs for this game. `node tools/cut-voice.
 - **Timing**: a shout starts with the wind-up, so it is loudest as the blow falls.
 - **Not too often**: she says one thing at a time, pain cuts in, and the small ones wait until she has been quiet for a moment. Attacking without a break she shouts every two to three seconds, over a lap six to eight times.
 - **Tuning**: the shares are sliders under `Sound`, her volume is `Kestrel's voice`.
+
+### Aiming like Peak Fowler
+
+Rabih asked for an aim mode with the assets and effects of Peak Fowler: hold a button, and she aims her hand exactly as she does there and fires the same spells. A tap on that button stays the quick cast, a second button fires, or charges the bolt. And the D-pad only chooses a spell.
+
+- **Tap or hold.** The wind-up of the quick cast starts with the press, so a tap is as quick as ever. After 0.2 s it is a hold (`C.aim.hold`), and pressing the fire button earlier starts aiming at once.
+- **The same rules** (`src/sim/combat/aiming.ts`), with the numbers of Peak Fowler under `aim` in the panel. A press fires a quick bolt, up to nine a second. Held, it charges in 0.9 s and turns to gold 0.4 s later. The ember flies in an arc, bursts, and throws her when it bursts at her feet. The ray is there at once, one every 1.1 s.
+- **Differences.** Peak Fowler looks out of her eyes and here the camera is behind her shoulder, so a spell flies from her hand to what the crosshair is on. Her own ember throws her with 13 m/s where it was 11, because gravity is stronger here, and it never takes her last health. Aimed spells have no limit in the air.
+- **Moving.** She walks any way at 5.2 m/s and faces where the camera looks, and she can jump. A roll, a slide, a wall or a blow ends it, and she aims again afterwards if the button is still down. The weapons are put away for as long as she aims. A lock stays, but the camera is free. It turns to the opponent once, at the start.
+- **Her body** is the one of Peak Fowler from head to toe (`src/anim/aim`): how she holds each spell, the hug around a charge, the throw, the recoil, the legs. It has the same skeleton facing the other way, so its poses run on a hidden copy and are turned round (`frame.ts`). Feet, cape, skirt and wings are the ones of this game.
+- **Her spells** (`src/render/aim`) are its shaders too: the light and flame in her hand, the charge she gathers, bolts, fireballs, the beam, splashes and the blast. In the first 3.5 m a shot moves from her drawn hand onto its true path.
+- **Crosshair** (`src/render/hud/reticle.ts`): one shape for each spell, and they turn into each other. The three lines of the ember show where it lands after 14, 17 and 20 m, worked out for this camera. It turns red on somebody, small blades mark a hit, red talons the last one.
+- **Sounds and rumble** follow Peak Fowler: gathering, the gold signal and its hum, the release, the landing. Quick bolts are silent on stone.
+- The aimed ray is yellow as in Peak Fowler. The quick one kept its light blue.
+- `tests/aim.test.ts` has the rules and the buttons on every device, `tests/aimBody.test.ts` her body: the hand points at what the crosshair is on, planted feet stay where they are, no jerk going in or out, and the ember is where the lines say.

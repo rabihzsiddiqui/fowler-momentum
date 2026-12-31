@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { C, applyChanges, changed, resetConfig, startHandheld } from '../src/config';
 import { Pad, brandOf } from '../src/core/pad';
-import { pulse } from '../src/core/rumble';
+import { hum, pulse } from '../src/core/rumble';
 import { type FakePad, fakePad, hands, plug } from './hands';
 import { Sim } from './sim';
 
@@ -368,6 +368,25 @@ describe('what the hands feel', () => {
     expect(hit('light', 1)).toBeGreaterThan(hit('light'));
     const near = strength(pulse({ type: 'slam', at } as never, 1));
     expect(strength(pulse({ type: 'slam', at } as never, 30))).toBeLessThan(near / 3);
+  });
+
+  it('feels a charge gather, and most of all the moment it is let go', () => {
+    const fire = (charge: number, gold = false) => strength(pulse({ type: 'fire', spell: 'bolt', charge, gold } as never));
+    expect(fire(0)).toBeGreaterThan(0);
+    expect(fire(1)).toBeGreaterThan(fire(0.3));
+    expect(fire(1, true)).toBeGreaterThan(fire(1));
+    expect(hum(0.1, false, 0)).toBe(null);
+    for (const t of [0, 0.1, 0.2, 0.3]) expect(strength(hum(1, true, t))).toBeLessThan(fire(0.3));
+  });
+
+  it('does not let something weaker cut a shake short', () => {
+    const hw = fakePad();
+    const pad = held(hw);
+    read(pad);
+    pad.rumble(1, 1, 0.4);
+    pad.rumble(0, 0.3, 0.06);
+    pad.hum(0.2, 0.2, 0.15);
+    expect(hw.rumbles).toHaveLength(1);
   });
 
   it('leaves the small things alone', () => {
