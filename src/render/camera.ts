@@ -128,6 +128,8 @@ export class FollowCamera {
   private wallYaw: number | null = null;
   private bend = 0;
   private owed = 0;
+  /** Share of the way to that point that is free. */
+  private leading = 1;
   /** Room above her, up to the height it normally looks at. */
   private head = 1;
   /** 0 to 1: under something low. */
@@ -178,7 +180,7 @@ export class FollowCamera {
     this.aim.set(0);
     this.between.set(0, 0, 0);
     this.apart = 0;
-    this.room = 1;
+    this.room = this.leading = 1;
     this.turning = this.tilting = 0;
     this.drift.set(0, 0, 0);
     this.head = C.camera.height - LOW;
@@ -284,10 +286,11 @@ export class FollowCamera {
     _focus.set(subject.pos.x, _pivot.y, subject.pos.z);
     _dir.subVectors(_pivot, _focus);
     const lead = _dir.length();
-    if (lead > 1e-3) {
-      _dir.multiplyScalar(1 / lead);
-      if (world.sphereCast(_focus, _dir, 0.26, lead, _hit)) _pivot.copy(_focus).addScaledVector(_dir, _hit.distance);
-    }
+    let free = 1;
+    if (lead > 1e-3 && world.sphereCast(_focus, _dir.multiplyScalar(1 / lead), 0.26, lead, _hit)) free = _hit.distance / lead;
+    // Once the wall is out of the way it takes the lead again softly.
+    this.leading = Math.min(free, dampTo(this.leading, free, 0.08, dt));
+    if (this.leading < 0.999) _pivot.lerp(_focus, 1 - this.leading);
     // The point it looks at slides towards the target, but never through a wall. It is back with her as soon as the camera has come in to
     // aim, or that would end up in front of her.
     _dir.copy(this.between).multiplyScalar(lock * this.room * (1 - aim));

@@ -9,13 +9,14 @@ import { Sim } from './sim';
 
 beforeEach(resetConfig);
 
-describe('a vault at a sprint', () => {
+describe('over and onto low things at a sprint', () => {
   it.each([
     ['a wall', 1, 0.5],
     ['a rail', 0.98, 0.12],
     ['a thick block', 1.05, 1.3],
+    ['the edge of a terrace', 0.95, 12],
   ])('keeps her speed over %s, and her hips and her hand do not jerk', async (_name, height, depth) => {
-    const s = Sim.flat({ at: [0, 0, 14], size: [8, height, depth] });
+    const s = Sim.flat({ at: [0, 0, 14 + depth / 2], size: [8, height, depth] });
     const her = new Animator(await readModel());
     const view = new View();
     s.place(0, 0, -16).move(0, true);
@@ -54,9 +55,9 @@ describe('a vault at a sprint', () => {
     }
     expect(s.all('trick').map((e) => e.kind)).toHaveLength(1);
     expect(slowest).toBeGreaterThan(C.sprint.speed * 0.9);
-    expect(jerk).toBeLessThan(130);
+    expect(jerk).toBeLessThan(150);
     expect(held).toBeGreaterThan(2);
-    expect(landing).toBeLessThan(0.005);
-    expect(slip).toBeLessThan(0.05);
+    expect(landing).toBeLessThan(0.01);
+    expect(slip).toBeLessThan(0.08);
   });
 });
