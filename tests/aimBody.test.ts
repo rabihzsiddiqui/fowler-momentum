@@ -35,17 +35,94 @@ function drawn(her: Her, bone: string, at = new Vector3()): Vector3 {
 
 describe('her body while she aims', () => {
   it('points the hand at what the crosshair is on, up and down', () => {
-    for (const pitch of [-0.7, -0.3, 0, 0.12]) {
-      const { s, her, intent } = start(pitch);
-      intent.castHeld = true;
-      her.play(1, FPS);
-      const { focus } = her.animator.aimBody;
-      const shoulder = drawn(her, 'upperarm_l');
-      const arm = drawn(her, 'hand_l', focus).sub(shoulder);
-      const goal = s.c.fight.aiming.point.clone().sub(shoulder);
-      expect((arm.angleTo(goal) * 180) / Math.PI).toBeLessThan(12);
-      // It is stretched out, not at her side.
-      expect(arm.length()).toBeGreaterThan(0.35);
+    for (const spell of ['ray', 'bolt'] as const)
+      for (const pitch of [-0.7, -0.3, 0, 0.12]) {
+        const { s, her, intent, look } = start(pitch);
+        s.c.fight.spell = spell;
+        intent.castHeld = true;
+        her.play(1, FPS, look);
+        const { focus } = her.animator.aimBody;
+        const shoulder = drawn(her, 'upperarm_l');
+        const arm = drawn(her, 'hand_l', focus).sub(shoulder);
+        const goal = s.c.fight.aiming.point.clone().sub(shoulder);
+        const rise = (v: Vector3) => (Math.asin(v.y / v.length()) * 180) / Math.PI;
+        // A bolt is held in front of her, as the player sees it in Peak Fowler, and not straight out from that shoulder.
+        expect((arm.angleTo(goal) * 180) / Math.PI).toBeLessThan(spell === 'ray' ? 12 : 20);
+        expect(Math.abs(rise(arm) - rise(goal))).toBeLessThan(8);
+        // It is stretched out, not at her side.
+        expect(arm.length()).toBeGreaterThan(0.35);
+      }
+  });
+
+  it('moves a bolt as the first person view of Peak Fowler does: hooked fingers, an open palm drawn back, and out with it', () => {
+    const { s, her, intent, look } = start();
+    /** How far her hand is ahead of its shoulder, how high, and how straight her fingers are, from 0 to 1. */
+    const hand = () => {
+      const [shoulder, wrist] = [drawn(her, 'upperarm_l'), drawn(her, 'hand_l')];
+      const straight = ['index', 'middle', 'ring', 'pinky'].map((f) => {
+        const [a, b, c] = [1, 2, 3].map((k) => drawn(her, `${f}_0${k}_l`));
+        return b.clone().sub(a).normalize().dot(c.sub(b).normalize());
+      });
+      const way = drawn(her, 'middle_01_l').sub(wrist).normalize();
+      return { ahead: wrist.z - shoulder.z, up: way.y, straight: Math.min(...straight) };
+    };
+    intent.castHeld = true;
+    her.play(1, FPS, look);
+    const ready = hand();
+    expect(ready.straight).toBeLessThan(0.75);
+    // A quick shot throws the hand out and opens it.
+    intent.attack = true;
+    let [out, open] = [0, 0];
+    const watch = () => {
+      look();
+      intent.attack = false;
+      out = Math.max(out, hand().ahead);
+      open = Math.max(open, hand().straight);
+    };
+    her.play(0.3, FPS, watch);
+    expect(out).toBeGreaterThan(ready.ahead + 0.05);
+    expect(open).toBeGreaterThan(0.9);
+    her.play(1, FPS, look);
+    expect(hand().ahead).toBeCloseTo(ready.ahead, 1);
+    expect(hand().straight).toBeLessThan(0.75);
+    // A charge opens it to a raised palm and pushes it back.
+    intent.attack = intent.attackHeld = true;
+    her.play(C.aim.charge + 0.15, FPS, () => {
+      look();
+      intent.attack = false;
+    });
+    const full = hand();
+    expect(s.c.fight.aiming.charge).toBeGreaterThan(0.9);
+    expect(full.straight).toBeGreaterThan(0.9);
+    expect(full.up).toBeGreaterThan(ready.up + 0.1);
+    expect(full.ahead).toBeLessThan(ready.ahead - 0.03);
+    // Let go, it drives out much further than that, and the force throws it up again.
+    intent.attackHeld = false;
+    out = 0;
+    her.play(0.4, FPS, watch);
+    expect(out).toBeGreaterThan(full.ahead + 0.1);
+    her.play(1.2, FPS, look);
+    expect(hand().straight).toBeLessThan(0.75);
+  });
+
+  it('gives a quick tap the hand of an aimed bolt', () => {
+    for (const run of [false, true]) {
+      const { s, her, intent, look } = start();
+      if (run) s.move(0);
+      her.play(0.5, FPS, look);
+      intent.cast = true;
+      let [star, open] = [0, 0];
+      her.play(0.6, FPS, () => {
+        look();
+        intent.cast = false;
+        star = Math.max(star, her.animator.aimBody.palm.star);
+        if (her.animator.aimBody.palm.star > 0.05) {
+          const [a, b, c] = [1, 2, 3].map((k) => drawn(her, `middle_0${k}_l`));
+          open = Math.max(open, b.clone().sub(a).normalize().dot(c.sub(b).normalize()));
+        }
+      });
+      expect(star).toBeGreaterThan(0.1);
+      expect(open).toBeGreaterThan(0.85);
     }
   });
 

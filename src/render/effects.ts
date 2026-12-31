@@ -360,7 +360,7 @@ export class Effects {
       this.lights.shine(at, ORB.halo, GLOWS, 0.85 + 0.15 * Math.sin(this.clock * 31));
       this.shimmer.warm(at, 0.7, 0.03);
     }
-    this.hers.update(view, camera, alpha, dt);
+    this.hers.update(camera, alpha, dt);
     if (player.state === 'charge') for (const d of this.weapons()) if (d) this.lights.shine(d.tip, BLUE, { strength: 16, reach: 7, soft: 1 }, fight.charge);
     if (player.state === 'guard') this.lights.shine(_a.copy(view.pos).setY(view.pos.y + 1), BLUE, { strength: 7, reach: 5, soft: 1.2 });
 

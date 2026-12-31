@@ -7,6 +7,8 @@ import type { Strike } from '../sim/combat/strikes';
 import type { View } from '../sim/view';
 import { add } from './body';
 import { Contact, type Mark } from './contact';
+import type { AimBody } from './aim/aimBody';
+import { releaseOf } from './aim/flick';
 import { type CastPose, CASTS } from './casts';
 import { AT_ONCE, Fusion } from './fusion';
 import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, DIVE_STEPS, DROP_AIR, DROP_LAND, DROP_ONTO, DROP_ONTO_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
@@ -55,6 +57,13 @@ const CHOPS: Mood = { drive: 1, tension: 1.6, pin: 40, arm: 2 };
 /** The sword comes over her head in the last moment of a dive (s), exactly like its keys want it. */
 const SLAM = 0.1;
 const SLAMMING: Mood = { drive: 1, tension: 1.6, pin: 40, arm: 2 };
+
+/** A spell on its way: what her body does for it, how long it has been going on (s), and whether her palm has opened for a Bolt yet. */
+interface Thrown {
+  pose: CastPose;
+  time: number;
+  flicked: boolean;
+}
 
 type Pair<T> = [T, T];
 const BOTH = [1, 1] as const;
@@ -193,7 +202,7 @@ export class Fighter {
   private readonly free: Pair<number> = [1, 1];
   private breath = 0;
   /** The spell being cast, in seconds since the button at the speed the clips were made for. */
-  private spell: { pose: CastPose; time: number } | null = null;
+  private spell: Thrown | null = null;
   /** How much of her upper body belongs to the cast. */
   private castWeight = 0;
   private readonly clipModel: ModelSpace;
@@ -208,7 +217,7 @@ export class Fighter {
   /** Height of her hips through the stages of the strikes in which she stays on the ground. */
   private readonly heights = new Map<StrikePose, Float32Array>();
 
-  constructor(data: KestrelData, poser: Poser, private readonly lowest: Lowest) {
+  constructor(data: KestrelData, poser: Poser, private readonly lowest: Lowest, private readonly aimBody: AimBody) {
     this.data = data;
     this.sk = data.skeleton;
     this.poser = poser;
@@ -285,7 +294,8 @@ export class Fighter {
 
   /** Starts the baked cast over whatever she is doing. */
   cast(kind: SpellKind): void {
-    this.spell = { pose: CASTS[kind], time: 0 };
+    if (kind === 'bolt' && this.spell?.pose !== CASTS.bolt) this.aimBody.palm.begin();
+    this.spell = { pose: CASTS[kind], time: 0, flicked: false };
   }
 
   /** She takes her hand out of the cast, because it goes up to aim. */
@@ -482,7 +492,8 @@ export class Fighter {
    * below are busy with, turned to the target on top of that. Without it a stance or a strafe
    * twists the throw away from where the spell goes.
    */
-  private throwSpell({ pose, time }: { pose: CastPose; time: number }, armed: boolean, out: Pose): void {
+  private throwSpell(spell: Thrown, armed: boolean, out: Pose): void {
+    const { pose, time } = spell;
     const { b } = this.sk;
     const { model, clipModel, base, written, castKeys } = this;
     const w = this.castWeight;
@@ -528,6 +539,17 @@ export class Fighter {
       _part.identity().slerp(_q, exact * Math.min(1, 0.7 / Math.max(angle, 1e-3))).multiply(model.rot[b.upperarm_l]);
       setModelRotation(this.sk, written, model, b.upperarm_l, _part);
       model.solve(written);
+    }
+    if (pose === CASTS.bolt) {
+      // Her hand opens the way it does when she aims, and the light leaves it as it does.
+      if (!spell.flicked && time >= RELEASE - releaseOf('quick')) {
+        spell.flicked = true;
+        this.aimBody.palm.cast('quick', 0);
+      }
+      const hand = this.aimBody.snap(this.aim.x, this.tilt.x, this.dt, this.idle);
+      const share = smoothstep(0.03, 0.08, time) * (1 - smoothstep(0.4, 0.62, time));
+      setModelRotation(this.sk, written, model, b.hand_l, _part.copy(model.rot[b.hand_l]).slerp(hand, share));
+      for (const { bone } of this.fist[0]) nlerp(written.rot[bone], this.idle.rot[bone], share);
     }
     if (armed) {
       // Only what is in her right hand. The left dagger is gone while the hand is needed.

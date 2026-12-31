@@ -2,22 +2,22 @@ import * as THREE from 'three';
 import type { SpellKind } from '../../sim/combat/shots';
 import { Spring } from '../../core/math';
 import type { Pose, Skeleton } from '../skeleton';
-import { Flick, type Force, releaseOf, throwBody, throwEnd } from './flick';
+import { type Force, throwBody, throwEnd } from './flick';
 import { Frame } from './frame';
 import { Arm, type ArmPose, FINGERS, type HandPose, POSE_PARTS, turn } from './limbs';
 import { follow, type Keys, kindle, LOB, lobArm, lobDrawn, lobKindled, lobPush } from './lob';
+import { openHand, Palm } from './palm';
 import { burst, pain, RECOILED, wristOf } from './recoil';
 import { between, mix, Settling, type Stance } from './stance';
 import { type Footing, Steps } from './steps';
-import { CHARGE, HAND_POSES, STYLE, type Way } from './style';
+import { HAND_POSES, STYLE, type Way } from './style';
 import { type Arc, reach, swung } from './swing';
-import { handAround, type Wind, windOf, woundUp } from './windup';
 
 /*
  * How she stands, runs, jumps and casts while she aims. Hands, casts, legs and leaps are those of the third person body in Peak
- * Fowler. How she holds herself is after Stellar Blade: side on, the casting shoulder in front, and what she holds in her other hand
- * low and behind. Feet are placed on the ground first and the legs bend to reach them, so the body can crouch, lean and twist above
- * them in any direction of travel.
+ * Fowler. The hand that holds a Bolt moves as it does there in first person, see `Palm`. How she holds herself is after Stellar Blade:
+ * side on, the casting shoulder in front, and what she holds in her other hand low and behind. Feet are placed on the ground first and
+ * the legs bend to reach them, so the body can crouch, lean and twist above them in any direction of travel.
  *
  * Everything in here is told the way it is in Peak Fowler: she faces -z, right is +x, pitch is positive upwards, and she casts with
  * her right hand. `Frame` turns it round and swaps the sides, so in this game that is her left hand, and "right" in here means the
@@ -71,22 +71,15 @@ const STRAINED = [-0.1, 0.14, 0.24, 0.32, 0.38];
 const HEEL = 0.13;
 /** How far ahead the hand goes for a quick Bolt in first person, in metres, which stretches the arm of a body right out. */
 const REACH = 0.085;
-/** Seen from further away, the sideways sweep and the snap of the wrist are larger: radians for each metre, and times as far. */
+/** How far her shoulders go along with quick Bolts that swing from side to side (rad for each metre). */
 const SWEEP = 13;
-const WRIST = 1.4;
-/** How bright the light in the hand flares as each kind of Bolt leaves it. */
-const FLASH: Record<Force, number> = { quick: 0.4, full: 0.8, gold: 1 };
-
 /** How far her hand and chest stay behind when she turns: seconds of it, and at most this far (rad). */
 const LAGS = 0.016, LAG = 0.07;
 /** How quickly each part of the casting hand takes its shape (1/s). The first finger points before the others have closed. */
 const SHAPES: Record<keyof HandPose, number> = { roll: 20, wrist: 16, thumb: 16, index: 24, middle: 19, ring: 16, pinky: 13.5, palm: 20 };
 
-/** How far the hand has opened for a charge, from 0 to 1. A quick tap barely moves it. */
-export function openHand(charge: number): number {
-  const t = clamp((charge - 0.06) / 0.6, 0, 1);
-  return t * t * (3 - 2 * t);
-}
+/** How hard it is to hold a charge, from 0 to 1. */
+const strainOf = (charge: number, over: number) => smoothstep(charge, 0.55, 1) * 0.5 + over * 0.5;
 
 export class AimBody {
   readonly frame: Frame;
@@ -96,15 +89,11 @@ export class AimBody {
   readonly contact: [boolean, boolean] = [true, true];
   /** How much she runs rather than stands, from 0 to 1. */
   moving = 0;
-  /** The light that flares in the hand as a Bolt leaves it, and how much of it is gold. */
-  flash = 0;
-  gilt = 0;
-  /** How far both hands are around the light of a charge instead of out in front, from 0 to 1. */
-  hug = 0;
   /** Where the weapon in her other hand points, as this game has it: to her left, up, forward. */
   readonly blade = new THREE.Vector3(0, -1, 0);
-  /** How far they are into gathering a Bolt's light. */
-  wind: Wind = windOf(0, 0);
+  /** Her casting hand while it has a Bolt in it, and how much it has, from 0 to 1. */
+  readonly palm = new Palm();
+  private readonly holds = new Spring();
   /** How far the casting arm is up, from 0 to 1. */
   private raised = 0;
   /** How far she is into a run ahead, with her arms swinging, from 0 to 1. */
@@ -113,8 +102,7 @@ export class AimBody {
   private readonly arms: { arm: Arm; pose: ArmPose; base: THREE.Quaternion; shoulder: [number, number] }[];
   /** How far each hand trails behind its arm on the run, at the wrist. */
   private trailing = [0, 0];
-  /** How far her hand has opened, and both hands as they are now. */
-  private opened = 0;
+  /** Both hands as they are now. */
   private readonly hand: HandPose = { ...HAND_POSES.bolt };
   private readonly free: HandPose = { ...HAND_POSES.guard };
   private strike = 0;
@@ -123,15 +111,12 @@ export class AimBody {
   private force: Force = 'quick';
   private lunge = 0;
   private kick = 0;
-  /** How far an overcharged Bolt is being pushed out with both hands, from 0 to 1. */
-  private pushing = 0;
-  private bolt = new Flick();
-  private throws = false;
   /** Seconds since Ember was thrown, and how far the arm was drawn back at the time. */
   private thrown = Infinity;
   private from = 0;
   private drawn = 0;
-  private turned = 0;
+  /** How hard she has to hold on to a charge, from 0 to 1. */
+  private strain = 0;
   /** How far the back foot has stepped out. */
   private braced = 0;
   /** How she holds herself between casts, moving over from one spell's stance to the next. */
@@ -175,13 +160,13 @@ export class AimBody {
     this.raised = 0.35;
     this.sinceCast = 9;
     this.thrown = this.jumped = Infinity;
-    this.strike = this.lunge = this.kick = this.pushing = this.drawn = this.braced = this.hug = this.opened = this.flash = this.squash = 0;
-    this.throws = false;
+    this.strike = this.lunge = this.kick = this.drawn = this.strain = this.braced = this.squash = 0;
+    this.palm.begin();
+    this.holds.set(0);
     this.armed = armed ? 1 : 0;
     this.stand.set({ ...STYLE.enter, left: armed ? STYLE.carry.enter : STYLE.enter.left });
     this.lag.set(0);
     Object.assign(this.hand, HAND_POSES.run);
-    this.bolt = new Flick();
     this.phase = phase;
     const pace = Math.hypot(drift.x, drift.z);
     this.moving = Math.min(1, pace / 6);
@@ -202,7 +187,7 @@ export class AimBody {
     this.force = force;
     this.from = this.drawn;
     if (spell === 'ember') this.thrown = 0;
-    if (spell === 'bolt') this.bolt.start(force === 'quick' ? 1 - openHand(charge) * 0.5 : 1, force);
+    if (spell === 'bolt') this.palm.cast(force, charge);
   }
 
   /** She jumps in the air. */
@@ -219,10 +204,29 @@ export class AimBody {
 
   /** Where magic sits in a hand that casts without aiming first, like `focus`. */
   heart(spell: SpellKind, out: THREE.Vector3): THREE.Vector3 {
-    const { tip, palm } = this.arms[1]!.arm;
-    out.lerpVectors(tip, palm, HAND_POSES[spell].palm);
+    const { arm } = this.arms[1]!;
+    if (spell === 'bolt') out.copy(arm.inHand(this.palm.light));
+    else out.lerpVectors(arm.tip, arm.palm, HAND_POSES[spell].palm);
     out.z *= -1;
     return out;
+  }
+
+  /** How something lies in that hand, on its bone as this game has it: x across it, y out of its back, z towards the wrist. */
+  get lie(): THREE.Quaternion {
+    const { back, along } = this.arms[1]!.arm, y = back.clone(), z = along.clone().negate();
+    for (const way of [y, z]) way.z *= -1;
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z));
+  }
+
+  /**
+   * A Bolt that she casts without aiming first. Her hand does the same as when she aims, on whatever arm the pose has. `aside` is where it
+   * flies, to her left, and `rise` how far up. Gives back how the hand is turned, as this game has it, and writes its fingers.
+   */
+  snap(aside: number, rise: number, dt: number, fingers: Pose): THREE.Quaternion {
+    this.palm.update({ charge: 0, over: 0, rests: false, lag: 0, step: 0, passing: 0 }, dt);
+    const hand = this.arms[1]!.arm.grasp(this.palm, turn(0, -aside).multiply(turn(rise)));
+    this.frame.write(fingers);
+    return hand.set(-hand.x, -hand.y, hand.z, hand.w);
   }
 
   /** An Ember has been cast and is still in the hand, or the hand is still on its way through. */
@@ -234,18 +238,10 @@ export class AimBody {
     return this.force !== 'quick' && this.sinceCast < throwEnd(this.force);
   }
 
-  /** The casting hand, moved on from how it is held by what it throws. */
+  /** The casting hand, moved on from how it is held by what it throws. A Bolt has its own, see `palm`. */
   private gesture(held: HandPose, spell: SpellKind): HandPose {
     const hand = { ...held };
-    if (this.throws) {
-      const { bolt, raised } = this;
-      hand.wrist += bolt.wrist[0] * WRIST * raised;
-      hand.roll += bolt.arm.roll * raised;
-      FINGERS.forEach((name, i) => {
-        const { open, grip } = bolt.finger(i);
-        hand[name] += (grip - held[name] * open * 0.8) * raised;
-      });
-    } else if (this.thrown < LOB.back) {
+    if (this.thrown < LOB.back) {
       hand.wrist += lobArm(this.thrown).wrist * this.raised;
     } else if (spell === 'ray' && this.sinceCast < RECOILED) {
       const { sinceCast } = this;
@@ -276,25 +272,17 @@ export class AimBody {
     this.thrown += dt;
     this.raised += (1 - this.raised) * near(24);
     const striking = this.sinceCast < 0.09;
-    this.bolt.update(dt);
-    this.throws = p.spell === 'bolt' && this.bolt.moving;
+    const { palm } = this, { flick } = palm;
     const thrown = p.spell === 'bolt' && this.force !== 'quick' && this.throwing ? throwBody(this.force, this.sinceCast) : undefined;
     // A quick Bolt takes the arm as far out as the hand goes in first person.
     if (thrown) this.strike += (thrown.strike - this.strike) * near(90);
-    else if (p.spell === 'bolt') this.strike += (this.bolt.arm.ahead / REACH - this.strike) * near(90);
+    else if (p.spell === 'bolt') this.strike += (flick.arm.ahead / REACH - this.strike) * near(90);
     else if (p.spell === 'ray') this.strike += (burst(this.sinceCast, 0) - this.strike) * near(90);
     else this.strike += ((striking ? 1 : 0) - this.strike) * near(striking ? 32 : style.casts[p.spell].recover!);
-    const gold = thrown && this.force === 'gold';
-    this.pushing += ((gold ? 1 : 0) - this.pushing) * near(gold ? 60 : 14);
-    const leaves = this.sinceCast - dt - (this.force === 'quick' ? 0 : releaseOf(this.force));
-    if (p.spell === 'bolt' && leaves <= 0 && leaves > -dt - 1e-6) this.flash = FLASH[this.force];
-    else this.flash *= Math.exp(-dt * (this.bolt.pouring ? 4.5 : 16));
-    this.gilt = this.force === 'gold' ? Math.min(1, this.flash * 6) : 0;
     this.lunge += ((thrown?.lunge ?? 0) - this.lunge) * near(thrown ? 60 : 14);
     this.kick += ((thrown?.kick ?? 0) - this.kick) * near(thrown ? 60 : 14);
-    const winding = p.spell === 'bolt' && p.charge > 0;
-    if (winding) this.wind = windOf(p.charge, p.over);
-    const draw = winding ? this.wind.begun : 0;
+    const bolt = p.spell === 'bolt', draw = bolt ? openHand(p.charge) : 0;
+    this.strain += ((bolt ? strainOf(p.charge, p.over) : 0) - this.strain) * near(12);
     this.drawn += (draw - this.drawn) * near(draw > this.drawn ? 30 : 22);
 
     const pace = Math.hypot(drift.x, drift.z);
@@ -363,27 +351,22 @@ export class AimBody {
     const { armed } = this;
     const stand = this.stand.update({ ...spell.ready, left: between(spell.ready.left, carry.ready, armed) }, dt);
     const lag = this.lag.updateBouncy(clamp(-p.turning * LAGS, -LAG, LAG), 0.05, 0.25, dt);
-    // With something in her other hand she pushes with the one.
-    const strike = spell.push ? mix(spell.strike, spell.push, this.pushing * (1 - armed)) : spell.strike;
+    const { strike } = spell;
     // How far she still is from her aim, and from there to the strike.
-    const coil = thrown ? this.from * thrown.coil : this.drawn, windup = 'call' in spell.charge ? spell.charge : undefined;
-    this.hug = windup ? clamp(coil, 0, 1) * clamp(1 - this.strike, 0, 1) : 0;
-    this.turned = Math.sin(time * 2.1) * this.hug;
-    const charging = 'call' in spell.charge ? woundUp(spell.charge, this.wind, this.turned) : spell.charge;
-    let casting = mix(mix(stand, charging, coil), strike, this.strike);
+    const coil = thrown ? this.from * thrown.coil : this.drawn;
+    let casting = mix(mix(stand, spell.charge, coil), strike, this.strike);
     if (p.spell === 'ember' && this.thrown < LOB.back) {
       // The body turns into the throw while the hand goes round: forwards and up, over with a flick, down and back.
-      const before = mix(stand, charging, this.from * lobDrawn(this.thrown)), { swing, elbow } = lobArm(this.thrown), from = before.right;
+      const before = mix(stand, spell.charge, this.from * lobDrawn(this.thrown)), { swing, elbow } = lobArm(this.thrown), from = before.right;
       casting = mix(before, spell.strike, lobPush(this.thrown));
       casting.right = [from[0] + swing, from[1], from[2], from[3] + elbow];
     }
-    const strain = this.wind.strain * this.hug, effort = windup?.effort ?? { shake: 0, heave: 0, brace: 0 };
-    this.braced += (this.hug * still * (1 - air) - this.braced) * near(9);
-    // A charged Bolt pulls the body after the hand, and then its force throws the arm up and the shoulders back.
-    // Quick ones in a row sweep from side to side and up and down, and the shoulders go with them.
-    const { lunge, kick } = this, [swing, splay, twist, elbow] = casting.right, [hipTurn, chestTurn, bend, low] = casting.body;
-    const sweep = this.throws && this.force === 'quick' ? this.bolt.arm.across * SWEEP : 0, shake = this.throws ? this.bolt.tremor * Math.sin(time * 95) * 0.025 : 0;
-    casting.right = [swing + kick * 0.42 + shake - sweep * 0.45, splay + kick * 0.06 - sweep, twist + sweep * 0.5, elbow + kick * 0.55];
+    const { strain } = this, { effort } = style;
+    this.braced += (clamp(coil, 0, 1) * still * (1 - air) - this.braced) * near(9);
+    // A charged Bolt pulls the body after the hand, and then its force throws the shoulders back.
+    // Quick ones in a row swing from side to side, and the shoulders go with them.
+    const { lunge, kick } = this, [hipTurn, chestTurn, bend, low] = casting.body;
+    const sweep = bolt && this.force === 'quick' ? flick.arm.across * SWEEP : 0;
     casting.body = [hipTurn + lunge * 0.1 + sweep * 0.25, chestTurn + lunge * 0.14 - kick * 0.22 + sweep * 0.7 + lag * 0.6, bend + lunge * 0.1 - kick * 0.16, low + lunge * 0.025];
     // A weapon stays low and behind her, out of the way of the light.
     casting.left = between(casting.left, between(between(stand.left, carry.charge, clamp(coil, 0, 1)), carry.strike, this.strike), armed);
@@ -402,7 +385,7 @@ export class AimBody {
     const hips = lerp(body[0], face * lerp(0.6, 0.36, aside), moving) + step * 0.2;
     const chest = lerp(body[1], body[1] * 0.75 + face * 0.18, moving) - step * 0.26 * (1 - raised * 0.6);
     const pelvis = turn(-lean * 0.35 - onward * 0.5, hips, -way.x * into * 0.35 + Math.cos(beat - middleOfStep) * style.run.roll * running + shift * 0.03 * still);
-    const upper = turn(-lean - onward + breath * 0.012 + pitch * 0.3 * this.hug, chest, -way.x * into * 0.5 - Math.cos(beat - middleOfStep) * style.run.roll * 0.6 * running);
+    const upper = turn(-lean - onward + breath * 0.012, chest, -way.x * into * 0.5 - Math.cos(beat - middleOfStep) * style.run.roll * 0.6 * running);
     const sink = lerp(body[3], SINK + blend((s) => s.gait.low ?? 0), moving) + this.squash + breath * style.restless.bob * still;
     // The body is lowest over a foot on the ground, and highest in the air between steps.
     const bounce = -Math.cos((beat - middleOfStep) * 2) * style.run.bounce * running;
@@ -414,7 +397,7 @@ export class AimBody {
 
     // Her eyes never leave what she aims at, whatever the body does.
     const level = upper.clone().invert();
-    const look = level.clone().multiply(turn(pitch * 0.7 - 0.05, p.aside * 0.7 + Math.sin(time * 0.7) * 0.03 * still, shift * 0.02 * still - style.sights * raised * (1 - this.hug)));
+    const look = level.clone().multiply(turn(pitch * 0.7 - 0.05, p.aside * 0.7 + Math.sin(time * 0.7) * 0.03 * still, shift * 0.02 * still - style.sights * raised));
     const neck = new THREE.Quaternion().slerp(look, 0.45);
     bone('neck_01').quaternion.copy(neck);
     bone('head').quaternion.copy(neck.invert().multiply(look));
@@ -459,6 +442,9 @@ export class AimBody {
 
     // ---- Arms ----
     this.hold(p, dt);
+    const rests = bolt && moving < 0.05 && air < 0.05 && Math.abs(p.turning) < 0.05;
+    palm.update({ charge: bolt ? p.charge : 0, over: bolt ? p.over : 0, rests, lag, step: step * free, passing: passing * moving * free }, dt);
+    const holds = clamp(this.holds.update(bolt ? 1 : 0, 0.045, dt), 0, 1);
     const leaping = air * sprint;
     for (const [i, [swing, splay, twist, elbow]] of [left, right].entries()) {
       const loose = i ? 1 - raised * 0.9 : 1, side = i ? 1 : -1;
@@ -471,32 +457,29 @@ export class AimBody {
       shoulder[1] = (arms.shoulder.up * (at * at - at) * much) / 2;
       if (i) {
         // Behind a hand that is held out, the shoulder goes with it.
-        const out = raised * (1 - this.hug);
-        shoulder[0] += out * lerp(style.reaches.ahead, style.reaches.struck, clamp(this.strike, 0, 1));
-        shoulder[1] += out * style.reaches.up;
+        shoulder[0] += raised * lerp(lerp(style.reaches.ahead, style.reaches.drawn, clamp(coil, 0, 1)), style.reaches.struck, clamp(this.strike, 0, 1));
+        shoulder[1] += raised * style.reaches.up;
       }
       this.trailing[i] = -side * passing * arms.trails * much;
-      const tremble = Math.sin(time * 71 + i * 2) * strain * effort.shake;
-      pose.swing = swing + sway + breath * 0.02 + tremble;
+      pose.swing = swing + sway + breath * 0.02;
       // In a leap the arms open, and spread out for balance on the way down.
       pose.splay = splay + breath * 0.015 + lerp(0.12, 0.5, falling) * leaping * loose;
       pose.twist = twist;
-      pose.elbow = elbow - tremble * 1.3 + sway * 0.55 - lerp(0.25, 0.55, falling) * leaping * loose;
+      pose.elbow = elbow + sway * 0.55 - lerp(0.25, 0.55, falling) * leaping * loose;
       if (jumping) {
         const beaten = down * loose;
         (['swing', 'splay', 'twist', 'elbow'] as const).forEach((part, k) => {
           pose[part] = lerp(lerp(pose[part], style.beat.up[k]!, up * loose), style.beat.down[k]!, beaten);
         });
       }
-      // The casting arm points where she aims, however the chest is turned, unless it holds light close to the body.
-      const aimed = i ? lerp(raised, 1, ready * 0.7) * (1 - this.hug) : 0;
+      // The casting arm points where she aims, however the chest is turned.
+      const aimed = i ? lerp(raised, 1, ready * 0.7) : 0;
       base.identity().slerp(level.clone().multiply(turn(0, p.aside + lag)).multiply(turn(pitch)), aimed * (1 - Math.max(up, down) * loose));
       arm.pose(pose, i ? this.gesture(this.hand, p.spell) : { ...this.free, wrist: this.free.wrist - this.trailing[0]! }, base, shoulder);
+      if (i && holds > 0.001) arm.reach(palm, base, shoulder, holds);
     }
-    const { tip, palm, back: out } = this.arms[1]!.arm;
-    this.focus.lerpVectors(tip, palm, this.hand.palm);
-    // Light that she gathers floats between her hands.
-    this.focus.addScaledVector(out, -this.hug * this.wind.closed * (0.05 + 0.06 * this.wind.grown));
+    const { arm } = this.arms[1]!;
+    this.focus.lerpVectors(arm.tip, arm.palm, this.hand.palm).lerp(arm.inHand(palm.light), holds);
     this.focus.z *= -1;
 
     // The weapon turns with its arm, but less, as something heavy does.
@@ -515,16 +498,12 @@ export class AimBody {
 
   /** Each spell has its own gesture. */
   private hold(p: Aimed, dt: number): void {
-    const { sprinting, pushing, hug, wind, turned, raised } = this;
-    this.opened = Math.max(openHand(p.charge), this.opened * Math.exp(-dt * (pushing > 0.5 ? 0 : this.throwing ? 2.5 : 6)));
-    const open = p.spell === 'bolt' ? this.opened : 0;
+    const { sprinting, raised } = this;
     for (const part of POSE_PARTS) {
       const own = HAND_POSES[p.spell][part];
-      const casting = lerp(lerp(own, HAND_POSES.charged[part], open), handAround(CHARGE.hands.right, part, wind, turned), hug);
-      const free = lerp(lerp(HAND_POSES.guard[part], handAround(CHARGE.hands.left, part, wind, turned), hug), HAND_POSES.charged[part], pushing);
-      this.free[part] = lerp(lerp(free, HAND_POSES.loose[part], sprinting), 0, this.armed);
+      this.free[part] = lerp(lerp(HAND_POSES.guard[part], HAND_POSES.loose[part], sprinting), 0, this.armed);
       const resting = lerp(own, HAND_POSES.run[part], sprinting);
-      this.hand[part] += (lerp(resting, casting, raised) - this.hand[part]) * (1 - Math.exp(-dt * SHAPES[part]));
+      this.hand[part] += (lerp(resting, own, raised) - this.hand[part]) * (1 - Math.exp(-dt * SHAPES[part]));
     }
   }
 

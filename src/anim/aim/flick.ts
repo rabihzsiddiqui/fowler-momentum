@@ -249,6 +249,11 @@ export class Flick {
     return this.time < OVER;
   }
 
+  stop(): void {
+    this.time = Infinity;
+    this.now.fill(0);
+  }
+
   update(dt: number): void {
     this.time += dt;
     if (!this.moving) {
@@ -257,6 +262,11 @@ export class Flick {
     }
     const fade = Math.exp(-this.time * CARRY);
     this.now = this.at(this.time).map((value, i) => value + this.left[i]! * fade);
+  }
+
+  /** Whether a charged Bolt has just been thrown and the hand is still under its force. */
+  get strong(): boolean {
+    return this.how !== 'quick' && this.moving;
   }
 
   /** Whether the hand is still out there with the light of an overcharged Bolt pouring from it. */

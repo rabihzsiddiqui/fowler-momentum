@@ -518,21 +518,33 @@ Rabih asked for an aim mode with the assets and effects of Peak Fowler: hold a b
 - **The same rules** (`src/sim/combat/aiming.ts`), with the numbers of Peak Fowler under `aim` in the panel. A press fires a quick bolt, up to nine a second. Held, it charges in 0.9 s and turns to gold 0.4 s later. The ember flies in an arc, bursts, and throws her when it bursts at her feet. The ray is there at once, one every 1.1 s.
 - **Differences.** Peak Fowler looks out of her eyes and here the camera is behind her shoulder, so a spell flies from her hand to what the crosshair is on. Her own ember throws her with 13 m/s where it was 11, because gravity is stronger here, and it never takes her last health. Aimed spells have no limit in the air.
 - **Moving.** She walks any way at 5.2 m/s and faces where the camera looks, and she can jump. A roll, a slide, a wall or a blow ends it, and she aims again afterwards if the button is still down. What she holds in her right hand stays there, see "Her left hand". With a lock the crosshair stays on the opponent, see below.
-- **Her body** (`src/anim/aim`) has the gestures of Peak Fowler: how she holds each spell, both hands around a charge, the throw, the recoil, the legs. It has the same skeleton facing the other way, so its poses run on a hidden copy and are turned round, with left and right swapped (`frame.ts`). How she stands is described under "Her left hand". Feet, cape, skirt and wings are the ones of this game.
+- **Her body** (`src/anim/aim`) has the gestures of Peak Fowler: how she holds each spell, the throw, the recoil, the legs. It has the same skeleton facing the other way, so its poses run on a hidden copy and are turned round, with left and right swapped (`frame.ts`). How she stands is described under "Her left hand", and the hand with a bolt in it under "The bolt in her hand". Feet, cape, skirt and wings are the ones of this game.
 - **Her spells** (`src/render/aim`) are its shaders too: the light and flame in her hand, the charge she gathers, bolts, fireballs, the beam, splashes and the blast. In the first 3.5 m a shot moves from her drawn hand onto its true path.
 - **Crosshair** (`src/render/hud/reticle.ts`): one shape for each spell, and they turn into each other. The three lines of the ember show where it lands after 14, 17 and 20 m, worked out for this camera. It turns red on somebody, small blades mark a hit, red talons the last one.
 - **Sounds and rumble** follow Peak Fowler: gathering, the gold signal and its hum, the release, the landing. Quick bolts are silent on stone.
-- `tests/aim.test.ts` has the rules and the buttons on every device, `tests/aimBody.test.ts` her body: the hand points at what the crosshair is on, planted feet stay where they are, no jerk going in or out, and the ember is where the lines say.
+- `tests/aim.test.ts` has the rules and the buttons on every device, `tests/aimBody.test.ts` her body: the hand points at what the crosshair is on, a bolt is held, charged and thrown as in first person, a quick tap has the same hand, planted feet stay where they are, no jerk going in or out, and the ember is where the lines say.
 
 ### Her left hand
 
 Rabih asked for a more refined aiming style with the left hand, like Stellar Blade, with the hand gestures of Peak Fowler, and for the sword to stay in her right hand.
 
-- **How she stands** (`src/anim/aim/style.ts`). Side on, the left shoulder and foot in front, her chest turned about 57° away from the camera's line, and a heel off the ground behind her. The gestures are the ones from before on the other hand: open palm for the bolt, flame on the palm, pointing finger for the ray.
-- **Her right hand** keeps the sword low and out to the side. With the two knives the right one stays and the left one dissolves until the hand is free again. With bare hands she still holds a charge with both, and pushes a gold bolt out with both. With a weapon the left hand does it alone. She now holds a charge before her chest, or her back would hide it from the camera.
+- **How she stands** (`src/anim/aim/style.ts`). Side on, the left shoulder and foot in front, her chest turned about 57° away from the camera's line, and a heel off the ground behind her. The gestures are the ones from before on the other hand: a hand around the light of the bolt, flame on the palm, pointing finger for the ray.
+- **Her right hand** keeps the sword low and out to the side. With the two knives the right one stays and the left one dissolves until the hand is free again. With bare hands it stays at her side. A charge is held in the left hand alone, far enough in for the camera to see it past her back.
 - **Weight** (`Settling` in `stance.ts`). Every joint goes to a new pose on its own spring: chest first, then the arm, the elbow, and the sword arm last. That is also how she changes spells. Before, the hand jumped from one to the next within a frame. When she turns, hand and chest trail a little.
 - **Quick casts** are thrown with the left hand too (`src/anim/casts.ts`), since a tap and a hold begin the same way. The baked clips play mirrored over new hips and feet. While the button may still turn into a hold, her arm slows down on its way out, where it used to stop dead.
 - **The camera** is closer, lower and further to the side, so she fills the left of the picture from the hips up. While she aims it follows her tightly, and she stays in her place on the screen when she runs. Sliders: `aimCamera`.
+
+### The bolt in her hand
+
+Rabih asked for the bolt to move like the first person view model of Peak Fowler, the charged shot included. Until then only her body came from that game, as other players see it, and its hand is much simpler than the one the player looks at.
+
+- **The hand** (`src/anim/aim/palm.ts`, `flick.ts`) runs on the numbers of that view model. Ready, she holds the light like a ball, with hooked fingers. A quick shot drags the wrist, snaps it, and the fingers unroll one after another. Shots in a row swing to alternate sides.
+- **A charge** opens the hand to a raised palm and pushes it back towards her shoulder, while the fingertips hook in around the light. Past full, the fingers are forced straight and tremble.
+- **The release.** She draws back and closes round the light, drives out with a turn of the wrist, the fingers burst open, and the force throws the hand up before it settles. A gold bolt is pushed out with one palm and held there, trembling, until the light has poured out.
+- **The arm** follows the hand (`Arm.reach` in `limbs.ts`): wrist and forearm are where the view model has them, and shoulder and elbow bend to get there. Chest, hips and legs still take the kick as before. What moves the whole hand goes 1.3 times as far as in first person, because the camera is further away.
+- **The light** (`src/render/aim/conjured.ts`) is the one from the view model: a ball with veins in it, threads that wind in from close by, and a glow behind the fingers. It is drawn larger here, 1.7 times when she is ready and up to 3.1 times for gold. It replaces the long threads and the big ball between two hands.
+- **A quick tap** has the same hand and the same light on top of its own throw (`fighter.ts`).
+- **Standing still** with a bolt, she breathes, and every few seconds the light rolls over her fingertips (`idle.ts`), as it does there.
 
 ### Targeting and the triggers
 

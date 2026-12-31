@@ -187,7 +187,7 @@ export class Animator {
       model.solve(pose);
       return lowest(data.hull, model);
     });
-    this.fighter = new Fighter(data, this.poser, this.low.lowest);
+    this.fighter = new Fighter(data, this.poser, this.low.lowest, this.aimBody);
     this.fighter.prepare(MOVING.daggers.slide!);
   }
 
