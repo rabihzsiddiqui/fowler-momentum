@@ -210,17 +210,16 @@ export const FROM_SPRINT: readonly AirKey[] = [
   },
 ];
 
-/** What is left of a jump in a small hop: on the spot, and as a step of a run. */
-export const QUIET: AirKey =
-  {
-    t: 0,
-    pelvis: [0, 0.95, 0], turn: [5, 0, 0], low: [1, 0, 0], high: [3, 0, 0], look: [8, 0, 0],
-    armL: [10, 28, 0, 38, 0], armR: [8, 28, 0, 38, 0], legL: [14, 4, 6, 26, 44], legR: [20, 4, 6, 32, 44],
-  };
+/** What is left of a jump in a small hop on the spot. */
+export const QUIET: AirKey = {
+  t: 0,
+  pelvis: [0, 0.95, 0], turn: [5, 0, 0], low: [1, 0, 0], high: [3, 0, 0], look: [8, 0, 0],
+  armL: [10, 28, 0, 38, 0], armR: [8, 28, 0, 38, 0], legL: [14, 4, 6, 26, 44], legR: [20, 4, 6, 32, 44],
+};
 
-export const QUIET_STEP: AirKey =
-  {
-    t: 0,
-    pelvis: [0, 0.95, 0], turn: [9, 8, 0], low: [3, -11, 0], high: [5, -11, 0], look: [6, 0, 0],
-    armL: [38, 31, 0, 88, 0], armR: [-30, 41, 0, 88, 0], legL: [-8, 3, 3, 62, 54], legR: [62, 3, 3, 52, 40],
-  };
+/** The same as a step of a run. */
+export const QUIET_STEP: AirKey = {
+  t: 0,
+  pelvis: [0, 0.95, 0], turn: [9, 8, 0], low: [3, -11, 0], high: [5, -11, 0], look: [6, 0, 0],
+  armL: [38, 31, 0, 88, 0], armR: [-30, 41, 0, 88, 0], legL: [-8, 3, 3, 62, 54], legR: [62, 3, 3, 52, 40],
+};
