@@ -466,6 +466,7 @@ export class Citadel {
       const floor = new Mesh(ground.geometry(), surface({ ...shared, skin: skins.court, color: 0xc4c2ce, damp: 1, floor: { ...floorLight, x: slab.center.x, z: slab.center.z, w, d } }, far));
       floor.receiveShadow = true;
       floor.name = 'floor';
+      floor.userData.pictures = [floorLight.map, floorLight.way];
       this.object.add(floor);
     }
 

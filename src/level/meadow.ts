@@ -163,6 +163,7 @@ export function groundMesh({ land, ground }: Field, growth: Growth, skins: Skins
   const mesh = new Mesh(g, groundMaterial(growth, skins, env, far));
   mesh.receiveShadow = true;
   mesh.name = 'ground';
+  mesh.userData.pictures = [growth.shape, growth.grass];
   return mesh;
 }
 

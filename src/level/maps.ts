@@ -107,6 +107,8 @@ export function discard(object: Object3D, keep: ReadonlySet<Texture>): void {
   };
   object.traverse((o) => {
     const mesh = o as Mesh;
+    // Pictures that only a shader knows about are listed on the object.
+    (o.userData.pictures as Texture[] | undefined)?.forEach(drop);
     mesh.geometry?.dispose();
     for (const m of mesh.material ? [mesh.material as Material | Material[]].flat() : []) {
       Object.values(m).forEach(drop);
