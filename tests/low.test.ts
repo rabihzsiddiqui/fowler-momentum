@@ -48,12 +48,11 @@ describe('Slides and rolls', () => {
     for (const _ of [0, 1]) {
       const all = play(low, 'roll', C.roll.time);
       expect(all[0][3]).toBeLessThan(60);
-      // The way up is the last part of the same turn.
-      low.leave();
-      for (let left = 1; left > 0; ) {
+      // The way up is the last part of the same turn. An attack out of the roll goes on with it.
+      for (let t = 1 / 60; t < 0.3; t += 1 / 60) {
         const keys = newChannels();
-        left = low.rise(1 / 60, keys);
-        if (left > 0) all.push(keys);
+        low.ahead(t, keys);
+        all.push(keys);
       }
       expect(all.at(-1)![3]).toBeGreaterThan(360);
       for (let i = 1; i < all.length; i++) expect(all[i][3]).toBeGreaterThan(all[i - 1][3] - 1);

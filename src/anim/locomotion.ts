@@ -120,6 +120,12 @@ export class Locomotion {
     foot.y += C.gait.kneeDrive * this.fast * Math.sin(this.swing[k] * Math.PI) ** 2;
   }
 
+  /** The foot that was the last one to come down, and how far she has moved on over it, in parts of a cycle: 0 when it is right below her. */
+  get last(): { foot: 0 | 1; past: number } {
+    const [left, right] = [0, this.right].map((mid) => (this.phase - mid + this.half + 2) % 1);
+    return left < right ? { foot: 0, past: left - this.half } : { foot: 1, past: right - this.half };
+  }
+
   /** Phase of the run that starts with the given foot forward and about to land. */
   stepInto(side: 0 | 1): void {
     this.phase = ((side === 0 ? 0 : this.right) - this.half + 1) % 1;

@@ -86,9 +86,15 @@ export class Inertializer {
     this.frames = 2;
   }
 
-  /** These bones were moved after `apply`. The next switch starts from where they really are. */
-  correct(pose: Pose, bones: readonly number[]): void {
-    for (const i of bones) this.shown.rot[i].copy(pose.rot[i]);
+  /**
+   * These bones were moved after `apply`. The next switch starts from where they really are. Call it for every
+   * picture, or with the turns they had in the picture `before`, or she takes over a speed that nobody saw.
+   */
+  correct(pose: Pose, bones: readonly number[], before?: readonly Quaternion[]): void {
+    bones.forEach((i, n) => {
+      this.shown.rot[i].copy(pose.rot[i]);
+      if (before) this.shownBefore.rot[i].copy(before[n]);
+    });
   }
 
   apply(pose: Pose, dt: number): void {

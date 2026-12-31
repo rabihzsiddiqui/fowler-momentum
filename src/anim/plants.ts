@@ -1,10 +1,11 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { C } from '../config';
-import { damp, smoothstep } from '../core/math';
+import { clamp, damp, smoothstep } from '../core/math';
 import type { Plant, Trick } from '../sim/trick';
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
+import { BALL } from './feet';
 import { ANKLE } from './locomotion';
 import { type Palm, readPalm } from './poser';
 import { type ModelSpace, type Pose, type Skeleton, nlerp } from './skeleton';
@@ -23,6 +24,11 @@ const KNEE = new Vector3(1, 0, 0);
 const KNEE_UP = new Vector3(0, 0.6, 0.8);
 /** Lifting a foot starts this far before it is needed, so it does not snap (m). */
 const SOFT = 0.12;
+/** Middle of a fist over the ground it rests on (m). */
+const FIST = 0.045;
+/** Ball of a foot over the ground, soles included (m), and how far the heel comes up over it. */
+export const BALL_UP = 0.02;
+const HEEL = 1.25;
 
 /** Rotation that takes the axes (up, forward) of a limb onto a surface. */
 export function basis(up: Vector3, forward: Vector3, out: Quaternion): Quaternion {
@@ -44,10 +50,16 @@ export class Contact {
   hasPole = false;
   /** She is flying past: the hand holds on as long as the arm reaches, and her body keeps its way. */
   passing = false;
+  /** A hand that holds a weapon rests on its fist and keeps the turn it has. */
+  fist = false;
+  /** A foot that rolls over its ball: `point` is under the ball, and the heel comes up as she moves on. */
+  rolls = false;
   private used = false;
 
   /** Asks for a contact this frame. The first request takes the place at once, later ones may glide. */
-  set(p: { point: Vector3; normal: Vector3; along: Vector3 }, weight: number, glide = 1): void {
+  set(p: { point: Vector3; normal: Vector3; along: Vector3; fist?: boolean; rolls?: boolean }, weight: number, glide = 1): void {
+    this.fist = p.fist ?? false;
+    this.rolls = p.rolls ?? false;
     const k = this.weight > 0.02 ? glide : 1;
     this.point.lerp(p.point, k);
     this.normal.lerp(p.normal, k).normalize();
@@ -81,9 +93,10 @@ export class Plants {
   readonly hands: [Contact, Contact] = [new Contact(), new Contact()];
   readonly feet: [Contact, Contact] = [new Contact(), new Contact()];
   private readonly sk: Skeleton;
-  private readonly palms: [Palm, Palm];
+  readonly palms: [Palm, Palm];
   private readonly palmBasis: [Quaternion, Quaternion];
   private readonly armLength: number;
+  private readonly legLength: number;
   private readonly pull = new Vector3();
   private readonly target: LimbTarget = { position: new Vector3(), pole: null, hinge: ELBOW };
   /** Distance between each palm and its point, for the debug view and tests. */
@@ -95,6 +108,7 @@ export class Plants {
     // Up is the back of the hand, forward the fingers.
     this.palmBasis = this.palms.map((p) => basis(_v.copy(p.face).negate(), p.fingers, new Quaternion()).invert()) as [Quaternion, Quaternion];
     this.armLength = sk.restPos[sk.b.lowerarm_l].length() + sk.restPos[sk.b.hand_l].length();
+    this.legLength = sk.restPos[sk.b.calf_l].length() + sk.restPos[sk.b.foot_l].length();
   }
 
   clear(): void {
@@ -106,6 +120,34 @@ export class Plants {
   private wrist(k: 0 | 1, c: Contact, pos: Vector3, rot: Quaternion): void {
     rot.copy(basis(c.normal, c.along, _r)).multiply(this.palmBasis[k]);
     pos.copy(this.palms[k].center).applyQuaternion(rot).negate().add(c.point).addScaledVector(c.normal, C.hands.palm);
+  }
+
+  /**
+   * A foot that stands on its ball while she passes over it. The heel comes up as far as the pose has it, or further
+   * if the leg could not reach otherwise. Returns how much of the contact is left when even that is not enough.
+   */
+  private roll(c: Contact, hip: Vector3, pose: Quaternion, ankle: Vector3, sole: Quaternion): number {
+    const toes = _x.set(0, 0, 1).applyQuaternion(pose);
+    const down = -toes.dot(c.normal);
+    toes.addScaledVector(c.normal, down);
+    const flat = basis(c.normal, toes.length() > 0.5 && toes.dot(c.along) > 0.3 ? toes : c.along, new Quaternion());
+    const put = (heel: number) => {
+      sole.copy(flat).multiply(_r.setFromAxisAngle(KNEE, heel));
+      ankle.copy(BALL).applyQuaternion(sole).negate().add(c.point).addScaledVector(c.normal, BALL_UP);
+      return ankle.distanceTo(hip) - this.legLength * 0.995;
+    };
+    let low = Math.asin(clamp(down, 0, Math.sin(HEEL)));
+    if (put(low) <= 0) return 1;
+    let high = HEEL;
+    const far = put(high);
+    if (far > 0) return 1 - smoothstep(0, 0.3, far);
+    for (let i = 0; i < 7; i++) {
+      const mid = (low + high) / 2;
+      if (put(mid) > 0) low = mid;
+      else high = mid;
+    }
+    put(high);
+    return 1;
   }
 
   /** Moves the body so that planted hands can be reached. Call before the legs are solved. */
@@ -181,14 +223,23 @@ export class Plants {
       const c = this.feet[k];
       if (c.weight > 0) {
         const [thigh, calf, foot] = k === 0 ? [b.thigh_l, b.calf_l, b.foot_l] : [b.thigh_r, b.calf_r, b.foot_r];
-        const goal = toModel(_v.copy(c.point).addScaledVector(c.normal, ANKLE)).lerp(model.pos[foot], 1 - c.weight);
+        const sole = new Quaternion();
+        let w = c.weight;
+        if (c.rolls) {
+          const hip = new Vector3().copy(model.pos[thigh]).applyQuaternion(rotation).add(position);
+          w *= this.roll(c, hip, _q.copy(rotation).multiply(model.rot[foot]), _v, sole);
+        } else {
+          basis(c.normal, c.along, sole);
+          _v.copy(c.point).addScaledVector(c.normal, ANKLE);
+        }
+        const goal = toModel(_v).lerp(model.pos[foot], 1 - w);
         this.target.position.copy(goal);
         this.target.pole = c.hasPole ? c.pole : null;
         this.target.hinge = KNEE;
-        const sole = basis(c.normal, c.along, new Quaternion()).premultiply(_inv);
+        sole.premultiply(_inv);
         const was = _q.copy(model.rot[foot]);
         solveLimb(this.sk, pose, model, thigh, calf, foot, this.target);
-        setModelRotation(this.sk, pose, model, foot, was.slerp(sole, c.weight));
+        setModelRotation(this.sk, pose, model, foot, was.slerp(sole, w));
       }
       c.release(dt);
     }
@@ -200,7 +251,10 @@ export class Plants {
         const side = k === 0 ? 'l' : 'r';
         const [upper, fore, hand] = [b[`upperarm_${side}`], b[`lowerarm_${side}`], b[`hand_${side}`]];
         const rot = new Quaternion();
-        this.wrist(k, c, _v, rot);
+        if (c.fist) {
+          rot.copy(rotation).multiply(model.rot[hand]);
+          _v.copy(this.palms[k].center).applyQuaternion(rot).negate().add(c.point).addScaledVector(c.normal, FIST);
+        } else this.wrist(k, c, _v, rot);
         rot.premultiply(_inv);
         toModel(_v);
         const far = c.passing ? _v.distanceTo(model.pos[upper]) - this.armLength : 0;
@@ -219,7 +273,7 @@ export class Plants {
         const short = solveLimb(this.sk, pose, model, upper, fore, hand, this.target);
         setModelRotation(this.sk, pose, model, hand, was.slerp(rot, w));
         // Fingers open flat against the surface.
-        for (let i = hand + 1; i < this.sk.bodyCount && isBelow(this.sk, i, hand); i++) nlerp(pose.rot[i], this.sk.restRot[i], w);
+        if (!c.fist) for (let i = hand + 1; i < this.sk.bodyCount && isBelow(this.sk, i, hand); i++) nlerp(pose.rot[i], this.sk.restRot[i], w);
         this.error[k] = c.weight > 0.99 ? short : 0;
       }
       c.release(dt);

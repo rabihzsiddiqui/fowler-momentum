@@ -8,6 +8,13 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 10.30 (December 31, 2026, 3:43 PM)
+
+- Both rolls hold on to the ground: her hands and feet are planted where they land, also on slopes and stairs, and don't slide any more
+- She pushes off from the foot she is running on, and stands up over a planted foot into her first step
+- Her body moves with what lies on the ground, and the run takes over without a jump
+- Attacks out of a roll get up on the same planted feet
+
 ## 10.20 (December 31, 2026, 3:27 PM)
 
 - New phone buttons: Fire (hold it to charge a bolt, aiming or not), Aim (tap on, tap off) and Spell (tap for the next one, hold and flick to pick). They replace Bolt, Ember and Ray

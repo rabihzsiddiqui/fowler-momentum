@@ -7,6 +7,13 @@ import type { Key } from './poser';
 
 const HIPS = [0, 0.6, 0] as const;
 
+/** A hand or a foot that holds on to the ground for a part of a roll, 0 to 1. The roll is warped to the spot it finds there. */
+export interface Hold {
+  limb: 'handL' | 'handR' | 'footL' | 'footR';
+  from: number;
+  to: number;
+}
+
 /** Down on her hip in one long line: a leg out in front, the other one folded, fingertips on the stone. In seconds. */
 export const HIP_SLIDE: readonly Key[] = [
   {
@@ -69,19 +76,20 @@ export const SLIDE_RISE: readonly Key[] = [
   },
 ];
 
-/** Back in her stride. */
+/** Back in her stride. The run takes over before that, only an attack out of a roll sees this one. */
 const UP: Key = {
-  t: 1.42, pelvis: HIPS, turn: [380, 2, 0], spine: [14, 2, 0], head: [-16, 0, 0],
-  armL: [16, 13, 0, 84, 0], armR: [6, 14, 0, 78, 0], legL: [40, 3, 0, 34, 0], legR: [14, 2, 0, 70, 38],
+  t: 1.42, pelvis: HIPS, turn: [388, 2, 0], spine: [8, 2, 0], head: [-16, 0, 0],
+  armL: [16, 13, 0, 84, 0], armR: [6, 14, 0, 78, 0], legL: [2, 3, 0, 14, 20], legR: [54, 2, 0, 90, 10],
 };
-/** That foot pushes her up, and the other one takes the first step. */
+/** That foot pushes her up while the other knee comes through under her, */
 const PUSH: Key = {
-  t: 0.95, pelvis: HIPS, turn: [382, 0, 0], spine: [38, 0, 0], head: [-20, 0, 0],
-  armL: [10, 18, 0, 66, 0], armR: [46, 16, 0, 62, 0], legL: [84, 5, 0, 104, 6], legR: [30, 4, 0, 78, 24],
+  t: 0.9, pelvis: HIPS, turn: [378, 0, 0], spine: [40, 0, 0], head: [-20, 0, 0],
+  armL: [16, 18, 0, 64, 0], armR: [48, 16, 0, 60, 0], legL: [96, 5, 0, 116, -4], legR: [30, 4, 0, 78, 24],
 };
+/** and reaches out for the first step of her run. */
 const STEP: Key = {
-  t: 1.15, pelvis: HIPS, turn: [386, 0, 0], spine: [24, 0, 0], head: [-18, 0, 0],
-  armL: [-6, 14, 0, 76, 0], armR: [34, 14, 0, 78, 0], legL: [62, 4, 0, 56, 0], legR: [-2, 3, 0, 58, 38],
+  t: 1.02, pelvis: HIPS, turn: [384, 0, 0], spine: [29, 0, 0], head: [-19, 0, 0],
+  armL: [0, 15, 0, 74, 0], armR: [36, 14, 0, 74, 0], legL: [68, 4, 0, 44, -4], legR: [-2, 3, 0, 60, 38],
 };
 
 /**
@@ -131,6 +139,16 @@ export const SHOULDER_ROLL: readonly Key[] = [
   PUSH, STEP, UP,
 ];
 
+/** The foot she runs on pushes, the other one steps deep. Then her hands, and the feet she gets up on. */
+export const SHOULDER_HOLDS: readonly Hold[] = [
+  { limb: 'footR', from: 0, to: 0.12 },
+  { limb: 'footL', from: 0.12, to: 0.24 },
+  { limb: 'handR', from: 0.2, to: 0.34 },
+  { limb: 'handL', from: 0.25, to: 0.39 },
+  { limb: 'footL', from: 0.67, to: 0.8 },
+  { limb: 'footR', from: 0.68, to: 0.9 },
+];
+
 /**
  * A dive over both hands: off one foot, a short flight in a shallow arc, the arms take her weight and give way, and
  * she rolls from the back of her shoulders down a round back into a low crouch. From 0 to 1, and what comes after
@@ -175,4 +193,13 @@ export const DIVE_ROLL: readonly Key[] = [
     armL: [30, 19, 0, 60, 0], armR: [56, 18, 0, 50, 0], legL: [74, 8, 3, 134, 22], legR: [81, 5, 0, 138, -8],
   },
   PUSH, STEP, UP,
+];
+
+/** Off the foot she runs on, over both hands, and up like out of the other one. */
+export const DIVE_HOLDS: readonly Hold[] = [
+  { limb: 'footR', from: 0, to: 0.16 },
+  { limb: 'handL', from: 0.3, to: 0.46 },
+  { limb: 'handR', from: 0.29, to: 0.45 },
+  { limb: 'footL', from: 0.67, to: 0.8 },
+  { limb: 'footR', from: 0.68, to: 0.9 },
 ];

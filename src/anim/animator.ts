@@ -16,16 +16,17 @@ import { BodyLayer, add } from './body';
 import { Cape } from './cape';
 import { Climb } from './climb';
 import { JUMP_TIMES } from './clips';
-import { Feet } from './feet';
+import { BALL, Feet } from './feet';
 import { Fighter, type Stride } from './fighter';
 import { Gaze } from './gaze';
-import { lowest } from './hull';
+import { lowest, profile } from './hull';
 import { Inertializer } from './inertialize';
 import { type KestrelData, Rig } from './kestrel';
 import { ANKLE, Locomotion } from './locomotion';
 import { LIE_BACK, LIE_FRONT, RISE_BACK, RISE_FRONT } from './fightMoves';
 import { CLING, HANG, HOP, KONG, LEAP, MANTLE, SPRING, VAULT } from './moves';
-import { Plants, isBelow, plantWeight } from './plants';
+import { BALL_UP, Plants, isBelow, plantWeight } from './plants';
+import { RollHolds } from './rollHolds';
 import { strikePose } from './strikes';
 import { MOVING } from './strikes/moving';
 import { type Move, Poser, mirrorChannels, newChannels } from './poser';
@@ -88,6 +89,12 @@ export class Animator {
   readonly cape: Cape;
   readonly wings: Wings;
   readonly plants: Plants;
+  private readonly holds: RollHolds;
+  /** The strike began in a roll. */
+  private risen = false;
+  /** How her legs were turned in the last picture and in the one before. */
+  private readonly seen = Array.from({ length: 6 }, () => new Quaternion());
+  private readonly stepped = Array.from({ length: 6 }, () => new Quaternion());
   readonly wallRun: WallRun;
   private readonly legs: number[];
   /** Legs, arms, hands and fingers. */
@@ -178,16 +185,24 @@ export class Animator {
     this.poser = new Poser(this.sk);
     this.scratch = new Pose(this.sk);
     this.scratchB = new Pose(this.sk);
+    this.holds = new RollHolds(this.sk, this.poser, this.plants, this.scratchB);
     this.ragdoll = new Ragdoll(this.sk);
     this.aimBody = new AimBody(this.sk);
     const model = new ModelSpace(this.sk);
     const pose = new Pose(this.sk);
-    this.low = new Low((keys) => {
+    const strike = (keys: Float32Array) => {
       data.clips.Idle_Bolt.sample(0, pose);
       this.poser.write(keys, pose);
       model.solve(pose);
-      return lowest(data.hull, model);
+    };
+    const { sk } = this;
+    const limbs = data.hull.flatMap((h) => {
+      const limb = isBelow(sk, h.bone, b.hand_l) ? 'handL' : isBelow(sk, h.bone, b.hand_r) ? 'handR' : isBelow(sk, h.bone, b.foot_l) ? 'footL' : isBelow(sk, h.bone, b.foot_r) ? 'footR' : null;
+      return h.points.map(() => limb);
     });
+    this.low = new Low(
+      Object.assign((keys: Float32Array) => (strike(keys), lowest(data.hull, model)), { outline: (keys: Float32Array) => (strike(keys), profile(data.hull, model)), limbs }),
+    );
     this.fighter = new Fighter(data, this.poser, this.low.lowest, this.aimBody);
     this.fighter.prepare(MOVING.daggers.slide!);
   }
@@ -316,6 +331,7 @@ export class Animator {
       case 'strike':
         if (e.strike.rush) this.fighter.side = this.sideOf(e.strike, c);
         this.fighter.outOf(this.below(e.strike));
+        this.risen = this.source === 'roll';
         // Every strike of a combo is a switch of its own.
         this.use('strike', C.blend.strike);
         break;
@@ -421,6 +437,7 @@ export class Animator {
 
   update(c: Character, view: View, events: readonly SimEvent[], world: CollisionWorld, dt: number): void {
     if (dt <= 0) return;
+    this.legs.forEach((i, n) => this.stepped[n].copy(this.seen[n]) && this.seen[n].copy(this.pose.rot[i]));
     for (const e of events) this.onEvent(e, c, view, dt);
     this.follow(c);
     if (this.source !== 'strike') this.fighter.swing = null;
@@ -445,7 +462,8 @@ export class Animator {
     this.lastYaw = view.yaw;
     this.bend = yawRate;
 
-    const busy = [this.plants.hands[0].weight > 0.05, this.plants.hands[1].weight > 0.05] as const;
+    const [lh, rh] = this.plants.hands.map((h) => h.weight > 0.05 && !h.fist);
+    const busy = [lh, rh] as const;
     const held = this.source === 'trick' || this.source === 'hang' || this.source === 'cling';
     if (this.fighter.update(c, view, dt, held ? BOTH : busy)) this.blend.transition(0.09);
 
@@ -497,6 +515,8 @@ export class Animator {
       this.fighter.strike(c.fight.strike ?? this.lastStrike!, view.time, this.pose);
       this.lastStrike = c.fight.strike ?? this.lastStrike;
       this.struck = view.time;
+      // Out of a roll she still gets up on her feet first.
+      if (this.risen && this.fighter.underfoot > 0) this.holds.update(c, view, this.low, this.side, world, view.time, this.fighter.underfoot);
     } else if (this.source === 'dodge') {
       this.fighter.dodge(c, view, this.pose);
     } else if (this.source === 'fuse') {
@@ -507,7 +527,7 @@ export class Animator {
       const { staggered } = c.fight;
       this.fighter.hurt(view.time / (staggered ? C.guard.stagger : C.kestrel.hurt), staggered, c.fight.arms !== 'hands', this.pose);
     } else {
-      this.keyed(c, view, dt);
+      this.keyed(c, view, world, dt);
     }
     // A kick in the air pushes her off whoever it hit
     this.sinceKick = c.state === 'rush' ? (c.fight.rush.hit < 0 ? 9 : c.fight.rush.hit) : this.source === 'air' ? this.sinceKick + dt : 9;
@@ -607,7 +627,7 @@ export class Animator {
     this.sinceTrick = this.source === 'trick' ? 0 : this.sinceTrick + dt;
     if (c.trick && this.sinceTrick < 0.4) this.plants.clearLegs(this.pose, this.model, this.position, this.rotation, c.trick.over);
     this.plants.solve(this.pose, this.model, this.position, this.rotation, dt, world);
-    if (this.source === 'cling') this.blend.correct(this.pose, this.limbs);
+    if (this.source === 'cling' || this.source === 'roll' || (this.source === 'strike' && this.risen)) this.blend.correct(this.pose, this.limbs);
     this.physics(c, view, world, dt);
 
     this.around.setFromCenterAndSize(_v.copy(this.position).setY(this.position.y + 0.8), _w.set(3, 3.4, 3));
@@ -735,14 +755,22 @@ export class Animator {
       this.low.start('slide');
       this.use('slide', C.blend.low);
     } else if (state === 'roll' && this.source !== 'roll') {
-      this.side = c.lead;
-      this.low.start('roll');
+      this.side = this.source === 'run' && this.gait.run > 0.5 ? this.rollsOver() : c.lead;
+      this.holds.start(this.standing());
+      this.low.start('roll', c.speed);
+      // From her last step as it was on screen, with everything that kept her feet on the ground.
+      if (this.source === 'run') {
+        this.blend.correct(this.pose, this.legs, this.stepped);
+        this.feet.release();
+        for (const warp of this.warp) warp.set(0, 0, 0);
+      }
       this.use('roll', C.blend.low);
     } else if (this.fuses(c)) {
       if (this.source !== 'fuse') this.use('fuse', C.blend.strike);
     } else if (GROUNDED.has(state) && this.source !== 'run' && this.source !== 'settle') {
-      const low = this.source === 'slide' || this.gliding ? C.blend.slideOut : this.source === 'roll' ? C.blend.low : 0;
-      if (low && state === 'ground') this.low.leave();
+      const slid = this.source === 'slide' || this.gliding;
+      const low = slid ? C.blend.slideOut : this.source === 'roll' ? C.blend.rollOut : 0;
+      if (slid && state === 'ground') this.low.leave();
       // Out of a trick on the foot that is in front.
       const front = this.source === 'slide' || (this.source === 'trick' && (c.trick?.kind === 'vault' || c.trick?.kind === 'kong')) ? 1 : 0;
       const cut = this.source === 'strike' && this.lastStrike?.rush ? strikePose(this.lastStrike).into : undefined;
@@ -757,6 +785,25 @@ export class Animator {
   private ahead(c: Character): number {
     const ahead = c.vel.x * Math.sin(c.yaw) + c.vel.z * Math.cos(c.yaw);
     return Math.max(ahead, Math.min(2.8, 0.4 * c.speed));
+  }
+
+  /** Which way around she rolls: the foot she runs on right now, or the next one for a dive that comes late in a step, is the one drawn on the right. */
+  private rollsOver(): 1 | -1 {
+    const { foot, past } = this.gait.last;
+    const pushes = this.low.dives && past > 0.03 ? 1 - foot : foot;
+    return pushes === 1 ? 1 : -1;
+  }
+
+  /** The balls of the feet that stand on the ground in the picture that is on screen. */
+  private standing(): [Vector3 | null, Vector3 | null] {
+    const { b } = this.sk;
+    const at = (k: 0 | 1) => {
+      if (this.source !== 'run' || !this.feet.feet[k].down) return null;
+      const foot = k === 0 ? b.foot_l : b.foot_r;
+      const ball = BALL.clone().applyQuaternion(this.model.rot[foot]).add(this.model.pos[foot]).applyQuaternion(this.rotation).add(this.position);
+      return ball.addScaledVector(UP, -BALL_UP);
+    };
+    return [at(0), at(1)];
   }
 
   /** Which leg pushes: in a run the one that is on the ground or closest to it, else the one behind. */
@@ -824,7 +871,7 @@ export class Animator {
   }
 
   /** Base pose for everything the file has no clip for: key poses on top of the idle, with its hands, face and cloth. */
-  private keyed(c: Character, view: View, dt: number): void {
+  private keyed(c: Character, view: View, world: CollisionWorld, dt: number): void {
     const out = this.scratch;
     this.data.clips.Idle_Bolt.sample(c.clock, out);
     const { hands, feet } = this.plants;
@@ -856,6 +903,8 @@ export class Animator {
       this.low.update(view.speed, this.bend * this.side, dt, this.keys);
     } else if (this.source === 'roll') {
       this.low.update(view.speed, 0, dt, this.keys);
+      this.holds.update(c, view, this.low, this.side, world);
+      this.holds.clear(this.keys, view, world);
     } else if (this.source === 'down') {
       this.side = 1;
       (this.prone ? LIE_FRONT : LIE_BACK).sample(0, this.keys);
@@ -873,7 +922,7 @@ export class Animator {
     else this.pose.mirrorFrom(out, this.sk);
   }
 
-  /** Out of a slide or a roll and into her stride. */
+  /** Out of a slide and into her stride. */
   private getUp(dt: number): void {
     const left = (this.rising = this.low.rise(dt, this.keys));
     if (left <= 0) return;
@@ -905,7 +954,7 @@ export class Animator {
   private sinceTrick = 9;
   private lift = 0;
   private lying = 0;
-  /** How much of getting up from a slide or a roll is left, 1 to 0. */
+  /** How much of getting up from a slide is left, 1 to 0. */
   private rising = 0;
   /** Falls and the sliding kick: whatever part of her is lowest rests on the ground, no more and no less. `Low` does the same for slides and rolls. */
   private rest(c: Character, dt: number): void {

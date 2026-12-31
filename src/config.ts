@@ -164,7 +164,11 @@ const schema = {
     sway: [1, 0, 3, 0.05, 'How much she moves in a long slide'],
     hop: [0.15, 0, 0.5, 0.01, 'Jump into a dive roll (m)'],
     round: [0.035, 0, 0.12, 0.005, 'Rounds off the way of her hips (s)'],
-    rise: [0.46, 0.05, 0.8, 0.01, 'Getting up reaches into the run for (s)'],
+    rise: [0.46, 0.05, 0.8, 0.01, 'Getting up from a slide reaches into the run for (s)'],
+    hold: [1, 0, 1, 0.01, 'Hands and feet hold on to the ground in a roll'],
+    ease: [0.07, 0.01, 0.2, 0.005, 'They reach ahead of the contact (s)'],
+    warp: [1, 0, 1, 0.01, 'Her body follows what lies on the ground in a roll'],
+    settle: [0.25, 0.05, 2, 0.01, 'How long it may stay away from her place (s)'],
   },
   body: {
     radius: [0.28, 0.15, 0.5, 0.01, 'Capsule radius (m)'],
@@ -1011,6 +1015,7 @@ const schema = {
   blend: {
     trick: [0.06, 0.005, 0.4, 0.005, 'Into a trick, half-life (s)'],
     low: [0.045, 0.005, 0.4, 0.005, 'Into slides and rolls, half-life (s)'],
+    rollOut: [0.08, 0.005, 0.4, 0.005, 'Out of a roll, half-life (s)'],
     slideOut: [0.09, 0.005, 0.4, 0.005, 'Out of a slide, half-life (s)'],
     trickOut: [0.07, 0.005, 0.4, 0.005, 'Out of a trick, half-life (s)'],
     jump: [0.055, 0.005, 0.4, 0.005, 'Into a jump, half-life (s)'],

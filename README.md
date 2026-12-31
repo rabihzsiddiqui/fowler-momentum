@@ -330,7 +330,13 @@ Each attack was looked at again picture by picture by somebody who had not drawn
   - **Dive roll:** off one foot, hands first, the elbows give way under her weight, and she rolls on from the back of her shoulders. The jump into it is lower.
   - Her head never carries her: it stays 13 cm off the ground or more. A foot is under her before she sits, her trunk comes forward over it, and it pushes her up into her first step.
   - They take 0.7 s instead of 0.54 s (`roll.time`), because a back can't roll over the ground that fast.
-- The sliders under `low`: how much she leans into a curve, how much she moves in a long slide, how high the dive goes, how much the way of her hips is rounded off, and how long getting up reaches into the run.
+- **Both rolls hold on to the ground.** Rabih asked for them to follow the rule for every animation: the baked run untouched, hands and feet planted by IK, motion warping, inertialized blends. Measured before: no foot stood on the ground as she went down, her hands slid at 1 to 2 m/s, and one foot skated at 9 m/s as she got up.
+  - **Planted** (`src/anim/rollHolds.ts`, windows in `src/anim/lowMoves.ts`): the foot she runs on stays where the run had put it and pushes. The step, both hands and the feet she gets up on each get a spot on the ground in front of her, on slopes and stairs too, and stay on it. A foot rolls over its ball, a hand with a weapon rests on its fist.
+  - **Warped** (`follow` in `src/anim/low.ts`): her body moves ahead of its place and falls back again, so that whatever lies on the ground slides as little as possible. Next to a wall she comes no closer than without it.
+  - **Into it** from the exact step on the screen, and she rolls around the side of the foot that is on the ground. **Out of it** the baked run takes over with its own steps the moment the roll ends. Before, the end of the roll was mixed into the run for up to 0.46 s more.
+  - An attack out of a roll gets up on the same planted feet.
+  - `tests/roll.test.ts` looks at both rolls in a run and a sprint, on even ground, slopes, stairs and with every weapon: what holds on slides less than 0.6 m/s on even ground, and no joint jumps at either end.
+- The sliders under `low`: how firmly hands and feet hold on and how early they reach, how much her body follows the ground, how much she leans into a curve, how much she moves in a long slide, how high the dive goes, how much the way of her hips is rounded off, and how long getting up from a slide reaches into the run.
 - She gets up over one foot and takes the first step with the other. The cape is back behind her as soon as she sits up. Before, one half of it could hang in front of her after a roll.
 
 **Her head in a run**

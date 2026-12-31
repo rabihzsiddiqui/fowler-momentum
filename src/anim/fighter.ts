@@ -242,6 +242,8 @@ export class Fighter {
 
   /** The roll or slide the current strike came out of, `t` seconds after the strike began. */
   private under: ((t: number, out: Float32Array) => void) | null = null;
+  /** How much of her legs still belongs to the move that a strike grows out of, 1 to 0. */
+  underfoot = 0;
   private readonly underKeys = newChannels();
   /** Height of her hips through the stages of the strikes in which she stays on the ground. */
   private readonly heights = new Map<StrikePose, Float32Array>();
@@ -709,6 +711,7 @@ export class Fighter {
   /** The next strike grows out of a roll or a slide. */
   outOf(under: ((t: number, out: Float32Array) => void) | null): void {
     this.under = under;
+    this.underfoot = 0;
   }
 
   /** Works out strikes along the ground before they are needed. */
@@ -874,6 +877,7 @@ export class Fighter {
     if (back > 0) under[4] += 360 * Math.round((keys[4] - under[4]) / 360);
     const a = smoothstep(arms[0], arms[1], stage) * (1 - back);
     const l = smoothstep(legs[0], legs[1], stage) * (1 - back);
+    this.underfoot = 1 - l;
     for (let c = 0; c < FOOT; c++) keys[c] = lerp(under[c], keys[c], c < 6 || c >= 22 ? l : a);
     for (let c = BLADE; c < CHANNELS; c++) keys[c] = lerp(under[c], keys[c], a);
   }

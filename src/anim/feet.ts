@@ -22,7 +22,7 @@ const KNEE = new Vector3(1, 0, 0);
 /** Toes and heel in front of the ankle (m). */
 const TOE = 0.2;
 /** From the ankle to the ball of her foot. */
-const BALL = new Vector3(0, -(ANKLE - 0.02), 0.125);
+export const BALL = new Vector3(0, -(ANKLE - 0.02), 0.125);
 const HEEL = -0.07;
 /** On steps her ankle comes no closer to the hip than this (m). */
 const FOLD = 0.28;
@@ -106,6 +106,16 @@ export class Feet {
       f.rise = 0;
       f.step = -1;
       f.touch = f.clear = 0;
+    }
+  }
+
+  /** The legs are drawn from where they are now, so nothing of the last steps is added to them any more. */
+  release(): void {
+    for (const f of this.feet) {
+      f.offset.set(0, 0, 0);
+      f.rise = f.touch = f.clear = 0;
+      f.locked = false;
+      f.step = -1;
     }
   }
 

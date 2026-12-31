@@ -4,6 +4,9 @@ import type { State } from '../character';
 import { canStand } from '../probes';
 import { stick } from './ground';
 
+/** What is left of her speed at a moment of a roll, 0 to 1: the ground brakes her while she is on it, and her legs push her up again. */
+export const braked = (u: number) => 1 - C.roll.dip * smoothstep(0.2, 0.42, u) * (1 - smoothstep(0.62, 0.95, u));
+
 /** Out of a run or a big landing, or towards somebody she is locked onto. */
 export const roll: State = {
   enter(c) {
@@ -28,13 +31,13 @@ export const roll: State = {
     const f = c.fight;
     let heading = c.speed > 0.05 ? yawOf(c.vel.x, c.vel.z) : c.yaw;
     if (move.lengthSq() > 0.05) heading += clamp(angleTo(heading, yawOf(move.x, move.z)), -cfg.turnRate * DEG * dt, cfg.turnRate * DEG * dt);
-    // The ground brakes her while she is on it, and her legs push her back up to speed. Out of a sprint she keeps most of it.
+    // Out of a sprint she keeps most of her speed.
     const u = c.time / cfg.time;
     const steering = move.lengthSq() > 0.05;
     const floor = steering ? Math.max(C.run.speed * 0.9, c.rolling * cfg.carry) : 1.5;
     c.pace += (floor - c.pace) * Math.min(1, dt * 3);
     if (steering) c.pace = Math.max(c.pace, floor * 0.8);
-    const speed = c.pace * (1 - cfg.dip * smoothstep(0.2, 0.42, u) * (1 - smoothstep(0.62, 0.95, u)));
+    const speed = c.pace * braked(u);
     c.vel.set(Math.sin(heading) * speed, 0, Math.cos(heading) * speed);
     c.face(heading, dt);
     const grade = c.grade();
