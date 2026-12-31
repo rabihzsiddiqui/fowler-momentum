@@ -219,7 +219,7 @@ Not measured yet: the frame rate on a real graphics card.
 - Both weapons are modelled after Rabih's pictures. The daggers are larger than before.
 - Every strike is drawn around the moment of the hit: that is where the picture freezes, the blade is on the target, its edge leads and her eyes are on the opponent.
 - Side attacks step 0.15 m, before it was 0.75 m each time (`travel` of the horizontals in the panel).
-- Blade light is a smooth band traced along the real path of the blade between two pictures, at any frame rate. `trails` has its length, width and brightness.
+- Blade light is one clean arc per blow (`src/render/slash.ts`). A blade in a hand never flies a clean curve, and light that copies it looks like a wobbly line. So hand and direction of the blade are smoothed on their own, by the way they go and not by time. The arc ends exactly on the blade, looks the same at every frame rate, leaves out the swing back before the cut, narrows to a point where it fades, and goes along with her when she runs. A thin line on its edge keeps it visible from the side. `trails` in the panel has it all, `smooth` 1 shows the raw way of the blade.
 
 **Bare hands: momentum**
 

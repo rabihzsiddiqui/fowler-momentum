@@ -818,7 +818,10 @@ const schema = {
     grow: [0.2, 0, 1, 0.05, 'Longer still in finishers and heavies by'],
     from: [0.1, 0, 0.9, 0.02, 'Starts along the blade at'],
     stab: [0.1, 0, 0.4, 0.005, 'Width behind a thrust (m)'],
+    line: [0.022, 0, 0.1, 0.002, 'Width of the line along the edge (m)'],
     light: [1.35, 0, 5, 0.05, 'Brightness'],
+    smooth: [24, 1, 60, 1, 'Rounds off the way of the blade over (°)'],
+    carry: [0.85, 0, 1, 0.05, 'Share of her own way it goes along with'],
   },
   weapons: {
     daggers: [0.92, 0.5, 2, 0.01, 'Size of the daggers'],

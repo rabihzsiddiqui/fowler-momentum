@@ -672,6 +672,16 @@ export class Fighter {
     }
   }
 
+  /** The axis one blade turns around in the blow, in her own space. `side` 0 is her left hand. Returns how much of a cut it is, 0 for a thrust. */
+  cutOf(side: 0 | 1, out: Vector3): number {
+    const mirrored = this.swing?.mirrored ?? false;
+    const { normal, weight } = this.planes[mirrored ? 1 - side : side];
+    out.copy(normal);
+    // An axis in a mirror
+    if (mirrored) out.set(out.x, -out.y, -out.z);
+    return weight;
+  }
+
   private cutting(pose: StrikePose, stage: number, out: Pair<Cut>): Pair<Cut> {
     const [on, off] = pose.edge ?? [0.15, 2.4];
     const w = smoothstep(on, on + 0.55, stage) * (1 - smoothstep(off, off + 0.55, stage));

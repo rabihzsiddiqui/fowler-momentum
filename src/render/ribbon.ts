@@ -8,23 +8,12 @@ interface Sample {
   light: number;
 }
 
-/** `blade`: brightest along its outer edge, and worn away from the inside. `tail`: a core of light that gets thinner. */
-export type RibbonShape = 'blade' | 'tail';
-
-const LOOK: Record<RibbonShape, string> = {
-  blade: `
-    float gone = 1.0 - life;
-    float inner = smoothstep(gone - 0.12, gone * 0.86 + 0.42, x);
-    float outer = 1.0 - smoothstep(0.88, 1.0, x);
-    float streak = 0.84 + 0.16 * sin(x * 41.0 + sin(x * 17.0) * 2.6);
-    core = smoothstep(0.66, 0.9, x) * outer * life * light;
-    shine = pow(life, 1.1) * inner * outer * streak * (0.14 + 0.86 * x * x);`,
-  tail: `
+/** A core of light that gets thinner. */
+const LOOK = `
     float off = abs(2.0 * x - 1.0) / max(0.02, sqrt(life));
     float body = max(0.0, 1.0 - off);
     core = body * body * life;
-    shine = life * body * (0.35 + 0.65 * body);`,
-};
+    shine = life * body * (0.35 + 0.65 * body);`;
 
 /** The light grows out of the edge, instead of starting with a hard line on it. */
 const fresh = (age: number) => 0.3 + 0.7 * smoothstep(0, 0.014, age);
@@ -69,7 +58,6 @@ export class Ribbon {
     /** Seconds until a piece has faded. */
     public life = 0.14,
     private readonly max = 22,
-    shape: RibbonShape = 'tail',
   ) {
     const rows = max * SMOOTH + 1;
     this.pos = new Float32Array(rows * (COLS + 1) * 3);
@@ -99,7 +87,7 @@ export class Ribbon {
           // Across from the base to the tip, what is left of its life, and how bright it was. Seen from the side a piece is
           // thinner than a pixel, and what is read next to it means nothing: without its limits it would sparkle.
           float x = clamp(across, l.x, l.x + ${(1 / COLS).toFixed(4)}); float life = l.y; float light = l.z; float core; float shine;
-          ${LOOK[shape]}
+          ${LOOK}
           gl_FragColor = vec4(mix(color, edge, core) * (0.8 + core) * power, clamp(shine * light, 0.0, 1.0));
           #include <colorspace_fragment>
         }`,
