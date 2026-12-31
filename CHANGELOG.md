@@ -8,6 +8,12 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 7.20 (December 30, 2026, 7:08 PM)
+
+- Every first jump is new: she winds up and flows out of standing, walking, running and sprinting. Button timing, height and time in the air are the same
+- The second jump after a quick tap is one single movement without the wobble. In a run her legs change over in it
+- She sinks into a landing instead of dropping into the crouch from one picture to the next
+
 ## 7.10 (December 30, 2026, 6:48 PM)
 
 - Her head stays level and calm in a sprint, the way a runner's does. She still looks into corners first
