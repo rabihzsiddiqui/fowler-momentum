@@ -38,7 +38,8 @@
   inset: 0;
   color: var(--pale);
   font: 500 18px/1.2 var(--type);
-  text-shadow: 0 1px 3px #0b0d1c, 0 0 8px #0b0d1c;
+  /* Strong enough for grass in daylight. */
+  text-shadow: 0 1px 2px #0b0d1c, 0 0 4px #0b0d1c, 0 0 9px #0b0d1c;
   pointer-events: none;
 }
 #hud svg {
@@ -327,7 +328,7 @@
   font: 600 calc(32 * var(--h)) / 1 var(--display);
 }
 #hud span {
-  color: var(--gold);
+  color: #f2d9a4;
   font-size: calc(18 * var(--h));
 }
 .spells > div {
