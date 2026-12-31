@@ -353,23 +353,26 @@ The gilding, type and spells of Peak Fowler, laid out for a game seen from behin
 
 Rabih's request: a jump up similar to Bayonetta's, where the cape briefly turns into wings that flap once and turn back. The wings are hers from Peak Fowler.
 
-Rabih on the first version: the wings were split from the feathers on her back, the twirl had to go, and it felt like floating up, without gravity or impact. So the second round changed the jump itself:
+Rabih on the first version: the wings were split from the feathers on her back, the twirl had to go, and it felt like floating up, without gravity or impact. On the second: stiff after the flap, very heavy, should go a bit higher, and the wings just shrank while the cape was already back, instead of one turning into the other. So this is the third.
 
-- **The beat throws her up.** The press opens the wings, and they stop her fall within a few hundredths of a second (`C.jump.airJumpCatch`). The beat comes 0.07 s later (`C.wings.open`) and is what launches her, at 11.7 m/s instead of 7.8. Touching the ground before that launches her at once.
-- **It pulls her back down.** Gravity after the beat is 46 m/s² both ways (`C.gravity.wings`), with no light moment at the top. 0.26 s up, 0.26 s down. It goes 1.5 m high instead of 1.25, and is 0.13 s shorter. A full double jump in a sprint is about 14 m long, 1.7 m less than before.
-- **Her body does the work.** Knees up and arms back while the wings open, stretched from her fingers to her toes in the beat, folded over the top, arms torn up by the air on the way down. No twirl.
+- **The beat throws her up.** The press opens the wings, and they stop her fall within a few hundredths of a second (`C.jump.airJumpCatch`). The beat comes 0.09 s later (`C.wings.open`) and launches her at 11.8 m/s, where the first jump has about 9. Touching the ground before that launches her at once.
+- **Higher and lighter, but no balloon.** 2.1 m high, before that 1.5 and 1.25. Gravity is 34 m/s² on the way up (`C.gravity.wings`) and the usual 40 on the way down, with only a little less at the top (`C.gravity.wingsTop` 0.7, the first jump has 0.46).
+- **She keeps her speed.** A full double jump in a sprint is 14.6 m long. One back to the same ground used to count as a hard landing, which took a quarter of her speed and held her up for 0.3 s. What her own wings gave her does not count as a fall any more.
+- **Her body never stops.** Knees up and arms back while the wings open, stretched from her fingers to her toes in the beat. Then her chest opens and her legs trail, one knee drives up while her arms sweep down with the wings, she folds over the top, her legs change over, the air takes her arms along, and she reaches for the ground. No twirl.
 - **Impact.** She shoots ahead of the camera, which widens for a moment. A ring and a burst of air below her, dust off a floor that is near, a hole in the mist, and the controller shakes. The event for all of that is `beat`.
 
 How it is built:
 
-- **The wings.** The feathers, their layout and their colours are the ones her cape turns into in Peak Fowler: long violet ones, rows of royal blue over their roots. The thin gold line comes from her bird. They grow from her spine and shoulder blades instead of her arms, because her hands hold weapons.
+- **The cape is the wings.** Every feather is a strip of the cloth. At the press the cape comes apart along its folds and the strips fan out into feathers, from her back to the tips. When the wings fold they lie down side by side again and close into the cape, wherever it is flying at that moment. The points of each feather move between both places on the graphics card (`MORPH` in `src/anim/wingMesh.ts`), and so do colour, threads and shine. At both ends feathers and cloth look the same, so nobody sees the swap.
+- **The cloth never stops.** The cape is calculated all the time as if she had no wings. So the cape that comes back is where it would have been anyway.
+- **The wings.** The feathers, their layout and their colours are the ones her cape turns into in Peak Fowler: long violet ones, rows of royal blue over their roots. The thin gold line comes from her bird, and grows out of the edge of the cape. They grow from her spine and shoulder blades instead of her arms, because her hands hold weapons.
 - **One fan.** From her spine to the elbow the feathers turn step by step from straight down to the angle of the arm. One feather in every row lies over the middle.
-- **The flap** takes 0.53 s. The cape snaps open into feathers, the wings beat down with most of the way in the first third, stay behind her while she shoots up, and turn back into the cape as she falls. A few feathers come off.
-- **The cloth never stops.** The cape is calculated all the time as if she had no wings, and only its picture is moved. So the cape that comes back is where it would have been anyway.
-- An attack, a wall, a ledge or a landing folds the wings in 0.16 s. An attack pressed while they open waits for the beat. Next to a wall a wing only gets as long as the space it has.
+- **The flap** takes 0.68 s, more than half of it for turning back into the cape. A few feathers come off.
+- **Her pose** (`src/anim/soar.ts`): key poses that run with the physics, so that their top is the top of her jump and their end is the ground, however far away that is. The muscles from the attacks (`src/anim/weight.ts`) let go between them, so arms, legs and chest swing on by their own weight. In a long fall she keeps her balance with arms and legs.
+- An attack, a wall, a ledge or a landing folds the wings in 0.18 s. An attack pressed while they open waits for the beat. Next to a wall a wing only gets as long as the space it has.
 - The spring off a flying kick has no wings, so the jump event says `wings`.
 - In the panel: `wings` for size, timing, angles, light and loose feathers, `jump` and `gravity` for the jump, `camera` and `impact` for the rest.
-- `tests/wings.test.ts` checks that the wings beat once, have no gap, close from any moment, end as exactly the cape that was there and look the same at every frame rate, and that the jump catches her, keeps its height from any fall, does not hang at the top, and works right above the ground.
+- `tests/wings.test.ts` checks that the wings beat once, have no gap, are made of the whole cape, change feather by feather without a jump or a change of size, from any moment, and look the same at every frame rate. And that the jump catches her, keeps its height from any fall, costs no speed, works right above the ground, and that her body moves with it and never stands still.
 
 ### Sounds from Peak Fowler
 

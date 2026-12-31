@@ -3,7 +3,6 @@ import { C } from '../config';
 import { DEG, clamp, damp, lerp, saturate, smooth, smoothstep } from '../core/math';
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
-import { COLS, HALF, ROWS, SEWN } from './capeCut';
 import type { ModelSpace, Skeleton } from './skeleton';
 
 /** Where a feather sits. `at` runs along the wing: -1 is the middle of her back, 0 the shoulder, 1 the elbow, 2 the wrist, 3 the tip of the arm. */
@@ -20,10 +19,18 @@ interface Quill {
   nth: number;
   /** When its turn comes, from 0 for the first to 1 for the last. */
   order: number;
+  /** The piece of her cape that it is made of: from and to, outwards from the middle of her back, then down from the collar. 0 to 1. */
+  piece: [number, number, number, number];
 }
 
-/** How long the last feather waits for the first, compared with the time one takes to open. */
-const LAG = 1.5;
+/** The last feather waits this long for the first, as a share of the time in which all of them change. */
+const WAIT = 0.45;
+/** Opening goes on after she takes off, so that the tips whip out of the cape while the beat begins. */
+const LATE = 1.35;
+/** Where the rows of feathers begin and end on her cape. Together they cover it down from the collar. */
+const DOWN = [[0.3, 1], [0.2, 0.68], [0.1, 0.44], [0.035, 0.26]] as const;
+/** Pieces reach under their neighbours by this share of their width, so that no line shows between them. */
+const UNDER = 0.22;
 /** Feathers of a wing that is larger than her arms are longer than in Peak Fowler. */
 const LONG = 1.12;
 const WIDE = 1.3;
@@ -39,7 +46,9 @@ function quills(): Quill[] {
       const [turn, length, width] = shape(t);
       const order = saturate((at + 1) / 3.8 + row * 0.07);
       // One feather in every row lies over the place where the two wings meet.
-      for (const side of at > -1 ? ([1, -1] as const) : ([1] as const)) list.push({ side, at, turn: turn * DEG, length: length * LONG, width: width * WIDE, row, nth: i, order });
+      for (const side of at > -1 ? ([1, -1] as const) : ([1] as const)) {
+        list.push({ side, at, turn: turn * DEG, length: length * LONG, width: width * WIDE, row, nth: i, order, piece: [0, 1, 0, 1] });
+      }
     }
   };
   // The long feathers: a fan that opens from her spine to the arm and is short in the middle of her back, along the
@@ -51,6 +60,15 @@ function quills(): Quill[] {
   add(1, 20, -1, 2.85, 1.2, (t) => [lerp(0, 62, t ** 2.2), lerp(0.24, 0.35, smooth(Math.min(1, t * 3.5))) - 0.02 * t, 0.115]);
   add(2, 19, -1, 2.75, 1.2, (t) => [lerp(0, 58, t ** 2.4), lerp(0.15, 0.2, Math.min(1, t * 3)), 0.095]);
   add(3, 18, -1, 2.8, 1.1, (t) => [lerp(0, 58, t ** 2.4), 0.1, 0.07]);
+  // Every row takes the cape apart into strips from the middle of her back to the edge, in the order of its feathers.
+  DOWN.forEach(([top, bottom], row) => {
+    for (const side of [1, -1]) {
+      const strips = list.filter((q) => q.row === row && q.side === side && q.at > -1).sort((a, b) => a.at - b.at);
+      const n = strips.length;
+      strips.forEach((q, i) => (q.piece = [Math.max(0, (i - UNDER) / n), Math.min(1, (i + 1 + UNDER) / n), top + (row === 0 ? 0.12 * (i / n) : 0), bottom]));
+    }
+    for (const q of list) if (q.row === row && q.at === -1) q.piece = [0, 1 / 12, top, bottom];
+  });
   return list;
 }
 
@@ -58,7 +76,7 @@ function quills(): Quill[] {
 const [RAISE, SWEEP, PITCH, STRETCH, OPEN, SIZE] = [0, 3, 4, 5, 6, 7];
 /** Hanging down her back, where the cape is. Three angles above the horizon come first: upper arm, forearm, hand. */
 const HANG = -74;
-const CLOSED = [HANG, HANG, HANG, 40, 8, 0.6, 0] as const;
+const CLOSED = [HANG, HANG, HANG, 40, 8, 0.75, 0] as const;
 /** The beat is this far down after a third of its time. It starts hard and runs out. */
 const PUNCH = 0.62;
 /** How far the wings sink while she shoots up between them (°). */
@@ -72,7 +90,7 @@ const SPINE = new Vector3(0, 1.335, -0.12);
 const BLADE = new Vector3(0.13, 1.4, -0.135);
 /** How far from her spine the feathers have turned from her back to the arm, along the wing. */
 const FAN = 1.9;
-/** Cloth past the tip of the arm, where the longest feathers are (m). */
+/** The longest feathers reach past the tip of the arm (m). */
 const BEYOND = 0.5;
 /** The wing never gets smaller than this next to a wall. */
 const TIGHT = 0.3;
@@ -139,24 +157,29 @@ const _spine = new Vector3();
 const _size = new Vector3();
 
 /**
- * The wings of her double jump. For a moment the cape is lifted into the shape of two wings and feathers grow over
- * it, they beat once, sink down to where the cape hangs and turn back into it.
+ * The wings of her double jump. Her cape comes apart into feathers that fan out into two wings, they beat once, sink
+ * down and lie together again as the cape.
  *
- * They are only drawn. The cloth is calculated all the time as if nothing happened, so the cape that comes back is
- * the one that would have been there anyway.
+ * Every feather is a piece of the cloth. `morph` says how far it is on its way: at 0 it lies in its place in the cape,
+ * wherever the cloth hangs or flies at that moment, at 1 in its place in the wing. The cloth itself is calculated all
+ * the time as if nothing happened, so the cape that comes back is the one that would have been there anyway.
  */
 export class Wings {
   readonly quills = quills();
   /** Every feather and every loose one: where it is, seen from where she stands. */
   readonly places: Float32Array;
-  /** For each of them: how much it bends, how much it glows, and 1 with a golden rim. */
+  /** For each of them: how much it bends, how much it glows, 1 with a golden rim, and how much of it is feather and not cape. */
   readonly looks: Float32Array;
   /** Feathers to draw, from the first. None while the wings are closed and nothing flies. */
   count = 0;
   /** 0 is a cape, 1 are wings. */
   open = 0;
-  /** How much of the cloth is gone, 0 to 1. */
-  melt = 0;
+  /** Which end of a feather goes first: 1 its root, as the cape comes apart, -1 its tip, so that the cape grows back from the roots down. */
+  lead = 1;
+  /** The cape is made of feathers right now. */
+  get out(): boolean {
+    return this.state !== 'closed';
+  }
   readonly joints: readonly [Joints, Joints];
 
   private state: 'closed' | 'flap' | 'fold' = 'closed';
@@ -165,8 +188,13 @@ export class Wings {
   private readonly shape = new Float64Array(SIZE);
   private readonly shapeBefore = new Float64Array(SIZE);
   private readonly from = new Float64Array(CLOSED);
+  /** How far every feather was when that began. */
+  private readonly held: Float32Array;
   /** She jumped again while the wings were out. */
   private again = false;
+  /** How far the front edge of a wing is at its shoulder, elbow, wrist and tip, and how far it was at the start. */
+  readonly edge = new Float32Array(4);
+  private readonly edgeHeld = new Float32Array(4);
   private readonly loose: Loose[] = [];
   private readonly heart = new Vector3();
   private readonly chest: number;
@@ -176,8 +204,9 @@ export class Wings {
     for (let i = this.chest; i >= 0; i = sk.parents[i]) this.heart.add(sk.restPos[i]);
     const most = this.quills.length + LOOSE;
     this.places = new Float32Array(most * 16);
-    this.looks = new Float32Array(most * 3);
-    this.quills.forEach((q, i) => (this.looks[i * 3 + 2] = q.row === 1 ? smoothstep(-0.2, 1, q.at) : 0));
+    this.looks = new Float32Array(most * 4);
+    this.held = new Float32Array(this.quills.length);
+    this.quills.forEach((q, i) => (this.looks[i * 4 + 2] = q.row === 1 ? smoothstep(-0.2, 1, q.at) : 0));
     const joints = (): Joints => ({ now: Array.from({ length: 5 }, () => new Vector3()), before: Array.from({ length: 5 }, () => new Vector3()), room: 1 });
     this.joints = [joints(), joints()];
     this.shape.set(CLOSED);
@@ -186,7 +215,7 @@ export class Wings {
   /** One flap. */
   flap(): void {
     this.again = this.state !== 'closed';
-    this.from.set(this.shape);
+    this.keep();
     this.state = 'flap';
     this.time = 0;
     if (!this.again) for (const j of this.joints) j.room = 1;
@@ -197,7 +226,7 @@ export class Wings {
     if (this.state !== 'flap') return;
     const [, , , , end] = this.beats();
     if (end - this.time < C.wings.quick) return;
-    this.from.set(this.shape);
+    this.keep();
     this.state = 'fold';
     this.time = 0;
   }
@@ -206,7 +235,26 @@ export class Wings {
     this.state = 'closed';
     this.shape.set(CLOSED);
     this.loose.length = 0;
-    this.open = this.melt = this.count = 0;
+    this.open = this.count = 0;
+    this.edge.fill(0);
+  }
+
+  /** What comes next begins where everything is now. */
+  private keep(): void {
+    this.from.set(this.shape);
+    for (let i = 0; i < this.held.length; i++) this.held[i] = this.state === 'closed' ? 0 : this.looks[i * 4 + 3];
+    this.edgeHeld.set(this.edge);
+  }
+
+  /** How far something is from the cape to the wing, when its turn comes at `order` and it began at `held`. Her back goes first, both ways. */
+  morph(order: number, held: number): number {
+    const { open, fold, quick } = C.wings;
+    const turn = (t: number, all: number) => smooth(saturate((t / Math.max(1e-3, all) - order * WAIT) / (1 - WAIT)));
+    if (this.state === 'closed') return 0;
+    if (this.state === 'fold') return held * (1 - turn(this.time, quick));
+    const [, , , down] = this.beats();
+    if (this.time > down) return 1 - turn(this.time - down, fold);
+    return lerp(held, 1, turn(this.time, open * LATE));
   }
 
   /** Seconds since the start at which the wings are open, down, begin to fold, and are gone. */
@@ -242,11 +290,7 @@ export class Wings {
     for (let i = 0; i < SIZE; i++) out[i] = lerp(from[i], out[i], w);
   }
 
-  /**
-   * Call after the cape. `shown` are the places of its cloth in this picture, relative to `position` in world
-   * directions, and they are moved to where the wings are.
-   */
-  update(input: { model: ModelSpace; position: Vector3; rotation: Quaternion; velocity: Vector3 }, shown: Float64Array, world: CollisionWorld, dt: number): void {
+  update(input: { model: ModelSpace; position: Vector3; rotation: Quaternion; velocity: Vector3 }, world: CollisionWorld, dt: number): void {
     const { model, position, rotation } = input;
     let fresh = 0;
     if (this.state !== 'closed') {
@@ -266,15 +310,16 @@ export class Wings {
     }
     const { shape } = this;
     this.open = this.state === 'closed' ? 0 : shape[OPEN];
-    this.melt = smoothstep(0.35, 0.95, this.open);
+    const closing = this.state === 'fold' || this.time > this.beats()[2];
+    this.lead += ((closing ? -1 : 1) - this.lead) * (this.state === 'closed' ? 1 : damp(0.02, dt));
     this.count = 0;
+    for (let i = 0; i < 4; i++) this.edge[i] = this.morph(i / 3, this.edgeHeld[i]);
     if (this.state !== 'closed') {
       for (const k of [0, 1] as const) {
         const side = k === 0 ? 1 : -1;
         this.solve(k, side, model, this.shapeBefore, this.joints[k].before);
         this.solve(k, side, model, shape, this.joints[k].now);
         this.fit(k, input, world, dt);
-        this.drape(k, side, model, rotation, shown);
       }
       this.grow(model);
       if (fresh) this.shed(fresh, input);
@@ -317,42 +362,9 @@ export class Wings {
     return out.subVectors(now[i + 3], now[i + 2]).normalize().lerp(_w, 1 - t).normalize();
   }
 
-  /** Lifts the cloth into the wing: its outer edge becomes the front of the wing, its hem the tip. */
-  private drape(k: 0 | 1, side: 1 | -1, model: ModelSpace, rotation: Quaternion, shown: Float64Array): void {
-    const { shape, open } = this;
-    const { now, room } = this.joints[k];
-    const chest = model.rot[this.chest];
-    const pitch = shape[PITCH] * DEG;
-    const size = C.wings.size * shape[STRETCH] * room;
-    const total = BONES[0] + BONES[1] + BONES[2] + BEYOND;
-    for (let r = SEWN; r < ROWS; r++) {
-      const s = (r - 1) / (ROWS - 2);
-      // It starts at her shoulders and runs out to the hem.
-      const w = smooth(saturate(open * 1.6 - s * 0.6)) * smoothstep(1, 6, r);
-      if (w <= 0) continue;
-      let left = s * total;
-      let i = 0;
-      while (i < 2 && left > BONES[i]) left -= BONES[i++];
-      this.along(k, i + left / BONES[i], _out);
-      _root.copy(now[i + 1]).addScaledVector(_v.subVectors(now[i + 2], now[i + 1]).normalize(), left * size);
-      _trail.set(0, -Math.cos(pitch), -Math.sin(pitch)).applyQuaternion(chest);
-      _trail.addScaledVector(_out, -_trail.dot(_out)).normalize();
-      _face.crossVectors(_out, _trail).multiplyScalar(side);
-      const wide = lerp(0.6, 0.16, s * s) * size;
-      for (let c = 0; c < COLS; c++) {
-        const u = 1 - c / (COLS - 1);
-        _v.copy(_root).addScaledVector(_trail, wide * u).addScaledVector(_face, 0.05 * Math.sin(u * Math.PI) * size).applyQuaternion(rotation);
-        const o = (k * HALF + r * COLS + c) * 3;
-        shown[o] += (_v.x - shown[o]) * w;
-        shown[o + 1] += (_v.y - shown[o + 1]) * w;
-        shown[o + 2] += (_v.z - shown[o + 2]) * w;
-      }
-    }
-  }
-
-  /** Puts every feather in its place. They open one after another from her back to the tips, each dropping from under the one before. */
+  /** Puts every feather in its place in the wing, and says how far it is on its way there. */
   private grow(model: ModelSpace): void {
-    const { shape, open, quills, places, looks } = this;
+    const { shape, quills, places, looks } = this;
     const chest = model.rot[this.chest];
     const pitch = shape[PITCH] * DEG;
     _down.set(0, -1, 0).applyQuaternion(chest);
@@ -361,10 +373,9 @@ export class Wings {
     quills.forEach(({ side, at, turn, length, width, row, order }, i) => {
       const k = side > 0 ? 0 : 1;
       const { now, before, room } = this.joints[k];
-      const mine = saturate(open * (1 + LAG) - order * LAG);
+      const mine = this.morph(order, this.held[i]);
       // It swings a little past its place and settles.
       const swung = 1 + 2.4 * (mine - 1) ** 3 + 1.4 * (mine - 1) ** 2;
-      const grown = smoothstep(0, 0.55, mine);
       const n = Math.min(3, Math.floor(at + 1));
       const t = at + 1 - n;
       _root.lerpVectors(now[n], now[n + 1], t);
@@ -399,10 +410,12 @@ export class Wings {
       // The small ones start at the front of the arm and wrap around it.
       if (row > 1) _root.addScaledVector(_way, -0.02 * (row - 1) * size);
       _m.makeBasis(_across, _way, _face).multiply(_roll.makeRotationY(-side * 0.2 * smoothstep(-1, 0.6, at)));
-      _size.set(width * lerp(0.4, 1, grown), length * lerp(0.3, 1, grown), length).multiplyScalar(mine > 0 ? size : 0);
+      _size.set(width, length, length).multiplyScalar(size);
       _m.scale(_size).setPosition(_root).toArray(places, i * 16);
-      looks[i * 3] = clamp(against * 0.045 * outer * (row === 0 ? 1 : 0.5), -0.35, 0.5);
-      looks[i * 3 + 1] = Math.max(1 - grown, flash * (0.4 + 0.6 * order));
+      looks[i * 4] = clamp(against * 0.045 * outer * (row === 0 ? 1 : 0.5), -0.35, 0.5);
+      // On its way it shines.
+      looks[i * 4 + 1] = Math.max(2.4 * mine * (1 - mine), flash * mine * (0.3 + 0.5 * order));
+      looks[i * 4 + 3] = mine;
     });
     this.count = quills.length;
   }
@@ -444,8 +457,9 @@ export class Wings {
       const left = 1 - smoothstep(0.45, 1, f.age / f.life);
       const i = this.count++;
       _m.compose(_v.subVectors(f.at, position).applyQuaternion(_q), _turn.multiplyQuaternions(_q, f.turn), _size.copy(f.size).multiplyScalar(left)).toArray(places, i * 16);
-      looks[i * 3] = 0.15;
-      looks[i * 3 + 1] = 0.35 * left;
+      looks[i * 4] = 0.15;
+      looks[i * 4 + 1] = 0.35 * left;
+      looks[i * 4 + 3] = 1;
     }
   }
 }
