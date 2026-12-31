@@ -51,6 +51,9 @@ const FASTEST = 0.2;
 /** How each opponent sounds when it is hit: boulders around a fire are deeper than wood and cloth. */
 const BODY: Record<FoeKind, number> = { dummy: 1.12, brute: 0.8, caster: 1 };
 
+/** Both heels come down, one just before the other. */
+const heels = (volume: number): Cue[] => [0, 0.04].map((delay) => ({ name: 'step', mix: 'steps', volume, delay }));
+
 /** The recordings that belong to a moment. What has no recording is made in `sound.ts`. */
 export function cues(e: SimEvent, scene: Scene): Cue[] {
   switch (e.type) {
@@ -135,13 +138,13 @@ export function cues(e: SimEvent, scene: Scene): Cue[] {
       if (e.impact < STEP) return [];
       const k = clamp((e.impact - STEP) / 10, 0, 1.5);
       if (e.kind === 'crash') return [{ name: 'thud', mix: 'moves' }];
-      if (e.kind === 'hard') return [{ name: 'land', mix: 'moves', pitch: 0.82, volume: 1.5 }, { name: 'thud', mix: 'moves', volume: 0.3 }];
+      if (e.kind === 'hard') return [{ name: 'land', mix: 'moves', pitch: 0.82, volume: 1.5 }, { name: 'thud', mix: 'moves', volume: 0.3 }, ...heels(1.5)];
       // Cloth sweeps over the stone as she rolls on.
-      if (e.kind === 'roll') return [{ name: 'land', mix: 'moves', pitch: 0.9, volume: 1.3 }, { name: 'jump', mix: 'moves', pitch: 0.75, volume: 1.4, delay: 0.09 }];
-      return [{ name: 'land', mix: 'moves', pitch: 1.08 - 0.12 * k, volume: 0.45 + 0.6 * k }];
+      if (e.kind === 'roll') return [{ name: 'land', mix: 'moves', pitch: 0.9, volume: 1.3 }, { name: 'jump', mix: 'moves', pitch: 0.75, volume: 1.4, delay: 0.09 }, ...heels(1.1)];
+      return [{ name: 'land', mix: 'moves', pitch: 1.08 - 0.12 * k, volume: 0.45 + 0.6 * k }, ...heels(0.7 + 0.5 * k)];
     }
     case 'wall':
-      return [{ name: 'land', mix: 'moves', pitch: 1.2, volume: e.run ? 0.7 : 1.1 }];
+      return [{ name: 'land', mix: 'moves', pitch: 1.2, volume: e.run ? 0.7 : 1.1 }, { name: 'step', mix: 'steps' }];
     case 'grab':
       return [{ name: 'land', mix: 'moves', pitch: 1.25, volume: clamp(0.5 + e.speed * 0.06, 0.5, 1.1) }];
     case 'trick':
