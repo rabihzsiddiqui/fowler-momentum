@@ -1,10 +1,11 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, type ColorRepresentation, ConeGeometry, CylinderGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry,
   Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, OctahedronGeometry, PlaneGeometry, Quaternion, RepeatWrapping, SRGBColorSpace, ShaderMaterial, type Texture, TorusGeometry, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/world';
 import { layMist } from '../render/mist';
+import { LIGHT } from '../render/mood';
 import { Baker } from './bake';
 import { type BoxPart, type LevelBuilder, type Prop, brackets } from './builder';
 import { labelMesh } from './greybox';
@@ -367,15 +368,15 @@ class Monument {
   constructor(at: Vector3, size: number) {
     this.object.position.copy(at);
     const crystal = new ShaderMaterial({
-      uniforms: { time: CLOCK, lamps: STONE.lamps },
+      uniforms: { time: CLOCK, lamps: STONE.lamps, towards: { value: LIGHT } },
       vertexShader: 'varying vec3 v; varying vec3 w; void main() { v = (modelViewMatrix * vec4(position, 1.0)).xyz; w = position; gl_Position = projectionMatrix * vec4(v, 1.0); }',
       fragmentShader: `
-        varying vec3 v; varying vec3 w; uniform float time; uniform float lamps;
+        varying vec3 v; varying vec3 w; uniform float time; uniform float lamps; uniform vec3 towards;
         void main() {
           vec3 n = normalize(cross(dFdx(v), dFdy(v)));
           vec3 e = normalize(-v);
           float f = pow(1.0 - abs(dot(n, e)), 2.0);
-          vec3 up = (viewMatrix * vec4(-0.38, 0.66, 0.65, 0.0)).xyz;
+          vec3 up = (viewMatrix * vec4(towards, 0.0)).xyz;
           float sheen = pow(max(0.0, dot(reflect(-e, n), up)), 14.0);
           float core = exp(-dot(w * vec3(1.0, 0.45, 1.0), w * vec3(1.0, 0.45, 1.0)) * 0.55);
           float pulse = 0.85 + 0.15 * sin(time * 0.9);
@@ -418,39 +419,55 @@ class Monument {
   }
 }
 
-/** The finished look of the playground: a ruined citadel by moonlight. Built from the same parts as the greybox. */
+/** What stone looks like on a map. */
+export interface Stones {
+  paving: ColorRepresentation;
+  ashlar: ColorRepresentation;
+  slate: ColorRepresentation;
+  roof: ColorRepresentation;
+  wood: ColorRepresentation;
+  /** How much of the sky it reflects. */
+  shine: number;
+  /** How overgrown it is, 0 to 1. */
+  moss: number;
+}
+const BY_NIGHT: Stones = { paving: 0xd6d3dc, ashlar: 0xc0bec9, slate: 0xc8c8d4, roof: 0xffffff, wood: 0xffffff, shine: 1.35, moss: 0 };
+
+/** The finished look of everything that was built: old walls, gold and light. Made from the same parts as the greybox. */
 export class Citadel {
   readonly object = new Group();
   /** What throws the moon shadow that never changes. */
   readonly solid: Mesh[] = [];
   private readonly monuments: Monument[] = [];
 
-  constructor(level: LevelBuilder, world: CollisionWorld, far: FarShadow, env: Texture, skins: Skins) {
-
+  constructor(level: LevelBuilder, world: CollisionWorld, far: FarShadow, env: Texture, skins: Skins, look = BY_NIGHT) {
     const baker = new Baker(world, level.lamps);
     const c = { paving: new Chunk(), ashlar: new Chunk(), slate: new Chunk(), roof: new Chunk(), wood: new Chunk(), gold: new Chunk(), line: new Chunk(), core: new Chunk(), runes: new Chunk() };
-    const shared = { envMap: env, envMapIntensity: 1.35 };
+    const { shine, moss } = look;
+    const shared = { envMap: env, envMapIntensity: shine };
     const materials = {
-      paving: surface({ ...shared, skin: skins.paving, color: 0xd6d3dc, damp: 0.6 }, far),
-      ashlar: surface({ ...shared, skin: skins.ashlar, color: 0xc0bec9, damp: 0.7 }, far),
-      slate: surface({ ...shared, skin: skins.slate, color: 0xc8c8d4, damp: 0.5, envMapIntensity: 1.7 }, far),
-      roof: surface({ ...shared, skin: skins.roof }, far),
-      wood: surface({ ...shared, skin: skins.wood }, far),
+      paving: surface({ ...shared, skin: skins.paving, color: look.paving, damp: 0.6, moss }, far),
+      ashlar: surface({ ...shared, skin: skins.ashlar, color: look.ashlar, damp: 0.7, moss }, far),
+      slate: surface({ ...shared, skin: skins.slate, color: look.slate, damp: 0.5, envMapIntensity: shine * 1.26 }, far),
+      roof: surface({ ...shared, skin: skins.roof, color: look.roof, moss }, far),
+      wood: surface({ ...shared, skin: skins.wood, color: look.wood }, far),
       gold: surface({ ...shared, color: 0xd79c45, metalness: 1, roughness: 0.34, envMapIntensity: 2.6 }, far),
     };
 
-    // Floor
-    const slab = level.parts.find((p): p is BoxPart => p.look === 'floor' && p.kind === 'box')!;
-    const { x: w, z: d } = slab.size;
-    const y = slab.center.y + slab.size.y / 2;
-    const ground = new Chunk();
-    ground.sheet(slab.center.clone().setY(y), new Vector3(w / 2, 0, 0), new Vector3(0, 0, d / 2), UP, [new Vector3(1, 0, 0), new Vector3(0, 0, 1)], 40);
-    const floorLight = baker.floor(slab.center.x, slab.center.z, w, d, y);
-    layMist(slab.center.x, slab.center.z, w, d, floorLight.air);
-    const floor = new Mesh(ground.geometry(), surface({ ...shared, skin: skins.court, color: 0xc4c2ce, damp: 1, floor: { ...floorLight, x: slab.center.x, z: slab.center.z, w, d } }, far));
-    floor.receiveShadow = true;
-    floor.name = 'floor';
-    this.object.add(floor);
+    // Floor. A map with hills has none.
+    const slab = level.parts.find((p): p is BoxPart => p.look === 'floor' && p.kind === 'box');
+    if (slab) {
+      const { x: w, z: d } = slab.size;
+      const y = slab.center.y + slab.size.y / 2;
+      const ground = new Chunk();
+      ground.sheet(slab.center.clone().setY(y), new Vector3(w / 2, 0, 0), new Vector3(0, 0, d / 2), UP, [new Vector3(1, 0, 0), new Vector3(0, 0, 1)], 40);
+      const floorLight = baker.floor(slab.center.x, slab.center.z, w, d, y);
+      layMist(slab.center.x, slab.center.z, w, d, floorLight.air);
+      const floor = new Mesh(ground.geometry(), surface({ ...shared, skin: skins.court, color: 0xc4c2ce, damp: 1, floor: { ...floorLight, x: slab.center.x, z: slab.center.z, w, d } }, far));
+      floor.receiveShadow = true;
+      floor.name = 'floor';
+      this.object.add(floor);
+    }
 
     // Blocks
     for (const p of level.parts) {
@@ -515,6 +532,7 @@ export class Citadel {
     }
 
     for (const key of ['paving', 'ashlar', 'slate', 'roof', 'wood', 'gold'] as const) {
+      if (!c[key].tint.length) continue;
       const mesh = new Mesh(c[key].geometry(baker.vertex), materials[key]);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.name = `citadel_${key}`;
@@ -525,11 +543,18 @@ export class Citadel {
     const line = new Mesh(c.line.geometry(), new MeshBasicMaterial({ color: color(blue, 1.6) }));
     const core = new Mesh(c.core.geometry(), new MeshBasicMaterial({ color: color(0xffb35a, 5) }));
     const runes = new Mesh(c.runes.geometry(), runeMaterial(runeTexture(), 0x3f80ff, 2, 1.3));
-    const arrows = new Mesh(mergeGeometries(decals.arrow), runeMaterial(arrowTexture(), 0x4d90ff, 1.4, 0));
-    const circles = new Mesh(mergeGeometries(decals.circle), runeMaterial(circleTexture(), 0x3a74ff, 0.75, 0));
-    const windows = new Mesh(mergeGeometries(decals.window), new MeshBasicMaterial({ map: windowTexture(), color: color(0xffffff, 1.5), alphaTest: 0.5 }));
-    runes.renderOrder = arrows.renderOrder = circles.renderOrder = 1;
-    this.object.add(line, core, runes, arrows, circles, windows, halos(lights), banners(level.props.filter((p) => p.kind === 'banner')));
+    runes.renderOrder = 1;
+    this.object.add(line, core, runes);
+    for (const [list, picture, hex, power] of [[decals.arrow, arrowTexture, 0x4d90ff, 1.4], [decals.circle, circleTexture, 0x3a74ff, 0.75]] as const) {
+      if (!list.length) continue;
+      const mesh = new Mesh(mergeGeometries(list), runeMaterial(picture(), hex, power, 0));
+      mesh.renderOrder = 1;
+      this.object.add(mesh);
+    }
+    if (decals.window.length) this.object.add(new Mesh(mergeGeometries(decals.window), new MeshBasicMaterial({ map: windowTexture(), color: color(0xffffff, 1.5), alphaTest: 0.5 })));
+    if (lights.length) this.object.add(halos(lights));
+    const cloths = level.props.filter((p) => p.kind === 'banner');
+    if (cloths.length) this.object.add(banners(cloths));
     for (const l of level.labels) this.object.add(labelMesh(l, '#ffd9a0'));
   }
 

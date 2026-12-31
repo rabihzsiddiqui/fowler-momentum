@@ -1,4 +1,4 @@
-import GUI from 'lil-gui';
+import GUI, { type Controller } from 'lil-gui';
 import { C, applyChanges, changed, entries, resetConfig } from '../config';
 import { followFingers } from './sideways';
 
@@ -30,13 +30,17 @@ const titled = (group: string) => group[0].toUpperCase() + group.slice(1).replac
 
 export interface PanelHooks {
   view: Record<string, boolean | number>;
-  teleports: { name: string; go: () => void }[];
+  /** The maps to choose from by name, and the one she is on. */
+  maps: { names: string[]; now: string; go: (name: string) => void };
   actions: Record<string, () => void>;
 }
 
 /** Sliders for every value in config.ts, built from its table. Changes are kept in this browser. */
 export class DebugPanel {
   readonly gui: GUI;
+  private readonly places: GUI;
+  private readonly map: Controller;
+  private readonly chosen = { map: '' };
 
   constructor(hooks: PanelHooks) {
     this.gui = new GUI({ title: 'Tuning  ( ` )', width: 330 }).close();
@@ -52,8 +56,9 @@ export class DebugPanel {
       /* no saved tuning */
     }
 
-    const places = this.gui.addFolder('Go to').close();
-    for (const t of hooks.teleports) places.add({ go: t.go }, 'go').name(t.name);
+    this.chosen.map = hooks.maps.now;
+    this.map = this.gui.add(this.chosen, 'map', hooks.maps.names).name('Map  ( M )').onFinishChange((name: string) => hooks.maps.go(name));
+    this.places = this.gui.addFolder('Go to').close();
 
     const view = this.gui.addFolder('View and time').close();
     for (const [key, value] of Object.entries(hooks.view)) {
@@ -94,6 +99,14 @@ export class DebugPanel {
     } catch {
       /* storage can be blocked, the sliders still work */
     }
+  }
+
+  /** Another map, with places of its own to go to. */
+  moved(map: string, places: { name: string; go: () => void }[]): void {
+    this.chosen.map = map;
+    this.map.updateDisplay();
+    for (const c of [...this.places.controllers]) c.destroy();
+    for (const p of places) this.places.add({ go: p.go }, 'go').name(p.name);
   }
 
   get open(): boolean {

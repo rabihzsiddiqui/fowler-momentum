@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { C } from '../config';
 import { TAU, lerp, smoothstep } from '../core/math';
-import { MOONLIGHT } from '../render/night';
+import { LIGHT } from '../render/mood';
 import { PARTS, ROWS, along } from './capeCut';
 import { type CapeMesh, TALL, WIDE } from './capeMesh';
 import type { Wings } from './wings';
@@ -211,10 +211,10 @@ export class WingMesh {
     const barbs = { value: featherTexture() };
     material.onBeforeCompile = (s) => {
       moves(s);
-      Object.assign(s.uniforms, { glow: this.glow, barbs });
+      Object.assign(s.uniforms, { glow: this.glow, barbs, towards: { value: LIGHT } });
       const maps = ['Map', 'NormalMap', 'EmissiveMap', 'RoughnessMap', 'MetalnessMap', 'AoMap'];
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float light;\nattribute vec3 tint;\nvarying vec2 vFeather;\nvarying vec3 vTint;\nvarying vec2 vLook;')
+        .replace('#include <common>', '#include <common>\nattribute float light;\nattribute vec3 tint;\nvarying vec2 vFeather;\nvarying vec3 vTint;\nvarying vec2 vLook;\nuniform vec3 towards;')
         .replace('#include <uv_vertex>', `#include <uv_vertex>
           vFeather = uv;
           vTint = tint * light;
@@ -223,7 +223,7 @@ export class WingMesh {
         // Feathers lie too close together to shade each other cleanly. They rise out of every shadow as they open.
         .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
           #ifdef USE_SHADOWMAP
-            worldPosition.xyz += vec3(${MOONLIGHT.toArray().map((v) => v.toFixed(5)).join(', ')}) * 30.0 * vWing * vWing;
+            worldPosition.xyz += towards * 30.0 * vWing * vWing;
           #endif`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vFeather;\nvarying vec3 vTint;\nvarying vec2 vLook;\nvarying float vWing, vShade;\nuniform vec3 glow;\nuniform sampler2D barbs;')

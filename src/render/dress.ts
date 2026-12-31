@@ -1,6 +1,6 @@
 import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, type Material, type Mesh, MeshStandardMaterial, type Object3D, RepeatWrapping, ShaderChunk, Vector3 } from 'three';
 import { C } from '../config';
-import { MOONLIGHT } from './night';
+import type { Mood } from './mood';
 
 /*
  * What Kestrel, her opponents and their weapons get on top of their own materials: a thin edge of cold light that lifts them
@@ -12,14 +12,12 @@ import { MOONLIGHT } from './night';
 const RIM = { value: new Color() };
 const FILL = { value: new Color() };
 const WEAVE = { value: 1 };
-const FROM = new Vector3(-MOONLIGHT.x, 0.45, -MOONLIGHT.z).normalize();
+const FROM = { value: new Vector3() };
 
-const COLD = new Color(0.16, 0.26, 0.7);
-const WARM = new Color(0xffdcc4);
-
-export function lightFigures(): void {
-  RIM.value.copy(COLD).multiplyScalar(C.shading.rim);
-  FILL.value.copy(WARM).multiplyScalar(C.shading.fill);
+export function lightFigures({ rim, fill, light }: Mood): void {
+  RIM.value.copy(rim).multiplyScalar(C.shading.rim);
+  FILL.value.copy(fill).multiplyScalar(C.shading.fill);
+  FROM.value.set(-light.x, 0.45, -light.z).normalize();
   WEAVE.value = C.shading.weave;
 }
 
@@ -83,17 +81,17 @@ function add(m: MeshStandardMaterial, rim: number, repeat: number): void {
   const woven = repeat > 0 && m.normalMap !== null;
   m.onBeforeCompile = (s, renderer) => {
     before.call(m, s, renderer);
-    Object.assign(s.uniforms, { rimColor: RIM, fillColor: FILL, rimShare: { value: rim } });
+    Object.assign(s.uniforms, { rimColor: RIM, fillColor: FILL, fillFrom: FROM, rimShare: { value: rim } });
     let f = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform vec3 rimColor, fillColor;
+        uniform vec3 rimColor, fillColor, fillFrom;
         uniform float rimShare;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float rimEdge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
         totalEmissiveRadiance += rimColor * rimEdge * rimEdge * rimEdge * rimShare;`)
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
         IncidentLight fillLight;
-        fillLight.direction = mat3(viewMatrix) * vec3(${FROM.toArray().map((v) => v.toFixed(5)).join(', ')});
+        fillLight.direction = mat3(viewMatrix) * fillFrom;
         fillLight.color = fillColor;
         fillLight.visible = true;
         RE_Direct(fillLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);`);

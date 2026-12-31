@@ -2,7 +2,6 @@ import {
   DepthTexture, HalfFloatType, LinearFilter, type Object3D, type PerspectiveCamera, type Scene, ShaderMaterial, Vector2, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { C } from '../config';
 import { HOT, type Shimmer } from './shimmer';
 
 const VERTEX = 'varying vec2 p; void main() { p = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -103,13 +102,13 @@ export class Post {
     this.quad.render(renderer);
   }
 
-  render(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, shimmer: Shimmer): void {
+  render(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, shimmer: Shimmer, look: { bloom: number; bloomFrom: number; vignette: number }): void {
     renderer.setRenderTarget(this.scene);
     renderer.render(scene, camera);
     const { down, up, last } = this;
-    if (C.look.bloom > 0) {
+    if (look.bloom > 0) {
       let from = this.scene;
-      down.uniforms.from.value = C.look.bloomFrom;
+      down.uniforms.from.value = look.bloomFrom;
       for (let i = 0; i < LEVELS; i++) {
         down.uniforms.first.value = i === 0;
         down.uniforms.map.value = from.texture;
@@ -127,8 +126,8 @@ export class Post {
     }
     last.uniforms.map.value = this.scene.texture;
     last.uniforms.glow.value = this.back[0].texture;
-    last.uniforms.bloom.value = C.look.bloom;
-    last.uniforms.vignette.value = C.look.vignette;
+    last.uniforms.bloom.value = look.bloom;
+    last.uniforms.vignette.value = look.vignette;
     last.uniforms.seed.value = (last.uniforms.seed.value + 5.588) % 64;
     const { uniforms: u } = last;
     u.hotSpots.value = shimmer.spots;

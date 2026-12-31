@@ -47,7 +47,7 @@ const vaultsAt = pencil.go(60);
 export const VAULT_RADIUS = 30;
 const roofsAt = pencil.bend(VAULT_RADIUS, 90);
 const gapsAt = pencil.go(43);
-const span = DECKS.reduce((a, b) => a + b) + GAPS.reduce((a, b) => a + b);
+const span = [...DECKS, ...GAPS].reduce((a: number, b) => a + b, 0);
 const knoll = pencil.bend(GAP_RADIUS, span / GAP_RADIUS / RAD);
 const edge = pencil.go(3);
 const across = pencil.go(12);

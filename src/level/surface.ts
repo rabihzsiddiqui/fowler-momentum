@@ -2,7 +2,7 @@ import {
   Color, DepthTexture, FloatType, LessEqualCompare, LinearFilter, Matrix4, MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, type Object3D,
   OrthographicCamera, Scene, ShaderChunk, type Texture, Vector2, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
-import { MOONLIGHT } from '../render/night';
+import { LIGHT } from '../render/mood';
 import { CREST } from './relief';
 import { REACHED, SOLID } from './solid';
 import { type Skin, weatherMap } from './textures';
@@ -20,13 +20,14 @@ export class FarShadow {
     depth.minFilter = depth.magFilter = LinearFilter;
     this.target = new WebGLRenderTarget(size, size, { depthTexture: depth });
     this.map.value = depth;
-    this.camera.position.set(8, 0, 0).addScaledVector(MOONLIGHT, 170);
-    this.camera.lookAt(8, 0, 0);
-    this.camera.updateMatrixWorld();
-    this.matrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(this.camera.projectionMatrix).multiply(this.camera.matrixWorldInverse);
   }
 
-  draw(renderer: WebGLRenderer, objects: Object3D[]): void {
+  /** Draws the shadow of a map that has its middle at `x`, `z`, with the light it has now. */
+  draw(renderer: WebGLRenderer, objects: Object3D[], x: number, z: number): void {
+    this.camera.position.set(x, 0, z).addScaledVector(LIGHT, 170);
+    this.camera.lookAt(x, 0, z);
+    this.camera.updateMatrixWorld();
+    this.matrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(this.camera.projectionMatrix).multiply(this.camera.matrixWorldInverse);
     const scene = new Scene();
     scene.overrideMaterial = new MeshBasicMaterial({ side: 2 });
     const parents = objects.map((o) => o.parent);
@@ -55,6 +56,8 @@ export interface SurfaceOptions extends MeshStandardMaterialParameters {
   skin?: Skin;
   /** How wet the stone gets where water gathers, 0 to 1. */
   damp?: number;
+  /** How overgrown it is, 0 to 1. */
+  moss?: number;
   /** Leaves the joints flat, for surfaces nobody comes close to. */
   shallow?: boolean;
   /** For rocks and towers out of reach, which have no baked light and no shadow. */
@@ -180,7 +183,7 @@ const LIGHTS = () => ShaderChunk.lights_fragment_begin
 
 /** Stone, metal and wood of the citadel: moonlight with shadows, baked lamps, baked dark corners, depth, stains and damp. */
 export function surface(o: SurfaceOptions, far: FarShadow): MeshStandardMaterial {
-  const { skin, damp = 0, shallow = false, bare = false, floor, ...rest } = o;
+  const { skin, damp = 0, moss = 0, shallow = false, bare = false, floor, ...rest } = o;
   const m = new MeshStandardMaterial({
     ...(skin && { map: skin.map, normalMap: skin.normal, roughnessMap: skin.detail, normalScale: new Vector2(STEEP, STEEP), metalness: 1 }), roughness: 1, ...rest,
   });
@@ -241,7 +244,10 @@ export function surface(o: SurfaceOptions, far: FarShadow): MeshStandardMaterial
           pool = smoothstep(0.9, 0.995, up) * smoothstep(0.025 - shore * 0.5, 0.025 + shore * 0.5, deep) * damp;
           wet = max(wet, (1.0 - up) * smoothstep(1.5, 0.0, vWorld.y + (streak - 0.5) * 3.0)) * damp;
           diffuseColor.rgb *= 1.0 - max(0.38 * wet, 0.62 * pool);
-        #endif`)
+${moss ? `          // Moss and lichen, in the joints first and then over whole stones.
+          float grown = ${moss.toFixed(2)} * smoothstep(0.5, 0.78, stain * 0.55 + streak * 0.35 + (0.86 - texel.a) * 0.55 + max(0.0, up) * 0.05);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.105, 0.028) * (0.5 + streak), grown);
+` : ''}        #endif`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness;
         #ifdef USE_MAP
           roughnessFactor *= texel.g;
@@ -270,7 +276,7 @@ export function surface(o: SurfaceOptions, far: FarShadow): MeshStandardMaterial
         reflectedLight.directSpecular *= mix(1.0, open, 0.35);`);
   };
   // Materials with the same patch may share a program, others may not.
-  m.customProgramCacheKey = () => `stone ${damp} ${floor ? 'floor' : ''}${bare ? 'bare' : ''}`;
+  m.customProgramCacheKey = () => `stone ${damp} ${moss} ${floor ? 'floor' : ''}${bare ? 'bare' : ''}`;
   return m;
 }
 

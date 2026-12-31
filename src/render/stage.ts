@@ -5,39 +5,37 @@ import { C } from '../config';
 import { damp } from '../core/math';
 import type { Lamp } from '../level/builder';
 import { FarShadow, STONE } from '../level/surface';
+import { DaySky } from './day';
 import { lightFigures } from './dress';
 import { MIST, MIST_TONE, brewFog, lookThrough } from './mist';
-import { MOONLIGHT, Sky } from './night';
+import { LIGHT, type Mood, NIGHT, setAir } from './mood';
+import { NightSky, type Sky } from './night';
 import { Post } from './post';
 import { Shimmer } from './shimmer';
 import { brewSpellLight } from './spellLight';
 
-/** What the moonlit ground throws back up, and the mist in the moonlight. */
-const BOUNCE = 0x5c6288;
-const MOONLIT = new Color(0.1, 0.125, 0.3);
-
-/** What polished metal finds in the night besides the sky. */
-const GLOWS = [
-  { color: 0xccd6f5, much: 9, at: MOONLIGHT, size: 1.3 },
-  { color: 0xffc58a, much: 4.5, at: new Vector3(6, 2, -6), size: 1.7 },
-  { color: 0x7a55ff, much: 2.5, at: new Vector3(-7, 0, -5), size: 1.45 },
-];
-
 /** Lamps that really shine at the same time. The stone has all of them baked in, these are for her and her opponents. */
 const REAL = 3;
 
-/** Renderer, moon, sky and lamps. Knows nothing about the game. */
+/** The sky of a mood, and what it looks like in stone and in polished metal. */
+interface Heaven {
+  sky: Sky;
+  stone: Texture;
+  metal: Texture;
+}
+
+/** Renderer, moon or sun, sky and lamps. Knows nothing about the game. */
 export class Stage {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
-  readonly moon = new DirectionalLight(0xb4c8ff, 3);
-  /** What polished stone and metal of the citadel reflect: the night around them. */
-  readonly nightEnv: Texture;
+  /** The moon, or by day the sun. */
+  readonly beam = new DirectionalLight(0xffffff, 3);
+  mood: Mood = NIGHT;
   readonly farShadow: FarShadow;
   lamps: readonly Lamp[] = [];
-  private readonly ambient = new HemisphereLight(0x6f8be0, 0x2f2a4a, 1);
+  private readonly ambient = new HemisphereLight(0xffffff, 0xffffff, 1);
   private readonly real = Array.from({ length: REAL }, () => ({ light: new PointLight(0xffffff, 0, 1, 2), lamp: null as Lamp | null }));
-  private readonly sky = new Sky();
+  private readonly heavens = new Map<Mood, Heaven>();
   readonly shimmer = new Shimmer();
   private readonly post = new Post();
   private readonly size = { w: 1, h: 1 };
@@ -64,26 +62,13 @@ export class Stage {
     // The baked shadows and reflections are lost with the graphics context. Best lap and tuning are saved.
     canvas.addEventListener('webglcontextrestored', () => location.reload());
 
-    const pmrem = new PMREMGenerator(renderer);
-    const outside = new Scene();
-    outside.add(this.sky.object);
-    this.nightEnv = pmrem.fromScene(outside, 0.02).texture;
-    // Her gold and her blades need something bright to reflect, so they also get a larger moon, a fire and a violet glow.
-    for (const { color, much, at, size } of GLOWS) {
-      const ball = new Mesh(new SphereGeometry(size, 12, 8), new MeshBasicMaterial({ color: new Color(color).multiplyScalar(much) }));
-      ball.position.copy(at).setLength(8);
-      outside.add(ball);
-    }
-    scene.environment = pmrem.fromScene(outside, 0.01).texture;
-    pmrem.dispose();
     this.farShadow = new FarShadow(Math.min(4096, renderer.capabilities.maxTextureSize));
 
     scene.background = new Color(0x000000);
     scene.fog = new Fog(0xffffff, 30, 200);
-    scene.add(this.sky.object);
 
-    const s = this.moon.shadow;
-    this.moon.castShadow = true;
+    const s = this.beam.shadow;
+    this.beam.castShadow = true;
     s.mapSize.set(2048, 2048);
     s.camera.near = 1;
     s.camera.far = 90;
@@ -91,7 +76,52 @@ export class Stage {
     s.camera.right = s.camera.top = 14;
     s.bias = -0.0002;
     s.normalBias = 0.03;
-    scene.add(this.moon, this.moon.target, this.ambient, ...this.real.map((r) => r.light));
+    scene.add(this.beam, this.beam.target, this.ambient, ...this.real.map((r) => r.light));
+    this.setMood(NIGHT);
+  }
+
+  /** What polished stone and metal of a map reflect: the sky around them. */
+  get skyEnv(): Texture {
+    return this.heaven.stone;
+  }
+
+  private get heaven(): Heaven {
+    const { mood } = this;
+    let h = this.heavens.get(mood);
+    if (h) return h;
+    const sky = mood.day ? new DaySky() : new NightSky();
+    const pmrem = new PMREMGenerator(this.renderer);
+    const outside = new Scene();
+    outside.add(sky.object);
+    const stone = pmrem.fromScene(outside, 0.02).texture;
+    // Her gold and her blades need something bright to reflect, so they also get a larger moon or sun, and glows around it.
+    const balls = mood.glints.map(({ color, much, at, size }) => {
+      const ball = new Mesh(new SphereGeometry(size, 12, 8), new MeshBasicMaterial({ color: new Color(color).multiplyScalar(much) }));
+      ball.position.copy(at).setLength(8);
+      return ball;
+    });
+    outside.add(...balls);
+    h = { sky, stone, metal: pmrem.fromScene(outside, 0.01).texture };
+    pmrem.dispose();
+    for (const { geometry, material } of balls) {
+      geometry.dispose();
+      material.dispose();
+    }
+    this.heavens.set(mood, h);
+    return h;
+  }
+
+  /** Night or day, for everything that is drawn from now on. */
+  setMood(mood: Mood): void {
+    const before = this.heavens.get(this.mood)?.sky.object;
+    if (before) this.scene.remove(before);
+    this.mood = mood;
+    setAir(mood);
+    this.beam.color.copy(mood.key);
+    this.ambient.color.copy(mood.above);
+    this.ambient.groundColor.copy(mood.below);
+    this.scene.add(this.heaven.sky.object);
+    this.scene.environment = this.heaven.metal;
   }
 
   resize(w: number, h: number): void {
@@ -106,14 +136,14 @@ export class Stage {
 
   /** Keeps the shadow box around her, snapped to whole texels so shadows do not shimmer. */
   private followShadow(p: Vector3): void {
-    const texel = 28 / this.moon.shadow.mapSize.x;
+    const texel = 28 / this.beam.shadow.mapSize.x;
     const snap = (v: number) => Math.round(v / texel) * texel;
-    this.moon.target.position.set(snap(p.x), snap(p.y), snap(p.z));
-    this.moon.position.copy(this.moon.target.position).addScaledVector(MOONLIGHT, 45);
+    this.beam.target.position.set(snap(p.x), snap(p.y), snap(p.z));
+    this.beam.position.copy(this.beam.target.position).addScaledVector(LIGHT, 45);
   }
 
   /** Hands the few real lights to the lamps next to her. They fade over, so nobody sees them move. */
-  private light(p: Vector3, dt: number): void {
+  private light(p: Vector3, lamps: number, dt: number): void {
     const near = this.lamps
       .map((lamp) => ({ lamp, d: lamp.at.distanceTo(p) }))
       .filter((n) => n.d < n.lamp.reach * 1.2)
@@ -122,7 +152,7 @@ export class Stage {
       .map((n) => n.lamp);
     for (const r of this.real) {
       const keep = r.lamp !== null && near.includes(r.lamp);
-      const aim = keep ? r.lamp!.power * 9 * C.look.lamps : 0;
+      const aim = keep ? r.lamp!.power * 9 * lamps : 0;
       r.light.intensity = MathUtils.lerp(r.light.intensity, aim, damp(0.08, dt));
       if (keep || r.light.intensity > 0.02) continue;
       const next = near.find((l) => !this.real.some((o) => o.lamp === l));
@@ -178,29 +208,31 @@ export class Stage {
   }
 
   render(camera: PerspectiveCamera, around: Vector3, dt: number, raw: number): void {
-    const { look } = C;
+    const { mood } = this;
+    const look = mood.day ? C.day : C.look;
+    const mist = mood.day ? 0 : C.mist.amount;
     this.pace(raw);
-    if (Math.abs(this.ratio - Math.min(devicePixelRatio, look.sharpness) * this.quality) > 1e-3) this.resize(this.size.w, this.size.h);
+    if (Math.abs(this.ratio - Math.min(devicePixelRatio, C.look.sharpness) * this.quality) > 1e-3) this.resize(this.size.w, this.size.h);
     this.renderer.toneMappingExposure = look.exposure;
-    this.moon.intensity = look.moon;
+    this.beam.intensity = mood.day ? C.day.sun : C.look.moon;
     this.ambient.intensity = look.sky;
     this.scene.environmentIntensity = look.shine;
     STONE.lamps.value = look.lamps;
     STONE.depth.value = C.shading.full ? C.stone.depth : 0;
     lookThrough(C.shading.full);
-    STONE.damp.value = C.stone.damp;
-    STONE.bounce.value.set(BOUNCE).multiplyScalar(C.stone.bounce);
-    MIST.set(C.mist.amount, C.mist.height, C.mist.cover, MIST.w + dt);
-    MIST_TONE.set(MOONLIT.r * C.mist.light, MOONLIT.g * C.mist.light, MOONLIT.b * C.mist.light, C.mist.lamps * look.lamps);
-    lightFigures();
+    STONE.damp.value = mood.day ? 0 : C.stone.damp;
+    STONE.bounce.value.copy(mood.bounce).multiplyScalar(C.stone.bounce);
+    MIST.set(mist, C.mist.height, C.mist.cover, MIST.w + dt);
+    MIST_TONE.set(mood.mist.r * C.mist.light, mood.mist.g * C.mist.light, mood.mist.b * C.mist.light, C.mist.lamps * look.lamps);
+    lightFigures(mood);
     const fog = this.scene.fog as Fog;
     fog.near = look.fogFrom;
     fog.far = look.fogDepth;
     this.followShadow(around);
-    this.light(around, dt);
-    this.sky.update(dt);
+    this.light(around, look.lamps, dt);
+    this.heaven.sky.update(dt);
     this.renderer.info.reset();
     this.shimmer.update(camera, this.lamps, dt);
-    this.post.render(this.renderer, this.scene, camera, this.shimmer);
+    this.post.render(this.renderer, this.scene, camera, this.shimmer, look);
   }
 }

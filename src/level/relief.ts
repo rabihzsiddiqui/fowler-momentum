@@ -4,7 +4,7 @@
  * The same way as in Peak Fowler. Knows nothing about the browser, so it can run in a worker.
  */
 
-export type ReliefKind = 'ashlar' | 'paving' | 'court' | 'slate' | 'roof' | 'wood' | 'rock';
+export type ReliefKind = 'ashlar' | 'paving' | 'court' | 'slate' | 'roof' | 'wood' | 'rock' | 'turf' | 'trail';
 
 export interface Relief {
   size: number;
@@ -25,6 +25,8 @@ export const RELIEFS: Record<ReliefKind, { span: number; size: number }> = {
   roof: { span: 4, size: 512 },
   wood: { span: 2, size: 512 },
   rock: { span: 4, size: 512 },
+  turf: { span: 3, size: 512 },
+  trail: { span: 3, size: 512 },
 };
 
 const clamp = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -346,6 +348,64 @@ function rock(size: number): Shape {
   return s;
 }
 
+/** Short grass between the blades that stand up: matted tufts, with a little soil showing. */
+function turf(size: number): Shape {
+  const s = blank(size);
+  const broad = blotches(size, 7, 7, 4, 311);
+  const tufts = blotches(size, 34, 34, 2, 313);
+  const lying = blotches(size, 128, 40, 2, 317);
+  const across = blotches(size, 40, 128, 2, 331);
+  for (let i = 0; i < s.height.length; i++) {
+    const strand = broad[i] > 0.5 ? lying[i] : across[i];
+    const tuft = smooth(0.3, 0.7, tufts[i] * 0.7 + broad[i] * 0.3);
+    s.height[i] = tuft * 0.03 + (strand - 0.5) * 0.02;
+    const soil = smooth(0.42, 0.3, tufts[i] * 0.6 + broad[i] * 0.4);
+    const light = 0.3 + 0.34 * tuft + (strand - 0.5) * 0.4;
+    s.red[i] = mix(light * mix(0.78, 1.04, broad[i]), 0.27, soil);
+    s.green[i] = mix(light, 0.2, soil);
+    s.blue[i] = mix(light * 0.42, 0.13, soil);
+    s.rough[i] = 0.95;
+  }
+  return s;
+}
+
+/** Trodden earth with pebbles pressed into it. */
+function trail(size: number, span: number): Shape {
+  const s = blank(size);
+  const random = scatter(401);
+  const broad = blotches(size, 5, 5, 5, 409);
+  const fine = blotches(size, 80, 80, 3, 419);
+  const wrap = size - 1;
+  const metre = size / span;
+  for (let i = 0; i < s.height.length; i++) {
+    const light = 0.44 + (broad[i] - 0.5) * 0.26 + (fine[i] - 0.5) * 0.2;
+    s.height[i] = (broad[i] - 0.5) * 0.03 + (fine[i] - 0.5) * 0.008;
+    s.red[i] = light * 1.12;
+    s.green[i] = light * 0.9;
+    s.blue[i] = light * 0.66;
+    s.rough[i] = 0.93;
+  }
+  for (let k = 0; k < 520; k++) {
+    const [cx, cy, r, tone, turned] = [random() * size, random() * size, (0.008 + 0.034 * random() ** 3) * metre, 0.42 + random() * 0.26, random() * Math.PI];
+    const flat = 0.6 + random() * 0.4;
+    for (let y = Math.floor(cy - r); y <= cy + r; y++) {
+      for (let x = Math.floor(cx - r); x <= cx + r; x++) {
+        const [u, v] = [(x - cx) * Math.cos(turned) + (y - cy) * Math.sin(turned), ((y - cy) * Math.cos(turned) - (x - cx) * Math.sin(turned)) / flat];
+        const d = Math.hypot(u, v) / r;
+        if (d > 1) continue;
+        const i = (y & wrap) * size + (x & wrap);
+        const on = smooth(1, 0.8, d);
+        s.height[i] = mix(s.height[i], (r / metre) * 0.45 * Math.sqrt(1 - d * d) + 0.004, on);
+        s.red[i] = mix(s.red[i], tone * 1.02, on);
+        s.green[i] = mix(s.green[i], tone * 0.97, on);
+        s.blue[i] = mix(s.blue[i], tone * 0.86, on);
+        s.rough[i] = 0.8;
+      }
+    }
+  }
+  return s;
+}
+
 /** The average over a square around each point, joining up at the edges. */
 function averaged(from: Float32Array, size: number, reach: number): Float32Array {
   const wrap = size - 1;
@@ -426,6 +486,8 @@ export function relief(kind: ReliefKind, size = RELIEFS[kind].size): Relief {
   const { span } = RELIEFS[kind];
   if (kind === 'wood') return pictures(planks(size, span), span, 0.05);
   if (kind === 'roof') return pictures(shingles(size, span), span, 0.05);
+  if (kind === 'turf') return pictures(turf(size), span, 0.08);
+  if (kind === 'trail') return pictures(trail(size, span), span, 0.06);
   if (kind === 'rock') return pictures(rock(size), span, 0.4);
   return pictures(masonry(size, span, STONE[kind]), span, 0.05);
 }

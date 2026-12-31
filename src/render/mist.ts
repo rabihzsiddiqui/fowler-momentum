@@ -2,7 +2,7 @@ import {
   DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, RedFormat, RepeatWrapping, ShaderChunk, ShaderLib, type Texture, Vector4,
 } from 'three';
 import { blotches } from '../level/relief';
-import { AIR, MOON, vec } from './night';
+import { AIR, airUniforms } from './mood';
 
 /*
  * The night air has two parts: a haze that hides whatever is far off, and a mist that lies along the ground of the island.
@@ -34,19 +34,25 @@ const PLACES = shared(new Vector4(LOOKS.full));
 export const lookThrough = (full: boolean): void => void (PLACES.x = full ? LOOKS.full : LOOKS.light);
 /** The ground it lies on: lowest and highest corner along x and z. */
 const AREA = shared(new Vector4());
+/** The light of all lamps on that ground, and in alpha how much of the sky shows there. */
+const LAMPS = shared(new DataTexture(new Uint16Array(4), 1, 1, RGBAFormat, HalfFloatType));
+LAMPS.minFilter = LAMPS.magFilter = LinearFilter;
 const wisps = shared(new DataTexture(new Uint8Array(1), 1, 1, RedFormat));
 Object.assign(wisps, { wrapS: RepeatWrapping, wrapT: RepeatWrapping, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, generateMipmaps: true, unpackAlignment: 1 });
 
 const uniforms = {
   stirredMist: { value: STIRRED }, stirredArea: { value: STIRRED_AREA }, mistAir: { value: MIST }, mistTone: { value: MIST_TONE }, mistPlaces: { value: PLACES },
-  mistArea: { value: AREA }, mistWisps: { value: wisps }, mistLamps: { value: wisps as Texture },
+  mistArea: { value: AREA }, mistWisps: { value: wisps }, mistLamps: { value: LAMPS },
+  ...airUniforms,
 };
 
 /** Lays the mist on a rectangle of ground. `lamps` is the light of all lamps on it, and in alpha how much of the sky shows there. Call it before anything is drawn. */
-export function layMist(x: number, z: number, w: number, d: number, lamps: Texture): void {
+export function layMist(x: number, z: number, w: number, d: number, lamps: DataTexture): void {
   AREA.set(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
-  uniforms.mistLamps.value = shared(lamps);
-  for (const lib of Object.values(ShaderLib)) if (lib.uniforms.fogColor) Object.assign(lib.uniforms, uniforms);
+  // Materials hold on to the texture itself, so only what is in it changes.
+  LAMPS.dispose();
+  LAMPS.image = lamps.image;
+  LAMPS.needsUpdate = true;
 }
 
 /** GLSL: what the mist adds to something that lies `way` from the eye. The colour in rgb, and how much of the thing it covers in a. */
@@ -100,7 +106,7 @@ vec4 groundMist(vec3 way) {
   open = smoothstep(0.05, 0.7, open / max(0.001, thick));
   thick *= broad / mistPlaces.x * (0.3 + 0.7 * open);
   // Thick wisps catch the light, so that the gaps between them stand out.
-  float towards = max(0.0, dot(way / sight, ${vec(MOON)}));
+  float towards = max(0.0, dot(way / sight, airDisc));
   vec3 color = mistTone.rgb * (0.12 + 0.88 * open) * (1.0 + 0.45 * smoothstep(0.4, 1.8, thick)) * (1.0 + 0.9 * towards * towards * towards) + lamps * mistTone.a;
   return vec4(color, (1.0 - exp(-lying * thick * mistAir.x)) * mistAir.z);
 }`;

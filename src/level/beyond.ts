@@ -3,7 +3,7 @@ import {
   RepeatWrapping, ShaderMaterial, type Vector3,
 } from 'three';
 import { C } from '../config';
-import { AIR, MOON, vec } from '../render/night';
+import { AIR, airUniforms } from '../render/mood';
 import { blotches, scatter } from './relief';
 
 /*
@@ -36,20 +36,21 @@ export class Beyond {
   readonly object = new Group();
   private readonly time = { value: 0 };
   private readonly much = { value: 1 };
-  private readonly fog: Mesh;
+  private readonly fog: Mesh | null;
   private readonly birds: Mesh;
 
   /** `towers` are the tops of the towers that birds circle. */
-  constructor(home: Vector3, towers: readonly Vector3[]) {
-    this.fog = this.banks(home);
+  constructor(home: Vector3, towers: readonly Vector3[], foggy = true) {
+    this.fog = foggy ? this.banks(home) : null;
     this.birds = this.flock(towers);
-    this.object.add(this.fog, this.birds);
+    if (this.fog) this.object.add(this.fog);
+    this.object.add(this.birds);
   }
 
   update(dt: number): void {
     this.time.value += dt;
     this.much.value = C.beyond.banks;
-    this.fog.visible = C.beyond.banks > 0;
+    if (this.fog) this.fog.visible = C.beyond.banks > 0;
     this.birds.visible = C.beyond.birds;
   }
 
@@ -80,7 +81,7 @@ export class Beyond {
       side: DoubleSide,
       transparent: true,
       depthWrite: false,
-      uniforms: { time: this.time, much: this.much, puffs: { value: puffs() } },
+      uniforms: { time: this.time, much: this.much, puffs: { value: puffs() }, ...airUniforms },
       vertexShader: `
         attribute vec2 place, look; varying vec2 at, how; varying vec3 d;
         void main() { at = place; how = look; d = position - cameraPosition; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
@@ -94,7 +95,7 @@ export class Beyond {
           float cloud = broad * 0.65 + fine * 0.35;
           // Thick at the foot, and torn along the top.
           float thick = smoothstep(0.0, 0.5, 1.0 - at.y + (cloud - 0.5) * 1.9 - 0.22) * (1.0 - smoothstep(0.7, 1.0, at.y));
-          float moon = pow(max(0.0, dot(normalize(d.xz), normalize(${vec(MOON)}.xz))), 3.0);
+          float moon = pow(max(0.0, dot(normalize(d.xz), normalize(airDisc.xz))), 3.0);
           vec3 c = airColor(d) * (0.72 + (0.35 + 0.7 * moon) * smoothstep(0.3, 0.75, cloud));
           gl_FragColor = vec4(c, clamp(thick * how.x * much, 0.0, 1.0));
           #include <colorspace_fragment>
@@ -126,7 +127,7 @@ export class Beyond {
     g.instanceCount = BIRDS;
     const mesh = new Mesh(g, new ShaderMaterial({
       side: DoubleSide,
-      uniforms: { time: this.time },
+      uniforms: { time: this.time, ...airUniforms },
       vertexShader: `
         uniform float time; attribute vec3 middle; attribute vec4 path; varying vec3 d;
         void main() {
