@@ -242,7 +242,8 @@
 }
 @keyframes flash {
   from {
-    fill: #fff;
+    /* Written like the mixed colour it fades to. Chrome goes from #fff to that through yellow and red. */
+    fill: color(srgb 1 1 1);
   }
 }
 #hud strong {

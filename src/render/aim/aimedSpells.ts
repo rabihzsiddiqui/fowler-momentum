@@ -27,11 +27,11 @@ const JOINS = 3.5;
 /** How far the light flies where a Bolt lands (m): a quick one on stone and on somebody, from no charge to a full one, a gold one, and a Ray. */
 const SPLASH = { quick: 0.36, struck: 0.24, least: 0.35, full: 1.15, gold: 1.6, ray: 0.7 };
 
-// What each of them throws on the stone around it.
+// What each of them throws on the stone around it. In her hand it is less than in Peak Fowler, because here she stands in that light herself.
 const FLYING = { quick: { strength: 10, reach: 6 }, full: { strength: 24, reach: 9 }, gold: { strength: 42, reach: 12 }, ember: { strength: 16, reach: 7.5 } };
 const LANDED = { quick: { strength: 17, reach: 7 }, full: { strength: 42, reach: 11 }, gold: { strength: 80, reach: 15 }, ember: { strength: 90, reach: 14, seconds: 0.55 } };
 const RAY: Record<'beam' | 'mark', Flash> = { beam: { strength: 26, reach: 8, seconds: 0.32 }, mark: { strength: 42, reach: 10, seconds: 0.4 } };
-const WAITING: Record<SpellKind, Shine> = { bolt: { strength: 8, reach: 6, soft: 1.2 }, ember: { strength: 22, reach: 7, soft: 1.2 }, ray: { strength: 8, reach: 6, soft: 1.2 } };
+const WAITING: Record<SpellKind, Shine> = { bolt: { strength: 8, reach: 6, soft: 1.2 }, ember: { strength: 11, reach: 7, soft: 1.2 }, ray: { strength: 8, reach: 6, soft: 1.2 } };
 const FULL: Shine = { strength: 14, reach: 8.5, soft: 0.8 };
 const GOLDEN: Shine = { strength: 25, reach: 11, soft: 0.8 };
 /** Fire lights up what is around it a little more golden than it is, or blue stone would look pink. */
