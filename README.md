@@ -408,14 +408,15 @@ How it is built:
 | Sound | When |
 |---|---|
 | `swing`, `swing-sword` | Janah and Janahayn through the air. Plain wind, deeper and longer for finishers and heavies |
-| `step` | A slim heel on stone: a sharp click, then the sole. It follows her real foot contacts, on walls too, and is harder in a sprint. Landings have both heels in them, and no step right after |
+| `step` | A slim heel on stone: a sharp, thin click, then the sole. It follows her real foot contacts, on walls too. Landings have both heels in them, and no step right after |
 | `skid`, `slide` | Boots lose their hold at the start of a slide and in a hard turn, then cloth over stone for as long as she slides |
 | `wind` | Silent at a run, there in a sprint, loudest in a long fall |
 | `flap` | The beat of her wings that throws her up |
 
-- **Heels**: real ones, from USC's Red Library on [archive.org](https://archive.org/details/Red_Library_Footsteps_1) (public domain, CC0). The click is a high heel, the hard tip and the weight under it are a dancer's shoes. The middle, 350 to 1300 Hz, stays 5 to 9 dB below the click: a version where it was 14 dB above sounded like an empty cardboard tube. Everything she walks on is hard, so there is one sound for all of it.
+- **Heels**: real ones, from USC's Red Library on [archive.org](https://archive.org/details/Red_Library_Footsteps_1) (public domain, CC0). The click is a high heel, the hard tip and the weight under it are a dancer's shoes. The middle, 350 to 1300 Hz, stays well below the click: a version where it was 14 dB above sounded like an empty cardboard tube. Of three mixes Rabih chose the thinnest. Everything she walks on is hard, so there is one sound for all of it.
+- **How hard she steps**: every step is measured, from how fast that foot comes down and how fast she goes. Creeping is about a quarter as loud as a run, a sprint one and a half times. In attacks the foot alone decides: opening strikes shuffle, the finisher stamps.
 - **Nothing rings**: Rabih heard a glass on every swing of a blade. That was a bright tone on the sword and stone chips on every hit on the brute. Both are gone.
-- **Tuning**: `Sound` has a volume for blades, footsteps, sliding and wind, and the speeds where the wind starts and is loudest.
+- **Tuning**: `Sound` has a volume for blades, footsteps, footsteps in attacks, sliding and wind, how much speed and foot count in a step, and the speeds where the wind starts and is loudest.
 
 **Kestrel's new shouts**
 
