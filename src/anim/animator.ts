@@ -510,11 +510,11 @@ export class Animator {
     // Body layers
     // She dips as soon as the slide button goes down, whatever it turns into.
     const crouch = c.state === 'squat' ? C.blend.crouch * (1 - C.jump.flow) : c.state === 'ground' && c.low === 'wait' ? C.blend.crouch : 0;
-    this.body.drive(dt, localStep, view.speed, yawRate, grounded ? c.grade() : 0, grounded, crouch, this.gait.fast, planted);
+    this.body.drive(dt, localStep, view.speed, forward, yawRate, grounded ? c.grade() : 0, grounded, crouch, planted);
     // With somebody or something else to look at, she doesn't look where she is going.
     const { fight, intent } = c;
     const elsewhere = c.state !== 'ground' || fight.engaged(c);
-    this.gaze.update({ on: this.source === 'run' && !fight.cast && this.rising < 0.5, wish: elsewhere ? NOWHERE : intent.move, yaw: view.yaw }, dt);
+    this.gaze.update({ on: this.source === 'run' && !fight.cast && this.rising < 0.5, wish: elsewhere ? NOWHERE : intent.move, yaw: view.yaw }, this.gait, dt);
     // In a jump her arms go their own quiet way.
     this.striding += ((this.source === 'run' ? 1 - this.rising : 0) - this.striding) * damp(C.blend.stride, dt);
     this.body.apply(this.pose, this.gait, this.striding, this.soar.on ? 0.2 : this.leap.on ? lerp(1, 0.25, C.jump.flow) : 1, this.gaze.weight * this.gait.run);
@@ -542,6 +542,7 @@ export class Animator {
         grounded: standing,
         standing: this.source === 'hurt' || this.source === 'settle' || (this.source === 'run' && this.gait.run < 0.3),
         velocity: view.vel,
+        stride: this.source === 'run' ? this.gait.run : 0,
         toes: planted,
       },
       world,
@@ -876,7 +877,7 @@ export class Animator {
     const flat = LYING.has(this.source);
     this.climb.update(view, grounded, flat, world, dt);
     if (!grounded || flat || this.source === 'trick' || FIGHT.has(this.source)) this.body.relax(dt, this.leap.on && this.source === 'air' ? C.blend.lean : undefined);
-    _e.set(this.body.tiltX.x, view.yaw, this.body.tiltZ.x);
+    _e.set(this.body.pitch, view.yaw, this.body.tiltZ.x);
     this.rotation.setFromEuler(_e);
     // Low moves lie along the slope instead of standing upright on it.
     this.surface.lerp(flat && grounded ? this.climb.lie(c.ground.normal, _v) : UP, damp(0.05, dt)).normalize();

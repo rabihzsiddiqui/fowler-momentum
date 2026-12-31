@@ -315,11 +315,19 @@ Each attack was looked at again picture by picture by somebody who had not drawn
 **Her head in a run**
 
 - The baked runs hold her head perfectly still: while her chest swings 23 degrees to each side, her face stayed within a quarter of a degree of straight ahead, and in a corner it turned after her body. That looked bolted on.
-- `src/anim/gaze.ts` moves it now, on top of the clips and only while she runs. It goes along with her shoulders a little late, nods as each foot takes her weight, tilts from step to step, and wanders slowly so that no stride looks like the one before.
+- `src/anim/gaze.ts` moves it now, on top of the clips and only while she runs. It goes along with her shoulders a little late, nods as each foot takes her weight, and wanders slowly so that no stride looks like the one before.
+- The faster she runs, the calmer it gets. A sprinter's head stays level and faces the way while everything below it works. In 7.00 it was the other way round: 10 degrees to each side in a sprint, with a tilt of 9. Now it is 3.5 and 1.5, and her neck takes up the rocking of her body (`steady`, `level`, `calm`).
 - Before a corner she looks where she is about to go: eyes first, then the head, then the body. When the body arrives the head is already back in the middle. In a long curve she looks into it.
 - Her eyes stay on the way while the head moves. They turn by moving the picture on them, because the model has no bones for them.
 - Locked on to somebody her head stays with them. While she casts, strikes, rolls, slides or runs on a wall, those moves keep the head to themselves.
 - Sliders under `head`, `tests/gaze.test.ts` measures all of it.
+
+**Her lean shows her speed**
+
+- From hips to head she leaned 16 degrees in a slow run, 16 in a full one and 23 in a sprint. Now it is 13, 17 and 31. The body takes a bit over half of what speed adds, tilting around her feet, and her back takes the rest.
+- It follows her real speed and builds up a moment after it, so she sinks into a sprint and comes back up out of it. Sliders under `lean`: `speed`, `curve`, `easy`, `build` and `whole`.
+- Her hips had a hitch in every sprint step: the foot she was leaving behind pulled them down a second time. That foot now rolls off early (`stride` in `src/anim/feet.ts`), and her head goes up and down in one wave.
+- Her feet no longer lean with her body in a run. That had kept the planted one about 3 cm off the floor in a sprint, now it is under 2.
 
 ### Graphics like Peak Fowler
 

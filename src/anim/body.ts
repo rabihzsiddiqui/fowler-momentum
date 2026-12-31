@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { C } from '../config';
-import { DEG, Spring, TAU, UP, clamp, damp, dampTo, lerp } from '../core/math';
+import { DEG, Spring, TAU, UP, clamp, damp, dampTo, lerp, smoothstep } from '../core/math';
 import type { Locomotion } from './locomotion';
 import type { Pose, Skeleton } from './skeleton';
 
@@ -22,6 +22,8 @@ export class BodyLayer {
   /** Tilt of the whole body around her feet: x forward, z towards her right. */
   readonly tiltX = new Spring();
   readonly tiltZ = new Spring();
+  /** Forward lean that belongs to her speed. The whole body takes a part of it, her back the rest. */
+  private readonly lean = new Spring();
   private readonly trailX = new Spring();
   private readonly trailY = new Spring();
   private readonly trailZ = new Spring();
@@ -40,9 +42,14 @@ export class BodyLayer {
   }
 
   reset(): void {
-    for (const s of [this.tiltX, this.tiltZ, this.trailX, this.trailY, this.trailZ, this.look, this.bend]) s.set(0);
+    for (const s of [this.tiltX, this.tiltZ, this.lean, this.trailX, this.trailY, this.trailZ, this.look, this.bend]) s.set(0);
     this.blow = this.jolt = 0;
     this.accelF = this.accelL = 0;
+  }
+
+  /** Tilt of the whole body forward, speed included. */
+  get pitch(): number {
+    return this.tiltX.x + this.lean.x * C.lean.whole;
   }
 
   /** `impact` is the speed she hit the ground with. */
@@ -54,11 +61,11 @@ export class BodyLayer {
   }
 
   /**
-   * Feeds the springs. `step` is this frame's velocity change in her own space.
+   * Feeds the springs. `step` is this frame's velocity change in her own space, `forward` how fast she runs the way she faces.
    * `crouch` is a wanted knee bend, `grade` the slope along her facing. `upright` lets go of the lean, for poses
    * that place her body and her feet themselves.
    */
-  drive(dt: number, step: Vector3, speed: number, yawRate: number, grade: number, grounded: boolean, crouch: number, fast: number, upright = false): void {
+  drive(dt: number, step: Vector3, speed: number, forward: number, yawRate: number, grade: number, grounded: boolean, crouch: number, upright = false): void {
     const cfg = C.lean;
     const inv = 1 / Math.max(dt, 1e-4);
     const k = damp(0.045, dt);
@@ -66,11 +73,15 @@ export class BodyLayer {
     this.accelL += (step.x * inv - this.accelL) * k;
     const max = cfg.max * DEG;
     const squash = (a: number, gain: number) => max * Math.tanh((gain * a) / 26);
-    const pitch = grounded ? squash(this.accelF, cfg.accel) + cfg.sprint * DEG * fast + Math.atan(grade) * cfg.slope : squash(this.accelF, cfg.accel) * 0.4;
+    const pitch = grounded ? squash(this.accelF, cfg.accel) + Math.atan(grade) * cfg.slope : squash(this.accelF, cfg.accel) * 0.4;
     // Leaning left turns her around +z by a negative angle.
     const roll = -squash(this.accelL, cfg.turn) * (grounded ? 1 : 0.45);
     this.tiltX.update(upright ? 0 : clamp(pitch, -max, max), cfg.halflife, dt);
     this.tiltZ.update(upright ? 0 : roll, cfg.halflife, dt);
+    // It builds up with her speed and a little after it, so that every bit of speed shows.
+    const pace = clamp(forward / C.sprint.speed, 0, 1.1);
+    const lean = cfg.speed * pace ** cfg.curve - cfg.easy * smoothstep(0, 0.2, pace) * Math.max(0, 1 - pace);
+    if (grounded) this.lean.update(upright ? 0 : lean * DEG, cfg.build, dt);
     this.look.update(clamp(yawRate * 0.09 * cfg.look * Math.min(1, speed / 4), -0.6, 0.6), 0.09, dt);
 
     const o = C.overlap;
@@ -128,11 +139,14 @@ export class BodyLayer {
       add(pose, bone, X, Math.max(0, this.tiltX.x) * chest * w * 0.5);
       add(pose, bone, UP, this.glance * w);
     }
+    const stoop = this.lean.x * (1 - C.lean.whole);
+    for (const [bone, w] of [[b.spine_01, 0.45], [b.spine_02, 0.35], [b.spine_03, 0.2]] as const) add(pose, bone, X, stoop * w);
     // The head turns into the corner and rolls back towards the horizon.
     add(pose, b.neck_01, UP, this.look.x * 0.35 * (1 - led));
     add(pose, b.head, UP, this.look.x * 0.4 * (1 - led));
     add(pose, b.head, Z, -this.tiltZ.x * 0.45);
-    add(pose, b.head, X, -this.tiltX.x * 0.4);
+    add(pose, b.head, X, -this.tiltX.x * 0.4 - this.lean.x * 0.35);
+    add(pose, b.neck_01, X, -this.lean.x * 0.35);
 
     const o = C.overlap;
     const { x, y, z } = _v.set(this.trailX.x, this.trailY.x, this.trailZ.x);
@@ -165,5 +179,7 @@ export class BodyLayer {
   relax(dt: number, halflife = 0.06): void {
     this.tiltX.x = dampTo(this.tiltX.x, 0, halflife, dt);
     this.tiltZ.x = dampTo(this.tiltZ.x, 0, halflife, dt);
+    // What her speed gave her goes slower.
+    this.lean.set(dampTo(this.lean.x, 0, halflife * 2, dt));
   }
 }

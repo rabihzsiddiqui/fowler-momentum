@@ -8,6 +8,12 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 7.10 (December 30, 2026, 6:48 PM)
+
+- Her head stays level and calm in a sprint, the way a runner's does. She still looks into corners first
+- She leans further forward the faster she runs, building up into a sprint and back out of it
+- A small hitch in her hips at each sprint step is gone, and her feet stay on the floor while she leans
+
 ## 7.00 (December 30, 2026, 6:25 PM)
 
 - Six new attacks, for knives and sword each one out of a roll, one out of a slide and one off a wall run. They grow out of the move and keep her speed
