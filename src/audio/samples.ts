@@ -20,7 +20,7 @@ export const SOUNDS = [
   // Choices and the sealed gate
   'switch', 'start',
   // Her voice
-  'voice-jump', 'voice-leap', 'voice-strain', 'voice-cast', 'voice-overcast', 'voice-light', 'voice-heavy', 'voice-death',
+  'voice-jump', 'voice-vault', 'voice-climb', 'voice-leap', 'voice-land', 'voice-quick', 'voice-kick', 'voice-power', 'voice-strain', 'voice-cast', 'voice-overcast', 'voice-light', 'voice-heavy', 'voice-death',
 ] as const;
 export type SoundName = (typeof SOUNDS)[number];
 
@@ -41,6 +41,17 @@ export interface Take {
   /** Name with the number of the take. */
   file: string;
   buffer: AudioBuffer;
+  /** Seconds until it is close to its loudest. */
+  rise: number;
+}
+
+/** When the sound first gets to half of the most it reaches. */
+export function riseOf(sound: Float32Array, rate: number): number {
+  const step = Math.round(rate * 0.01);
+  const levels: number[] = [];
+  for (let i = 0; i < sound.length; i += step) levels.push(sound.subarray(i, i + step).reduce((sum, v) => sum + v * v, 0));
+  const most = levels.reduce((a, b) => Math.max(a, b), 0);
+  return (levels.findIndex((v) => v >= most / 4) * step) / rate;
 }
 
 export class Samples {
@@ -68,7 +79,7 @@ export class Samples {
           const file = fileOf(path);
           const buffer = await ctx.decodeAudioData(await bytes);
           const name = nameOf(file);
-          this.takes.set(name, [...(this.takes.get(name) ?? []), { file, buffer }]);
+          this.takes.set(name, [...(this.takes.get(name) ?? []), { file, buffer, rise: riseOf(buffer.getChannelData(0), buffer.sampleRate) }]);
         } catch {
           /* stays silent */
         }
