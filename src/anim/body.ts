@@ -28,6 +28,9 @@ export class BodyLayer {
   private readonly look = new Spring();
   /** Knee bend in metres. */
   readonly bend = new Spring();
+  /** Speed of a landing that has yet to reach her knees, and of a jolt up or down that has yet to reach the rest of her. */
+  private blow = 0;
+  private jolt = 0;
   private accelF = 0;
   private accelL = 0;
   private readonly sk: Skeleton;
@@ -38,6 +41,7 @@ export class BodyLayer {
 
   reset(): void {
     for (const s of [this.tiltX, this.tiltZ, this.trailX, this.trailY, this.trailZ, this.look, this.bend]) s.set(0);
+    this.blow = this.jolt = 0;
     this.accelF = this.accelL = 0;
   }
 
@@ -46,7 +50,7 @@ export class BodyLayer {
     const peak = Math.min(C.land.kneeMax, impact * C.land.kneeBend);
     // Peak travel of a critically damped spring that starts with speed v is v / (y e).
     const y = (2 * Math.LN2) / Math.max(C.land.kneeHalflife, 1e-3);
-    this.bend.v += peak * y * Math.E;
+    this.blow += peak * y * Math.E;
   }
 
   /**
@@ -72,7 +76,13 @@ export class BodyLayer {
     const o = C.overlap;
     // Limbs behave like weights on springs: they get left behind by every change of speed.
     this.trailX.v -= step.x;
-    this.trailY.v -= step.y;
+    // A landing takes a moment to run through her, else she would be in another pose from one picture to the next.
+    const soak = damp(C.land.soak, dt);
+    this.jolt += step.y;
+    this.trailY.v -= this.jolt * soak;
+    this.jolt -= this.jolt * soak;
+    this.bend.v += this.blow * soak;
+    this.blow -= this.blow * soak;
     this.trailZ.v -= step.z;
     this.trailX.updateBouncy(0, o.halflife, o.bounce, dt);
     this.trailY.updateBouncy(0, o.halflife, o.bounce, dt);

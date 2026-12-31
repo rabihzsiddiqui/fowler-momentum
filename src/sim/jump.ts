@@ -42,3 +42,11 @@ export function timeToFall(vy: number, drop: number, lift: Lift): number {
   }
   return t;
 }
+
+/** How much higher she gets. */
+export function riseLeft(vy: number, lift: Lift): number {
+  if (vy <= 0) return 0;
+  const { hangSpeed } = C.gravity;
+  const slow = Math.min(vy, hangSpeed);
+  return (slow * slow) / (2 * gravityAt(1e-6, lift)) + (vy * vy - slow * slow) / (2 * gravityAt(hangSpeed + 1e-6, lift));
+}

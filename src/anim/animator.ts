@@ -31,11 +31,12 @@ import { Ragdoll } from './ragdoll';
 import { ModelSpace, Pose, type Skeleton } from './skeleton';
 import { type GarmentInput, Skirt } from './skirt';
 import { WallRun } from './wallRun';
+import { Leap } from './leap';
 import { Soar } from './soar';
 import { Low } from './low';
 import { Wings } from './wings';
 
-type Source = 'run' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll' | 'wall' | 'cling' | 'strike' | 'dodge' | 'dive' | 'fuse' | 'hurt' | 'down' | 'rise';
+type Source = 'run' | 'wind' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll' | 'wall' | 'cling' | 'strike' | 'dodge' | 'dive' | 'fuse' | 'hurt' | 'down' | 'rise';
 /** States with a pose source of their own in the fight. */
 const FIGHT: ReadonlySet<string> = new Set(['strike', 'rush', 'dodge', 'dive', 'hurt', 'down', 'rise']);
 
@@ -106,6 +107,8 @@ export class Animator {
   private lastYaw = 0;
   /** How fast she turns to the left (rad/s). */
   private bend = 0;
+  /** How much her shoulders and hips turn with her steps, 0 to 1. It comes and goes softly, the poses are blended before it. */
+  private striding = 0;
   private readonly climb = new Climb();
   private readonly pivot = new Spring();
   /** How much each foot belongs to the floor during fight moves, and whether it stands there. */
@@ -131,6 +134,8 @@ export class Animator {
   private leapRight = false;
   /** A jump on her wings. */
   private readonly soar = new Soar();
+  /** Every other jump, from the wind-up to the landing. */
+  readonly leap = new Leap();
   /** Slides and rolls. */
   private readonly low: Low;
   private readonly away = new Vector3();
@@ -202,6 +207,7 @@ export class Animator {
       this.leaping = null;
       this.soar.stop();
       this.wings.fold();
+      if (source !== 'wind' && source !== 'settle') this.leap.stop();
     }
     this.blend.transition(halflife * far);
   }
@@ -223,20 +229,30 @@ export class Animator {
             this.leaping = LEAP;
           }
           this.air.start('running', c.vel.y, this.leapRight);
+          this.leap.stop();
+          this.leap.launch(c.speed, this.leapRight ? -1 : 1, view.pos.y);
           this.use('air', C.blend.jump);
           break;
         }
         this.leaping = null;
         this.wallRun.stop();
-        // The running clip takes off from the left foot. Swap sides when the right one is closer.
-        const mirrored = !e.air && Math.abs(((this.gait.phase + 0.5) % 1) - 0.5) > 0.25;
         this.soar.stop();
         if (e.wings) {
-          this.soar.start();
+          // The leg that is behind comes to the front.
+          this.soar.start(this.ahead(c), this.ankles[1].z > this.ankles[0].z ? -1 : 1);
+          this.leap.stop();
           this.wings.flap();
+          this.air.start('double', c.vel.y, false);
+          this.use('air', C.blend.wings);
+          break;
         }
-        this.air.start(e.air ? 'double' : e.speed > 3 ? 'running' : 'standing', c.vel.y, mirrored);
-        this.use('air', e.wings ? C.blend.wings : C.blend.jump);
+        const wound = this.source === 'wind';
+        const speed = this.ahead(c);
+        this.leap.launch(speed, e.air ? 1 : this.pushes(speed), view.pos.y);
+        this.air.start(e.air ? 'double' : e.speed > 3 ? 'running' : 'standing', c.vel.y, !e.air && this.leap.side === -1);
+        // Out of the wind-up it is the same movement that goes on.
+        if (wound) this.source = 'air';
+        else this.use('air', C.blend.jump);
         break;
       }
       case 'beat':
@@ -244,15 +260,17 @@ export class Animator {
         this.air.start('double', e.speed, false);
         break;
       case 'land':
-        this.body.land(e.kind === 'roll' ? e.impact * 0.35 : e.impact);
+        // On the spot her key poses bend her knees already.
+        this.body.land(e.impact * (e.kind === 'roll' ? 0.35 : c.speed > 1.5 ? C.land.running : lerp(1, 0.4, C.jump.flow)));
         if (e.kind === 'roll' || c.state === 'slide') break;
         if (c.speed > 1.5) {
-          // Straight off a wall her legs are in the middle of a step, so the one in front lands first.
-          const right = this.offWall < 0.4 ? this.ankles[1].z > this.ankles[0].z : this.air.mirrored;
+          // The foot that is in front lands first and takes the next step.
+          const right = this.ankles[1].z > this.ankles[0].z;
           this.gait.stepInto(right ? 1 : 0);
           this.use('run', C.blend.land);
         } else {
           this.settleTime = JUMP_TIMES.land;
+          this.leap.land();
           this.use('settle', C.blend.land);
         }
         break;
@@ -408,14 +426,15 @@ export class Animator {
     if (this.source === 'settle') {
       this.settleTime += dt;
       // Before the pose is taken: a switch has to see the pose it goes to, or she is thrown past it.
-      if (view.speed > 0.8 || this.settleTime > this.data.clips.Jump.duration - 0.25) this.use('run', view.speed > 0.8 ? 0.07 : 0.14);
+      if (view.speed > 0.8 || this.leap.done) this.use('run', view.speed > 0.8 ? 0.07 : 0.14);
     }
     if (this.source === 'air') {
       const was = this.air.time;
       this.air.evaluate(this.pose, view.vel.y, this.dropBelow(world, view.pos), c.lift, dt);
       // A step that comes up below her makes the fall shorter at once, and the clip skips ahead.
       if (this.air.time - was > dt + 0.04) this.blend.transition(0.06);
-      this.leap(view);
+      if (this.leap.on) this.flow(c, view, world, dt);
+      this.springOff(view);
       if (this.soar.on) {
         const { keys } = this;
         this.soar.update({ gather: c.gather, vy: view.vel.y, drop: this.dropBelow(world, view.pos), lift: c.lift, full: c.full, light: c.light }, dt, keys);
@@ -425,6 +444,10 @@ export class Animator {
       }
     } else if (this.source === 'settle') {
       this.data.clips.Jump.sample(this.settleTime, this.pose);
+      this.flow(c, view, world, dt);
+    } else if (this.source === 'wind') {
+      this.gait.evaluate(this.pose, this.fighter.stance(c));
+      this.flow(c, view, world, dt);
     } else if (this.source === 'run' || this.source === 'wall') {
       this.gait.evaluate(this.pose, this.source === 'run' ? this.fighter.stance(c) : null);
       if (wall) this.wallRun.write(this.pose, this.poser, view);
@@ -448,7 +471,7 @@ export class Animator {
     // A kick in the air pushes her off whoever it hit
     this.sinceKick = c.state === 'rush' ? (c.fight.rush.hit < 0 ? 9 : c.fight.rush.hit) : this.source === 'air' ? this.sinceKick + dt : 9;
     this.fighter.pushOff(this.sinceKick, this.pose);
-    if (this.source === 'run' || this.source === 'air' || this.source === 'settle') this.fighter.overlay(c, this.pose, this.source === 'run' ? this.gait.run : 0);
+    if (this.source === 'run' || this.source === 'wind' || this.source === 'air' || this.source === 'settle') this.fighter.overlay(c, this.pose, this.source === 'run' ? this.gait.run : 0);
     this.fighter.grip(this.pose);
     this.fighter.shiver(this.pose);
     if (this.source !== 'down') this.blendIn(dt);
@@ -478,26 +501,30 @@ export class Animator {
       else this.floor[k] = saturate(this.floor[k] + (this.fighter.contact[k] ? dt / 0.07 : -dt / 0.07));
       this.ankles[k].y = lerp(this.ankles[k].y, this.fighter.ankleY[k], smooth(this.floor[k]));
       this.stands[k] = this.floor[k] >= 1;
+      // The foot that pushes comes down to the ground in the wind-up, wherever it was in her step.
+      if (this.source === 'wind' && this.leap.pushing[k]) this.ankles[k].y = lerp(this.ankles[k].y, ANKLE, C.jump.flow * smooth(this.wound(view)));
+      else if (this.source === 'settle') this.ankles[k].y = lerp(this.ankles[k].y, ANKLE, C.jump.flow);
     }
     this.wasPlanted = planted;
 
     // Body layers
     // She dips as soon as the slide button goes down, whatever it turns into.
-    const crouch = c.state === 'squat' || (c.state === 'ground' && c.low === 'wait') ? C.blend.crouch : 0;
+    const crouch = c.state === 'squat' ? C.blend.crouch * (1 - C.jump.flow) : c.state === 'ground' && c.low === 'wait' ? C.blend.crouch : 0;
     this.body.drive(dt, localStep, view.speed, yawRate, grounded ? c.grade() : 0, grounded, crouch, this.gait.fast, planted);
     // With somebody or something else to look at, she doesn't look where she is going.
     const { fight, intent } = c;
     const elsewhere = c.state !== 'ground' || fight.engaged(c);
     this.gaze.update({ on: this.source === 'run' && !fight.cast && this.rising < 0.5, wish: elsewhere ? NOWHERE : intent.move, yaw: view.yaw }, dt);
-    // In a second jump her arms go their own quiet way.
-    this.body.apply(this.pose, this.gait, this.source === 'run' ? 1 - this.rising : 0, this.soar.on ? 0.2 : 1, this.gaze.weight * this.gait.run);
+    // In a jump her arms go their own quiet way.
+    this.striding += ((this.source === 'run' ? 1 - this.rising : 0) - this.striding) * damp(C.blend.stride, dt);
+    this.body.apply(this.pose, this.gait, this.striding, this.soar.on ? 0.2 : this.leap.on ? lerp(1, 0.25, C.jump.flow) : 1, this.gaze.weight * this.gait.run);
     this.brace(this.source === 'air' && !this.soar.on ? -view.vel.y : 0, dt);
     this.model.solve(this.pose);
     this.gaze.apply(this.pose, this.model, this.body, this.gait, dt);
 
     this.rest(c, dt);
 
-    const standing = grounded && (this.source === 'run' || this.source === 'settle' || planted);
+    const standing = grounded && (this.source === 'run' || this.source === 'wind' || this.source === 'settle' || planted);
     this.place(view, grounded, dt, c, world);
     this.position.addScaledVector(this.surface, this.lift);
     this.plants.reach(this.model, this.position, this.rotation, dt);
@@ -511,7 +538,7 @@ export class Animator {
         stance: this.yawTurn,
         ankles: this.ankles,
         soles: this.soles,
-        contact: this.source === 'run' ? this.gait.contact : planted ? this.stands : BOTH,
+        contact: this.source === 'run' ? this.gait.contact : this.source === 'wind' ? this.leap.pushing : planted ? this.stands : BOTH,
         grounded: standing,
         standing: this.source === 'hurt' || this.source === 'settle' || (this.source === 'run' && this.gait.run < 0.3),
         velocity: view.vel,
@@ -598,8 +625,15 @@ export class Animator {
       this.use(source, state === 'rise' ? C.ragdoll.recover : C.blend.strike);
       return;
     }
-    if (state === 'air' && this.source !== 'air') {
+    if (state === 'squat') {
+      if (this.source === 'wind') return;
+      const speed = this.ahead(c);
+      this.leap.wind(speed, this.pushes(speed));
+      this.use('wind', C.blend.wind);
+    } else if (state === 'air' && this.source !== 'air') {
       this.air.start('fall', 0, false);
+      const speed = this.ahead(c);
+      this.leap.fall(speed, this.pushes(speed), c.pos.y);
       this.use('air', C.blend.fall);
     } else if (state === 'slide' && this.gliding) {
       this.low.resume(this.struck);
@@ -624,6 +658,32 @@ export class Animator {
       else if (c.speed > 1.5) this.gait.stepInto((this.side === 1 ? front : 1 - front) as 0 | 1);
       this.use('run', low || (FIGHT.has(this.source) ? C.blend.strikeOut : C.blend.trickOut));
     }
+  }
+
+  /** How fast she goes the way she faces. Sideways and backwards she only makes the small jumps. */
+  private ahead(c: Character): number {
+    const ahead = c.vel.x * Math.sin(c.yaw) + c.vel.z * Math.cos(c.yaw);
+    return Math.max(ahead, Math.min(2.8, 0.4 * c.speed));
+  }
+
+  /** Which leg pushes: in a run the one that is on the ground or closest to it, else the one behind. */
+  private pushes(speed: number): 1 | -1 {
+    if (speed < 1.5) return this.ankles[1].z > this.ankles[0].z ? 1 : -1;
+    return Math.abs(((this.gait.phase + 0.5) % 1) - 0.5) > 0.25 ? -1 : 1;
+  }
+
+  /** How far she is through the wind-up, 0 to 1. */
+  private wound(view: View): number {
+    return saturate(view.time / Math.max(C.jump.anticipation, 1e-3));
+  }
+
+  /** Her jump, from the wind-up to the landing. */
+  private flow(c: Character, view: View, world: CollisionWorld, dt: number): void {
+    const { keys } = this;
+    const flight = { vy: view.vel.y, drop: this.dropBelow(world, view.pos), lift: c.lift, y: view.pos.y };
+    this.leap.update(flight, this.wound(view), dt, keys);
+    this.poser.write(keys, this.scratch.copy(this.pose));
+    this.pose.blend(this.scratch, C.jump.flow);
   }
 
   /** Standing still she joins or parts her blades with her whole body. It never holds her back: one step, and only her arms go on. */
@@ -790,7 +850,7 @@ export class Animator {
   }
 
   /** Off a wall: her body leans out of it and opens, the leg that pushed last keeps pointing at it. Then the baked jump takes over. */
-  private leap(view: View): void {
+  private springOff(view: View): void {
     const w = this.leaping ? 1 - smoothstep(0.16, 0.42, view.time) : 0;
     if (w <= 0) return;
     const { b } = this.sk;
@@ -815,7 +875,7 @@ export class Animator {
   private place(view: View, grounded: boolean, dt: number, c: Character, world: CollisionWorld): void {
     const flat = LYING.has(this.source);
     this.climb.update(view, grounded, flat, world, dt);
-    if (!grounded || flat || this.source === 'trick' || FIGHT.has(this.source)) this.body.relax(dt);
+    if (!grounded || flat || this.source === 'trick' || FIGHT.has(this.source)) this.body.relax(dt, this.leap.on && this.source === 'air' ? C.blend.lean : undefined);
     _e.set(this.body.tiltX.x, view.yaw, this.body.tiltZ.x);
     this.rotation.setFromEuler(_e);
     // Low moves lie along the slope instead of standing upright on it.

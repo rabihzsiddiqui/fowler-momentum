@@ -345,13 +345,26 @@ describe('The second jump', () => {
   });
 });
 
+/** How often a value changes direction by more than `much`. */
+function turns(values: number[], much: number): number {
+  let [n, way, last] = [0, 0, values[0]];
+  for (const v of values) {
+    if (way === 0 ? Math.abs(v - last) > much : (v - last) * way < -much) {
+      if (way !== 0) n++;
+      way = Math.sign(v - last);
+      last = v;
+    } else if ((v - last) * way > 0) last = v;
+  }
+  return n;
+}
+
 describe('Her body in the second jump', () => {
   /** What her body does until she lands, frame by frame. `held` is how long the button is down, `step` a floor that comes up below her. */
-  function flight(y: number, held = 9, step = { at: 9, up: 0 }) {
+  function flight(y: number, held = 9, step = { at: 9, up: 0 }, speed = 0, side: 1 | -1 = 1) {
     const s = falling(y, 0);
     s.c.intent.jump = s.c.intent.jumpHeld = true;
     const soar = new Soar();
-    soar.start();
+    soar.start(speed, side);
     const out: { t: number; at: number; vy: number; turned: number; full: boolean; keys: number[] }[] = [];
     let t = 0;
     s.step(4, (c) => {
@@ -411,23 +424,34 @@ describe('Her body in the second jump', () => {
     }
   });
 
-  it('runs through her back in a small hop', () => {
-    for (const y of [0.8, 1.4, 2.1, 3]) {
-      const f = flight(y, 0.09);
-      const bend = f.map((k) => k.keys[6]);
-      const arch = bend.indexOf(Math.min(...bend));
-      const fold = arch + bend.slice(arch).indexOf(Math.max(...bend.slice(arch, -12)));
-      // Round for the beat, open after it, round again on the way down, and longer for the ground.
-      expect(Math.max(...bend.slice(0, arch))).toBeGreaterThan(18);
-      expect(bend[arch]).toBeLessThan(-15);
-      expect(bend[fold]).toBeGreaterThan(15);
-      expect(Math.min(...bend.slice(fold))).toBeLessThan(bend[fold] - 8);
-      // Bend, twist and lean of her back take turns: it never stands still for a twentieth of a second.
-      const span = Math.round(0.05 / TICK);
-      for (let i = 0; i + span < f.length; i++) {
-        const moved = [6, 7, 8].map((c) => Math.abs(f[i + span].keys[c] - f[i].keys[c]));
-        expect(Math.max(...moved)).toBeGreaterThan(1);
+  it('unrolls once in a small hop, and nothing in her back swings to and fro', () => {
+    for (const speed of [0, 3, 9]) {
+      for (const y of [0.8, 1.4, 2.1, 3]) {
+        const f = flight(y, 0.09, undefined, speed);
+        const bend = f.map((k) => k.keys[6]);
+        const open = bend.indexOf(Math.min(...bend));
+        // Round for the beat, and long just over the top.
+        expect(Math.max(...bend.slice(0, open))).toBeGreaterThan(8);
+        expect(bend[open]).toBeLessThan(-12);
+        expect(f[open].vy).toBeLessThan(2.5);
+        for (const c of [3, 4, 5, 6, 7, 8]) {
+          // Every part of her trunk goes out once after the beat and comes back once.
+          expect(turns(f.filter((k) => k.t > C.wings.open + 0.02).map((k) => k.keys[c]), 2)).toBeLessThanOrEqual(1);
+        }
       }
+    }
+  });
+
+  it('brings the other leg to the front in a small hop out of a run', () => {
+    for (const side of [1, -1] as const) {
+      const f = flight(1.4, 0.09, undefined, 8.5, side);
+      const [front, back] = side === 1 ? [27, 22] : [22, 27];
+      const split = f.map((k) => k.keys[front] - k.keys[back]);
+      expect(split[Math.round(0.05 / TICK)]).toBeLessThan(20);
+      expect(Math.max(...split)).toBeGreaterThan(110);
+      // On the spot she only lifts a knee.
+      const still = flight(1.4, 0.09, undefined, 0, side);
+      expect(Math.max(...still.map((k) => k.keys[front] - k.keys[back]))).toBeLessThan(100);
     }
   });
 
@@ -440,10 +464,10 @@ describe('Her body in the second jump', () => {
         for (const c of [arm, arm + 1]) {
           const seen = f.map((k) => k.keys[c]);
           const from = seen.indexOf(Math.max(...seen));
-          expect(f[from].t).toBeLessThan(0.4);
+          expect(f[from].t).toBeLessThan(0.45);
           let low = seen[from];
           for (const x of seen.slice(from)) {
-            expect(x).toBeLessThan(low + 7);
+            expect(x).toBeLessThan(low + 8);
             low = Math.min(low, x);
           }
         }

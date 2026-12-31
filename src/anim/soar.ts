@@ -1,8 +1,10 @@
 import { C } from '../config';
-import { DEG, Spring, TAU, clamp, damp, lerp, saturate, smooth, smoothstep } from '../core/math';
+import { DEG, Spring, clamp, damp, lerp, saturate, smooth, smoothstep } from '../core/math';
 import { type Lift, timeToFall, timeToRise } from '../sim/jump';
-import { FLICK, GATHERED, GLIDE, LANDED, LOW_TOP, SOMERSAULT, TOP } from './moves';
-import { mixChannels, newChannels, sampleChain } from './poser';
+import { Flow } from './low';
+import { FLICK, GATHERED, GLIDE, HITCH, LANDED, LOW_TOP, SOMERSAULT, TOP } from './moves';
+import { drift, pace } from './pace';
+import { mirrorChannels, mixChannels, newChannels, sampleChain } from './poser';
 import { type Mood, Weight } from './weight';
 
 /** Her hips lead, her forearms come last (s). */
@@ -11,9 +13,8 @@ const CHAIN = { hips: 0.03, torso: 0.015, arm: 0, forearm: -0.025 } as const;
 const SLOW = 0.3;
 const TURNING = 0.8;
 const FAST = 2.6;
-/** In a long fall she eases off here, and goes on when the ground is so close that the rest takes this speed. */
+/** In a long fall she eases off here, and goes on when the ground is close. */
 const FALLING = 0.68;
-const CLOSE = 0.6;
 /** The same after a somersault. */
 const UPRIGHT = 0.72;
 /** Share of the turn's average speed that she still has when her feet touch. */
@@ -22,6 +23,10 @@ const ROLLING = 0.25;
 const ROOM = 0.42;
 /** While the button stays down, a small jump grows into a big one from here to here after the press (s). */
 const GROW = [0.07, 0.16] as const;
+/** From here to here a small jump becomes a step in the air (m/s ahead). */
+const STRIDE = [1.5, 5.5] as const;
+const SMALL = new Flow(FLICK);
+const STEP = new Flow(HITCH);
 /** What she turns around, seen from her hips: up and forward (m). */
 const [ABOVE, AHEAD] = [0.19, 0.06];
 
@@ -39,8 +44,8 @@ export interface Flight {
 
 /**
  * Her body in the second jump. The keys run with the physics: the top of them is the top of her jump and the last one
- * is the ground, wherever that is. A full jump turns her over once while her wings become the cape again. In a light
- * one she stays small: a short hop with a flick of her arms.
+ * is the ground, wherever that is. A full jump turns her over once while her wings become the cape again. A light one
+ * stays small: on the spot she unrolls once, in a run her legs change over.
  */
 export class Soar {
   on = false;
@@ -74,7 +79,15 @@ export class Soar {
   private readonly weight = new Weight();
   private readonly other = newChannels();
 
-  start(): void {
+  /** 0 to 1: how much a small jump is a step. */
+  private stride = 0;
+  /** 1: her right leg comes to the front in it. */
+  private side: 1 | -1 = 1;
+
+  /** `speed` is how fast she goes ahead, `side` says which leg takes over. */
+  start(speed = 0, side: 1 | -1 = 1): void {
+    this.stride = smooth(saturate((speed - STRIDE[0]) / (STRIDE[1] - STRIDE[0])));
+    this.side = side;
     // Once more in the air: she goes on from what she is doing.
     this.weight.begin(0, this.on);
     this.on = true;
@@ -103,17 +116,7 @@ export class Soar {
         this.flips = time > ROOM;
         this.rolling = ROLLING * (1 - smoothstep(1, 1.3, (time * TURNING) / (LANDED - this.begun)));
       }
-      let least: number = this.flips ? TURNING : SLOW;
-      let rate: number;
-      if (rising) rate = clamp((top - from) / Math.max(up, 1e-3), least, FAST);
-      else {
-        // The speed that brings her to the last key together with the ground. Only far above it she goes ahead of that
-        // and then takes her time.
-        const need = (LANDED - from) / Math.max(timeToFall(vy, drop, lift), 1e-3);
-        const wait = this.flips ? UPRIGHT : FALLING;
-        least *= saturate((CLOSE - need) / 0.1);
-        rate = clamp(need * Math.min(1, need / CLOSE), least * saturate((wait - from) / 0.08), FAST);
-      }
+      const { rate, least } = pace(from, vy, drop, lift, { top, ground: LANDED, wait: this.flips ? UPRIGHT : FALLING, least: this.flips ? TURNING : SLOW, most: FAST });
       to = Math.max(from, GATHERED) + dt * rate;
       // The turn itself needs no ground.
       this.roll = Math.max(to, this.roll + dt * Math.max(rate, least));
@@ -129,7 +132,9 @@ export class Soar {
     this.weight.run(this.time, (t, keys) => {
       const f = clamp((t - start) / Math.max(dt, 1e-5), 0, 1);
       const at = (offset: number) => lerp(from, to, f) + offset;
-      sampleChain(FLICK, at, CHAIN, keys);
+      sampleChain(SMALL, at, CHAIN, keys);
+      if (this.stride > 0) mixChannels(keys, sampleChain(STEP, at, CHAIN, other), this.stride);
+      if (this.side === -1) mirrorChannels(keys);
       const more = smooth(lerp(big, this.big, f));
       if (more > 0) mixChannels(keys, sampleChain(GLIDE, at, CHAIN, other), more);
       const over = smooth(lerp(tuck, this.tuck, f));
@@ -153,20 +158,6 @@ export class Soar {
     keys[2] += AHEAD - (AHEAD * c + ABOVE * s);
     keys[3] += this.turned;
   }
-}
-
-/** A long way down: she sways slowly and her legs tread the air a little. Her arms stay where they are. */
-function drift(keys: Float32Array, t: number, much: number): void {
-  if (much <= 0) return;
-  const [a, b] = [Math.sin(t * TAU * 0.6) * much, Math.cos(t * TAU * 0.6) * much];
-  keys[4] += 4 * a;
-  keys[7] -= 3 * a;
-  keys[13] += 3 * b;
-  keys[18] -= 3 * b;
-  keys[22] -= 14 * a;
-  keys[25] += 12 * b;
-  keys[27] += 14 * a;
-  keys[30] -= 12 * b;
 }
 
 /** Tense for the gather and the beat, softer after it. Never so loose that anything swings back and forth. */
