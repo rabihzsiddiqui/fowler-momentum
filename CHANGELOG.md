@@ -8,6 +8,10 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 9.11 (December 31, 2026, 2:57 PM)
+
+- Fixed: aiming at somebody she was already targeting sent the camera past her for half a second. She stays in the picture on the way in and out
+
 ## 9.10 (December 31, 2026, 2:52 PM)
 
 - She only rolls out of a run or a sprint. Standing or walking, a tap does nothing. Dodges with a target and the roll out of a big drop are as before
