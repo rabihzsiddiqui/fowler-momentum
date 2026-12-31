@@ -49,6 +49,8 @@ export class Aiming {
   cooldown = 0;
   /** The whole of it, to show how much is left. */
   pause = 1;
+  /** A bolt that she charges without aiming does not grow right now, because she needs that hand. */
+  waits = false;
   /** What the crosshair is on. */
   foe: Foe | null = null;
   /** Who a bolt that she charges without aiming would fly to. */
@@ -74,7 +76,7 @@ export class Aiming {
   }
 
   private lower(): void {
-    this.on = this.queued = false;
+    this.on = this.queued = this.waits = false;
     this.charge = this.over = this.time = 0;
     this.foe = this.prey = null;
   }
@@ -115,6 +117,7 @@ export class Aiming {
       return this.carry(c, free, casts, dt);
     }
     this.prey = null;
+    this.waits = false;
     // The button that has charged it on the way goes on doing so.
     if (carried) this.old = false;
     this.time += dt;
@@ -133,10 +136,12 @@ export class Aiming {
   private carry(c: Character, free: boolean, casts: boolean, dt: number): void {
     const { fight } = c;
     this.prey = null;
+    this.waits = false;
     if (fight.spell !== 'bolt' || !(free || KEEPS.has(c.state))) {
       this.charge = this.over = 0;
       return;
     }
+    this.waits = !free && this.charge > 0;
     const holds = this.holding(c);
     if (holds && free && !casts && this.cooldown <= 0) this.build(c, dt);
     if (!holds && this.charge < LEAST) this.charge = this.over = 0;

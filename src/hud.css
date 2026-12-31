@@ -146,6 +146,12 @@
 
 .spells {
   --spell: #5c93ff;
+  /* The size of a spell, and of the chosen one. */
+  --rest: 0.82;
+  --large: 1.24;
+  /* How far a ring can fly off it before it touches what is next to it. */
+  --room: 0.55;
+  --charge: 0;
   position: absolute;
   left: calc(8 * var(--h) + var(--left));
   bottom: calc(18 * var(--h) + var(--bottom));
@@ -170,12 +176,19 @@
   height: calc(118 * var(--h));
 }
 .spells[data-layout='pad'] > svg {
-  width: calc(196 * var(--h));
-  height: calc(150 * var(--h));
+  width: calc(152 * var(--h));
+  height: calc(102 * var(--h));
 }
 /* Level with the arms, not with the spell on top. */
 .spells[data-layout='pad'] > div {
-  margin-top: calc(58 * var(--h));
+  margin: calc(50 * var(--h)) 0 0 calc(10 * var(--h));
+}
+.spells[data-layout='pad'] {
+  --rest: 0.62;
+  --large: 0.84;
+  --room: 0.4;
+  /* As high as the weapons on the other side. */
+  bottom: calc(46 * var(--h) + var(--bottom));
 }
 .spells:not([data-layout='pad']) .cross,
 .spells[data-layout='pad'] .row {
@@ -202,7 +215,7 @@
   fill: #fff;
 }
 .spells .socket {
-  transform: scale(0.82);
+  transform: scale(var(--rest));
   transition: transform 0.32s cubic-bezier(0.3, 1.35, 0.5, 1), opacity 0.3s;
 }
 .spells .plate {
@@ -212,26 +225,75 @@
 .spells .well {
   fill: rgb(10 11 28 / 92%);
 }
-.spells .ring {
+.spells :is(.ring, .track, .burst) {
   fill: none;
   stroke: var(--spell);
   stroke-width: 3;
+}
+.spells .track {
+  stroke: #0a0b1c;
+  stroke-width: 4;
+}
+.spells .gilding {
+  stroke: #ffc64f;
+}
+.spells stop {
+  stop-color: var(--spell);
+}
+.spells :is(.halo, .burst) {
+  opacity: 0;
 }
 .spells .glyph {
   fill: color-mix(in srgb, var(--spell) 70%, white);
   transform: scale(1.12);
 }
 .spells .current {
-  transform: scale(1.24);
+  transform: scale(var(--large));
 }
 .spells .current .plate {
   fill: #edc987;
 }
 .spells .current .well {
-  fill: color-mix(in srgb, var(--spell) 32%, #0a0b1c);
+  fill: color-mix(in srgb, var(--spell) calc(32% + 34% * var(--charge)), #0a0b1c);
 }
 .spells .current .glyph {
   fill: #fff;
+}
+/* A bolt gathers in her hand. */
+.spells.charging .current :is(.ring, .track) {
+  stroke-width: 5;
+}
+.spells.charging .current .halo {
+  opacity: calc(0.75 * var(--charge));
+}
+/* It has turned to gold. */
+.spells.gold,
+.spells.gold .current,
+.spells.golden.flash .current .burst {
+  --spell: #ffc64f;
+}
+.spells.gold .current .plate {
+  fill: #fff0c4;
+}
+.spells.gold .current .well {
+  fill: #7d5212;
+}
+.spells.gold .current .halo {
+  opacity: 1;
+  animation: glow 0.5s ease-in-out infinite alternate;
+}
+@keyframes glow {
+  from {
+    opacity: 0.6;
+  }
+}
+/* That hand is busy with a roll or a slide. */
+.spells.waits .current :is(.ring, .glyph) {
+  opacity: 0.5;
+}
+.spells.waits .current .halo {
+  opacity: 0.15;
+  animation: none;
 }
 /* The one cast of a jump is used up. */
 .spells.spent :is(.socket, .cast) {
@@ -239,6 +301,20 @@
 }
 .spells.flash .current .well {
   animation: flash 0.4s;
+}
+.spells.flash .current .burst {
+  animation: burst 0.45s ease-out;
+}
+@keyframes burst {
+  from {
+    opacity: 1;
+    stroke-width: 7;
+  }
+  to {
+    opacity: 0;
+    stroke-width: 1;
+    transform: scale(calc(1 + var(--far, 0) * var(--room)));
+  }
 }
 @keyframes flash {
   from {
@@ -262,8 +338,17 @@
 }
 .spells span {
   display: flex;
+  gap: calc(12 * var(--h));
+}
+.spells b {
+  display: flex;
   align-items: center;
   gap: calc(5 * var(--h));
+  font-weight: inherit;
+  white-space: nowrap;
+}
+.spells b[hidden] {
+  display: none;
 }
 .spells i {
   font-style: normal;
@@ -480,6 +565,8 @@
     transition: none;
   }
   .health.struck svg,
+  .spells .halo,
+  .spells .burst,
   .weapons .spark {
     animation: none !important;
   }
