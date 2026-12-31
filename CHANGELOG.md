@@ -8,6 +8,10 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 6.80 (December 30, 2026, 4:51 PM)
+
+- Her footsteps sound like heels on stone
+
 ## 6.70 (December 30, 2026, 4:45 PM)
 
 - Kestrel's new voice, recorded by Rabih: 24 shouts for strikes, finishers, kicks, hard landings and climbing
