@@ -8,6 +8,10 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 8.11 (December 31, 2026, 12:06 PM)
+
+- Only the opponent that the lock button would take has a mark above their head
+
 ## 8.10 (December 31, 2026, 11:55 AM)
 
 - Opponents she can target carry a mark above their heads. Lock on, and it turns into the lock-on mark
