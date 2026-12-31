@@ -39,7 +39,8 @@ export function choices(parent: Element, label: string, names: readonly string[]
 
 export interface Range {
   min: number;
-  max: number;
+  /** Asked again whenever the value is shown, if it depends on something. */
+  max: number | (() => number);
   step: number;
   /** What it says next to the slider. */
   says: (value: number) => string;
@@ -50,11 +51,13 @@ export const percent: Range = { min: 0, max: 1, step: 0.05, says: (v) => `${Math
 export function slider(parent: Element, label: string, { min, max, step, says }: Range, get: () => number, set: (value: number) => void, className = ''): Show {
   const row = element('div', `slider ${className}`);
   const input = element('input');
-  Object.assign(input, { type: 'range', id: id(), min: String(min), max: String(max), step: String(step) });
+  Object.assign(input, { type: 'range', id: id(), min: String(min), step: String(step) });
   const name = element('label', '', label);
   name.htmlFor = input.id;
   const value = element('output');
   const show = () => {
+    // Before the value, which it would cut off.
+    input.max = String(typeof max === 'function' ? max() : max);
     input.value = String(get());
     value.textContent = says(get());
   };

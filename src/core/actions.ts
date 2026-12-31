@@ -6,6 +6,8 @@ export type Action =
   | 'cast' | 'fire' | 'bolt' | 'ember' | 'ray'
   // Turn to another spell without casting it.
   | 'nextSpell' | 'lastSpell'
+  // Only on the glass: one that starts and ends the aim, and one for all three spells.
+  | 'aim' | 'spell'
   // The other blade, bare hands and back, or one of the three by name.
   | 'weapon' | 'style' | 'hands' | 'daggers' | 'sword';
 

@@ -1,10 +1,9 @@
-import { SPELLS, type SpellKind } from '../../sim/combat/shots';
+import { SPELLS } from '../../sim/combat/shots';
 import { n, svg } from '../svg';
-import { SIGNS } from '../touchArt';
+import { SIGNS, SPELL_NAMES } from '../touchArt';
 import { type Marks, Tab } from './marks';
 import { type SpellState, lineOf } from './spellState';
 
-const NAMES: Readonly<Record<SpellKind, string>> = { bolt: 'Bolt', ember: 'Ember', ray: 'Ray' };
 const SOCKET = 23;
 const RING = 2 * Math.PI * SOCKET;
 
@@ -144,6 +143,6 @@ export class SpellSelect {
     el.classList.toggle('waits', waits);
     el.classList.toggle('spent', spent);
     el.dataset.spell = spell;
-    this.name.textContent = NAMES[spell];
+    this.name.textContent = SPELL_NAMES[spell];
   }
 }

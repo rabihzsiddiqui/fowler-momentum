@@ -47,6 +47,8 @@ export const DEEDS: Readonly<Record<Deed, Entry>> = {
   ray: { name: 'Ray', keys: ['Digit3', ''], pad: ['Pad15', ''] },
   nextSpell: { name: 'Next spell', keys: ['WheelDown', ''], pad: NONE },
   lastSpell: { name: 'Previous spell', keys: ['WheelUp', ''], pad: NONE },
+  aim: { name: 'Aim' },
+  spell: { name: 'Spells' },
   weapon: { name: 'Janah or Janahayn', keys: ['KeyX', ''], pad: ['Pad13', ''] },
   style: { name: 'Unarmed and back', keys: ['Tab', ''], pad: ['Pad8', ''] },
   hands: { name: 'Unarmed' },

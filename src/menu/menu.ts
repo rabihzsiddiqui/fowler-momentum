@@ -6,6 +6,7 @@ import { slideAndScroll } from '../core/screen';
 import type { SoundName } from '../audio/samples';
 import { type GameMap, MAPS } from '../level/maps';
 import { controls } from '../render/help';
+import { largestButtons } from '../render/touchControls';
 import { type Course, clock } from '../sim/course';
 import { saveTuning } from '../tuning';
 import { VERSION } from '../version';
@@ -219,7 +220,7 @@ export class Menu {
       slider(page, 'Camera speed', times, () => pad.speed, (v) => this.set(() => (pad.speed = v)), 'for-pad'),
       check(page, 'Invert up and down', () => pad.invert, (v) => this.set(() => (pad.invert = v)), 'for-pad'),
       slider(page, 'Camera speed', times, () => touch.look / THUMB, (v) => this.set(() => (touch.look = v * THUMB)), 'for-touch'),
-      slider(page, 'Size of the buttons', { ...percent, min: 0.6, max: 1.5 }, () => touch.size, (v) => this.set(() => (touch.size = v)), 'for-touch'),
+      slider(page, 'Size of the buttons', { ...percent, min: 0.6, max: largestButtons }, () => Math.min(touch.size, largestButtons()), (v) => this.set(() => (touch.size = v)), 'for-touch'),
       check(page, 'Always sideways', () => touch.sideways, (v) => this.set(() => (touch.sideways = v)), 'for-touch'),
     );
     const actions = element('div', 'actions small');

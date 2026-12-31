@@ -176,6 +176,8 @@ export class Character {
     this.crouchBuffer = this.wallGrace = this.steerLock = this.noGrab = 0;
     this.lastWall = null;
     this.fight.reset();
+    // Or she would raise her hand for a moment where she comes back.
+    this.intent.aimHeld = false;
     this.go('air');
     this.events.push({ type: 'respawn', at: at.clone() });
   }

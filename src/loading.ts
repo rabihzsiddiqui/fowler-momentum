@@ -19,6 +19,7 @@ const TIPS = [
   'Every map keeps a best lap of its own.',
   'Every key and button can be changed in the menu.',
   'You can play with a controller too. Connect it and press any button.',
+  'On a phone, hold the spell button and flick towards the spell you want.',
   'Going back to the last gate does not stop the clock.',
   'A target stays in the picture, so you can circle around it.',
   'Bare hands hit with your whole body: try to strike while you run, slide or fly.',

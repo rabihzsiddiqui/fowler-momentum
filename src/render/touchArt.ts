@@ -1,6 +1,8 @@
 import type { Action } from '../core/actions';
 import type { Tool } from '../core/touch';
+import type { SpellKind } from '../sim/combat/shots';
 import { WEAPONS } from './hud/weapons';
+import { n } from './svg';
 
 // What the buttons on the glass look like. They are drawn in a square from -50 to 50, and belong to the
 // same set as Kestrel's phone controls in Peak Fowler: gilded settings around enamel in the colour of
@@ -21,13 +23,28 @@ export interface Look {
 
 const circle = (r: number) => `M0${-r}A${r} ${r} 0 1 1 0 ${r}A${r} ${r} 0 1 1 0${-r}Z`;
 const diamond = (r: number) => `M0${-r}L${r} 0 0 ${r}-${r} 0Z`;
+/** Six sides, with a point at the top. */
+const cut = (r: number) => `M${[0, 60, 120, 180, 240, 300].map((a) => `${n(Math.sin((a * Math.PI) / 180) * r)} ${n(-Math.cos((a * Math.PI) / 180) * r)}`).join('L')}Z`;
 /** A smaller round stone in a plain setting. */
-const gem: Art = [['gold', circle(48)], ['dark', circle(42.5)], ['enamel', circle(37)]];
+export const GEM: Art = [['gold', circle(48)], ['dark', circle(42.5)], ['enamel', circle(37)]];
+
+/** Two slender blades that chase each other around the spell button, as in Peak Fowler. */
+const CHASE = [0, 180].map((turn) => {
+  const [from, to] = [turn + 8, turn + 128];
+  const at = (degrees: number, out: number) => `${n(Math.cos((degrees * Math.PI) / 180) * (43 + out))} ${n(Math.sin((degrees * Math.PI) / 180) * (43 + out))}`;
+  const steps = Array.from({ length: 13 }, (_, i) => i / 12);
+  const edge = (side: number) => steps.map((t) => at(from + (to - from) * t, side * (0.5 + t * 4.5)));
+  return `M${[...edge(1), at(to, 13), at(to + 38, 0), at(to, -12), ...edge(-1).reverse()].join('L')}Z`;
+}).join('');
 
 /** A frame for one of the weapons, as on the HUD of a computer. */
 const frame: Look = { body: [['plate', diamond(50)], ['well', diamond(43)]], tint: '#10142a' };
 
-export const LOOKS: Readonly<Record<Exclude<Action, 'sprint' | 'cast' | 'fire' | 'nextSpell' | 'lastSpell' | 'weapon' | 'style'>, Look>> = {
+/** Fire and the spell button take the colour of the spell they are about. */
+export const SPELL_NAMES: Readonly<Record<SpellKind, string>> = { bolt: 'Bolt', ember: 'Ember', ray: 'Ray' };
+export const SPELL_TINTS: Readonly<Record<SpellKind, string>> = { bolt: '#2c5fd0', ember: '#b8601a', ray: '#2d8fb5' };
+
+export const LOOKS: Readonly<Record<Exclude<Action, 'sprint' | 'cast' | SpellKind | 'nextSpell' | 'lastSpell' | 'weapon' | 'style'>, Look>> = {
   // A shield that points up, with wings.
   jump: {
     sides: [
@@ -41,16 +58,33 @@ export const LOOKS: Readonly<Record<Exclude<Action, 'sprint' | 'cast' | 'fire' |
     ],
     tint: '#3380cc',
   },
-  // A large round gem, held by two feathers.
+  // A garnet with six sides, between two curved blades.
   strike: {
+    sides: [
+      ['steel', 'M30-39C48-31 57-14 54 6C52 20 45 31 35 38C43 24 45 10 42-4C40-17 36-28 30-39Z'],
+    ],
+    body: [['gold', cut(48)], ['dark', cut(42)], ['enamel', cut(34)], ['facet', 'M0-34L29.440-17 0 0-29.440-17Z']],
+    ring: cut(38),
+    tint: '#8c2436',
+  },
+  // A large round gem, held by two feathers: the button to cast with in Peak Fowler.
+  fire: {
     sides: [
       ['gold', 'M17 47C35 43 48 29 52 8C55 24 50 39 38 47C31 51 23 51 17 47Z'],
       ['gold', 'M38-36C46-31 52-22 53-10C49-19 43-26 34-31Z'],
     ],
     body: [['gold', circle(45)], ['dark', circle(40.5)], ['enamel', circle(33)]],
     ring: circle(36.8),
-    tint: '#2743b8',
+    tint: SPELL_TINTS.bolt,
   },
+  // A lens with four points.
+  aim: {
+    sides: [['gold', 'M44-9L57 0 44 9Z']],
+    body: [['gold', 'M-9-43L0-57 9-43ZM-9 43L0 57 9 43Z'], ['gold', circle(47)], ['dark', circle(41)], ['enamel', circle(36)], ['facet', 'M0-36A36 36 0 0 1 36 0H-36A36 36 0 0 1 0-36Z']],
+    tint: '#46557f',
+  },
+  // The next spell, with two blades turning around it.
+  spell: { body: [['dark', circle(35)], ['enamel', circle(30)], ['gold', CHASE]], tint: SPELL_TINTS.ember },
   // A cut stone that lies flat.
   slide: {
     body: [
@@ -62,16 +96,13 @@ export const LOOKS: Readonly<Record<Exclude<Action, 'sprint' | 'cast' | 'fire' |
   },
   guard: {
     sides: [['gold', 'M44-9L55 0 44 9Z']],
-    body: gem,
+    body: GEM,
     tint: '#1f7f8f',
   },
   lock: {
     body: [['gold', diamond(50)], ['enamel', diamond(41)], ['facet', 'M0-41L41 0H-41Z']],
     tint: '#9a6a1c',
   },
-  bolt: { body: gem, tint: '#2c5fd0' },
-  ember: { body: gem, tint: '#b8601a' },
-  ray: { body: gem, tint: '#2d8fb5' },
   hands: frame,
   daggers: frame,
   sword: frame,
@@ -89,7 +120,7 @@ export const KNOB: Look = {
 };
 
 /** Signs in one colour, in a square from -12 to 12. Holes follow the even-odd rule. */
-export const SIGNS: Readonly<Record<Exclude<Button, 'strike'> | Tool | 'hop', string>> = {
+export const SIGNS: Readonly<Record<Exclude<Button, 'strike' | 'fire' | 'spell'> | SpellKind | Tool | 'hop', string>> = {
   // Two arrows that point up.
   jump: 'M0-12.500C2.300-7 5.500-3.700 9.700-1.400C6-1.900 2.800-3.200 0-5.600C-2.800-3.200-6-1.900-9.700-1.400C-5.500-3.700-2.300-7 0-12.500ZM0-3.200C2.300 1.900 5.500 5.100 9.300 6.900C6 6.500 2.800 5.600 0 3.200C-2.800 5.600-6 6.500-9.300 6.900C-5.500 5.100-2.300 1.900 0-3.200Z',
   // Somebody low on the ground, feet first, and the wind behind.
@@ -97,7 +128,10 @@ export const SIGNS: Readonly<Record<Exclude<Button, 'strike'> | Tool | 'hop', st
   // Quick feet to the side, for when she is locked on.
   hop: 'M-11.500 4.500C-9.500-4-3-8 4.200-5.600L5.500-9.500 12-2.500 3.200 1.200 4.400-2.300C-1-4-6-1.500-8 4.500ZM-6 7H6V9H-6Z',
   guard: 'M0-11L9.500-7.500V-.5C9.500 5.300 5.600 9.200 0 11.500C-5.600 9.200-9.500 5.300-9.500-.5V-7.500ZM0-7.600L-6.500-5.200V-.5C-6.500 3.600-4 6.400 0 8.200C4 6.400 6.500 3.600 6.500-.5V-5.200ZM0-4L3.600.5 0 5-3.600.5Z',
-  lock: 'M0-9.500A9.500 9.500 0 1 1 0 9.500A9.500 9.500 0 1 1 0-9.500ZM0-7A7 7 0 1 0 0 7A7 7 0 1 0 0-7ZM0-13L1.500-8.500H-1.500ZM0 13L1.500 8.500H-1.500ZM-13 0L-8.500-1.500V1.500ZM13 0L8.500-1.500V1.500ZM0-3.200L3.200 0 0 3.200-3.200 0Z',
+  // The mark over whoever she has locked on to.
+  lock: 'M0-13L13 0 0 13-13 0ZM0-9.500L-9.500 0 0 9.500 9.500 0ZM0-5.500L5.500 0 0 5.500-5.500 0Z',
+  // The crosshair.
+  aim: 'M0-9.500A9.500 9.500 0 1 1 0 9.500A9.500 9.500 0 1 1 0-9.500ZM0-7A7 7 0 1 0 0 7A7 7 0 1 0 0-7ZM0-13L1.500-8.500H-1.500ZM0 13L1.500 8.500H-1.500ZM-13 0L-8.500-1.500V1.500ZM13 0L8.500-1.500V1.500ZM0-3.200L3.200 0 0 3.200-3.200 0Z',
   // The three spells have the signs they have in Peak Fowler.
   bolt: 'M0-6.3C1.9-8.2 4.6-8.1 6.3-6.3C8.1-4.6 8.2-1.9 6.3 0C3.2 3.2-1.3 3.9-9.8 9.8C-3.9 1.3-3.2-3.2 0-6.3ZM-13 .9C-8.8-5-5.3-8.8-1.6-10.8C2.9-13.3 7.2-12.7 10-10C12.7-7.2 13.3-2.9 10.8 1.6C8.8 5.3 5 8.8-.9 13C3.5 7.8 6.2 4.2 7.9 1C10-2.7 9.9-6 7.9-7.9C6-9.9 2.7-10-1-7.9C-4.2-6.2-7.8-3.5-13 .9Z',
   ember: 'M1.4-12C2.6-7 9-3.6 8.6 3.6C8.3 8.6 4.4 11.8 0 11.8C-4.6 11.8-8.4 8.6-8.6 3.8C-8.7.6-6.8-1.6-5.4-4.4C-4.6-2.8-3.6-2-2.6-1.6C-2.4-5.6-1.2-9.4 1.4-12ZM.8 0C.2 2.4-3.4 3.8-3.2 7C-3 9-1.6 10 .2 10C2.2 10 3.8 8.8 3.8 6.6C3.8 4 1.6 2.8.8 0Z',
@@ -117,12 +151,12 @@ export const SIGNS: Readonly<Record<Exclude<Button, 'strike'> | Tool | 'hop', st
 export const NAMES: Readonly<Record<Button | Tool, string>> = {
   jump: 'Jump',
   strike: 'Strike',
+  fire: 'Fire',
+  aim: 'Aim',
+  spell: 'Spell',
   slide: 'Slide',
   guard: 'Guard',
   lock: 'Lock on',
-  bolt: 'Bolt',
-  ember: 'Ember',
-  ray: 'Ray',
   hands: WEAPONS.hands.name,
   daggers: WEAPONS.daggers.name,
   sword: WEAPONS.sword.name,

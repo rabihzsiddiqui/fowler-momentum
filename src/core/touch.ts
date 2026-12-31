@@ -1,6 +1,6 @@
 import { C } from '../config';
 import type { Action } from './actions';
-import { saturate } from './math';
+import { DEG, saturate } from './math';
 
 /** Buttons on the glass that are no action of hers. */
 export type Tool = 'menu' | 'gate' | 'full';
@@ -17,8 +17,22 @@ export interface Landing {
   height: number;
 }
 
+/** What the spell button brings: a flick to the left, up or to the right. They lie as on the D-pad. */
+const FLICKS = ['bolt', 'ember', 'ray'] as const;
+
+/** The thumb on the spell button. */
+export interface Choice {
+  /** How far it is from where it landed, in pixels of the page. */
+  dx: number;
+  dy: number;
+  /** It stayed long enough or moved far enough to see the three spells. */
+  open: boolean;
+  /** Which of them it points at: 0 to 2, or -1 while it is in the middle. */
+  at: number;
+}
+
 interface Finger {
-  role: 'stick' | 'look';
+  role: 'stick' | 'look' | 'choice';
   action: Action | null;
   /** Where it landed, and where it was last. */
   from: { x: number; y: number };
@@ -34,10 +48,15 @@ interface Finger {
 const EDGE = 8;
 /** Once she sprints, the thumb may come back to this share of the ring before she stops. */
 const KEEP = 0.8;
+/** A flick goes on pointing at its spell until the thumb is back at this share of the way. */
+const BACK = 0.6;
+/** Further around than this from straight up is below the button (degrees). */
+const UNDER = 150;
 
 /**
  * What the thumbs want. The left one brings up a stick wherever it lands, and pushing it out past the
  * ring sprints. The right one presses buttons and turns the camera, also from a button it holds.
+ * The spell button is the exception: a tap asks for the next spell, and a flick from it for one of the three.
  * Knows nothing about the page, so tests can play with it.
  */
 export class Touch {
@@ -47,6 +66,8 @@ export class Touch {
   sprint = false;
   /** Where the stick is and where its knob is pushed to, for drawing. Null while no thumb is on it. */
   stick: { x: number; y: number; dx: number; dy: number } | null = null;
+  /** Null while no thumb is on the spell button. */
+  choice: Choice | null = null;
 
   private readonly fingers = new Map<number, Finger>();
   private readonly fresh = new Set<Action>();
@@ -63,12 +84,13 @@ export class Touch {
   }
 
   down(id: number, x: number, y: number, at: Landing): void {
-    this.up(id);
-    const role = !at.on && at.left && !this.stick ? 'stick' : 'look';
+    this.up(id, true);
+    const role = !at.on && at.left && !this.stick ? 'stick' : at.on === 'spell' && !this.choice ? 'choice' : 'look';
     this.fingers.set(id, { role, action: at.on, from: { x, y }, x, y, turning: !at.on, age: 0 });
     if (at.on) this.fresh.add(at.on);
     if (at.on === 'jump') this.sinceJump = 0;
-    if (role === 'look') return;
+    if (role === 'choice') this.choice = { dx: 0, dy: 0, open: false, at: -1 };
+    if (role !== 'stick') return;
     this.ring = Math.max(1, at.ring);
     this.page.width = at.width;
     this.page.height = at.height;
@@ -80,6 +102,7 @@ export class Touch {
     const f = this.fingers.get(id);
     if (!f) return;
     if (f.role === 'stick') this.push(x, y);
+    else if (f.role === 'choice') this.point(x - f.from.x, y - f.from.y);
     else if (f.turning) {
       this.lookX += x - f.x;
       this.lookY += y - f.y;
@@ -91,12 +114,21 @@ export class Touch {
     f.y = y;
   }
 
-  up(id: number): void {
+  /** `lost`: the phone took it away, so whatever it was about to do is off. */
+  up(id: number, lost = false): void {
     const f = this.fingers.get(id);
     if (!f) return;
     this.fingers.delete(id);
     // Only a hold is a slide. A tap has to end at once, because it is a roll.
     if (f.action === 'slide' && f.age >= C.roll.tap && !this.pressing('slide')) this.sinceSlide = 0;
+    if (f.role === 'choice') {
+      const { open, at } = this.choice!;
+      this.choice = null;
+      if (lost) return;
+      if (at >= 0) this.fresh.add(FLICKS[at]);
+      else if (!open) this.fresh.add('nextSpell');
+      return;
+    }
     if (f.role === 'look') return;
     this.stick = null;
     this.x = this.y = 0;
@@ -105,8 +137,23 @@ export class Touch {
 
   /** The phone took the fingers away: a call, a notification, another app. */
   release(): void {
-    for (const id of [...this.fingers.keys()]) this.up(id);
+    for (const id of [...this.fingers.keys()]) this.up(id, true);
     this.sinceJump = this.sinceSlide = 99;
+  }
+
+  /** The thumb moved on the spell button. Below it there is nothing, so that is the way to change one's mind, like the middle. */
+  private point(dx: number, dy: number): void {
+    const c = this.choice!;
+    c.dx = dx;
+    c.dy = dy;
+    // One that points at a spell already may come back a little.
+    if (Math.hypot(dx, dy) < C.touch.flick * (c.at < 0 ? 1 : BACK)) {
+      c.at = -1;
+      return;
+    }
+    c.open = true;
+    const up = Math.atan2(dx, -dy) / DEG;
+    c.at = Math.abs(up) <= 45 ? 1 : Math.abs(up) > UNDER ? -1 : up < 0 ? 0 : 2;
   }
 
   private push(x: number, y: number): void {
@@ -172,6 +219,9 @@ export class Touch {
     this.fresh.clear();
     this.sinceJump += dt;
     this.sinceSlide += dt;
-    for (const f of this.fingers.values()) f.age += dt;
+    for (const f of this.fingers.values()) {
+      f.age += dt;
+      if (f.role === 'choice' && f.age >= C.touch.open) this.choice!.open = true;
+    }
   }
 }

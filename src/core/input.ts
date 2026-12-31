@@ -163,7 +163,6 @@ export class Input {
     this.pressed.clear();
     this.touch.release();
     this.pad.still();
-    this.rest();
     this.loosen();
   }
 
@@ -193,10 +192,8 @@ export class Input {
   facing = 0;
   /** She aims by hand, so the camera is slower. */
   aiming = false;
-  /** On the phone: the spell whose button was held, 1 to 3. She goes on aiming without the thumb, until it is tapped again. */
-  private raised = 0;
-  /** That tap ended it. The finger that is still down does not begin again. */
-  private lowered = false;
+  /** On the phone a tap starts the aim and the next one ends it, so the thumb is free to turn the camera and to fire. */
+  private raised = false;
   /** Who the crosshair is locked on to, how far it still has to go to get there, and how far the player has moved it off them (rad). */
   private on: object | null = null;
   private readonly slip = { yaw: 0, pitch: 0 };
@@ -253,10 +250,14 @@ export class Input {
     this.pitch = clamp(pitch + slip.pitch + nudge.pitch, -1.1, 1.35);
   }
 
-  /** Whatever was held on the glass is over. */
-  rest(): void {
-    this.raised = 0;
-    this.lowered = true;
+  /** The aim that was started on the glass is over, also for what was read in this frame already. */
+  rest(intent: Intent): void {
+    this.raised = intent.aimHeld = false;
+  }
+
+  /** She aims because of the button on the glass, or will as soon as her hands are free. */
+  get aims(): boolean {
+    return this.raised;
   }
 
   private look(dx: number, dy: number): void {
@@ -366,9 +367,12 @@ export class Input {
     if (this.went('nextSpell')) intent.turnSpell = 1;
     if (this.went('lastSpell')) intent.turnSpell = -1;
     SPELL_ACTIONS.forEach((action, i) => {
-      if (this.hit(action) || pad.hit(action)) intent.spell = i + 1;
+      if (this.went(action)) intent.spell = i + 1;
     });
-    this.thumb(intent);
+    if (touch.hit('aim')) this.raised = !this.raised;
+    // What needs her whole body ends it. So does another device, which has a button of its own for this.
+    if (touch.hit('strike') || touch.hit('guard') || touch.hit('slide') || this.device !== 'touch') this.raised = false;
+    intent.aimHeld = this.raised;
 
     this.flickWait = Math.max(0, this.flickWait - dt);
     // Looking for somebody to lock on to is no flick to the next one.
@@ -387,32 +391,6 @@ export class Input {
     this.pressed.clear();
     touch.next(dt);
     for (const command of asked) this.onCommand?.(command);
-  }
-
-  /**
-   * The phone has a button for each spell. A tap casts it. Held, she aims, and goes on when the thumb leaves to turn
-   * the camera and to fire. Then the other two change the spell, and the lit one ends it.
-   */
-  private thumb(intent: Intent): void {
-    const { touch } = this;
-    let down = false;
-    SPELL_ACTIONS.forEach((action, i) => {
-      if (touch.hit(action)) {
-        this.lowered = this.raised === i + 1;
-        if (this.lowered) this.raised = 0;
-        else {
-          intent.spell = i + 1;
-          if (this.raised) this.raised = i + 1;
-          else intent.cast = true;
-        }
-      }
-      if (!touch.pressing(action)) return;
-      down = true;
-      if (!this.lowered && touch.age(action) >= C.aim.hold) this.raised = i + 1;
-    });
-    if (!down) this.lowered = false;
-    if (touch.hit('slide')) this.raised = 0;
-    if (this.raised || (down && !this.lowered)) intent.castHeld = true;
   }
 
   private follow(dt: number): void {
