@@ -24,7 +24,7 @@ const _w = new Vector3();
 const _q = new Quaternion();
 
 /** The light belongs to the blow itself: it grows with the last part of the wind-up and dies in the follow-through. */
-const glow = (stage: number) => smoothstep(0.4, 1.0, stage) * (1 - smoothstep(1.7, 2.35, stage));
+const glow = (stage: number, from: number) => smoothstep(from, 1.0, stage) * (1 - smoothstep(1.7, 2.35, stage));
 
 /** Where one edge was in the last picture, in the world and in her own space. */
 class Track {
@@ -156,9 +156,11 @@ export class Trails {
         _v.subVectors(q, before);
         const far = _v.length();
         // A blade that waits or drifts leaves no light, only one that cuts.
-        track.speed += (far / each - track.speed) * (1 - Math.exp(-each / 0.008));
+        // Out of a roll or a slide she is fast already, so there it has to be faster than she is.
+        const own = band && near && strike?.series === 'rush' ? _w.copy(_v).addScaledVector(animator.position, -1 / steps).addScaledVector(this.wasAt, 1 / steps).length() : far;
+        track.speed += (own / each - track.speed) * (1 - Math.exp(-each / 0.008));
         const stage = strike ? stageOf(strike, then) : 1;
-        const bright = (strike ? light * glow(stage) : light) * smoothstep(4, 16, track.speed);
+        const bright = (strike ? light * glow(stage, band && strike.series === 'rush' ? 0.62 : 0.4) : light) * smoothstep(4, 16, track.speed);
         if (far < 0.012 && i < steps) continue;
         // A thrust that is pulled back is no blow any more.
         band?.add(p, q, bright * (share < 1 ? share * (1 - smoothstep(1.05, 1.35, stage)) : 1), age);

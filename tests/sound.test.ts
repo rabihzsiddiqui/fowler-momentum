@@ -185,7 +185,7 @@ describe('voices', () => {
     const strike = (strike: Strike) => herLine({ type: 'strike', strike }, calm);
     const lines = (list: Strike[]) => list.map((s) => strike(s)?.line ?? null);
     expect(lines([0, 1, 2].map((step) => makeStrike('chop', step)))).toEqual(['quick', 'quick', 'power']);
-    expect(lines((['knee', 'ram', 'wheel', 'spring', 'slide', 'fly', 'wall'] as const).map(makeRush))).toEqual(['quick', 'power', 'kick', 'kick', 'kick', 'kick', 'kick']);
+    expect(lines((['knee', 'ram', 'wheel', 'spring', 'slide', 'fly', 'wall'] as const).map((kind) => makeRush(kind)))).toEqual(['quick', 'power', 'kick', 'kick', 'kick', 'kick', 'kick']);
     const { startup } = makeStrike('chop', 2);
     expect(strike(makeStrike('chop', 2))!.peak).toBe(startup);
     expect(strike(makeStrike('chop', 0))!.chance).toBeLessThan(0.5);

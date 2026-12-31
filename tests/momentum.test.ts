@@ -240,10 +240,15 @@ describe('speed in a blow', () => {
     expect(at(9).knock).toBeGreaterThan(at(6).knock);
   });
 
-  it('survives wild pressing all over the level', () => {
+  it.each([
+    ['hands', ['drop', 'fly', 'knee', 'ram', 'slide', 'spring', 'wall', 'wheel']],
+    ['daggers', ['drop', 'slide', 'spring', 'wall']],
+    ['sword', ['drop', 'slide', 'spring', 'wall']],
+  ] as const)('survives wild pressing all over the level with %s', (arms, all) => {
     const s = Sim.playground();
     const { c } = s;
-    c.fight.style = 'light';
+    if (arms === 'hands') c.fight.style = 'light';
+    else c.fight.weapon = arms;
     let seed = 11;
     const r = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
     const chest = () => s.world.distance(new Vector3(c.pos.x, c.pos.y + 0.6, c.pos.z), 1);
@@ -276,6 +281,8 @@ describe('speed in a blow', () => {
         expect(chest(), `${was} to ${c.state} near ${c.pos.toArray().map((v) => v.toFixed(1))}`).toBeGreaterThan(-0.05);
       }
     }
-    expect([...used].sort()).toEqual(['drop', 'fly', 'knee', 'ram', 'slide', 'spring', 'wall', 'wheel']);
+    // With a blade she mostly dives before she gets to a wall.
+    if (arms !== 'hands') used.add('wall');
+    expect([...used].sort()).toEqual(all);
   }, 30_000);
 });

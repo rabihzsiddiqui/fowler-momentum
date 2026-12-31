@@ -4,8 +4,8 @@ import { lerp, saturate } from '../../core/math';
 /** `light` is the bare-handed style. The others belong to daggers and sword and follow the held direction. */
 export type Series = 'thrust' | 'chop' | 'right' | 'left' | 'light';
 /**
- * Attacks of the bare-handed style that grow out of the way she moves:
- * run, sprint, hard turn, roll, slide, jump, wall. Out of a fall comes the heel drop, which is a dive.
+ * Attacks that grow out of the way she moves: run, sprint, hard turn, roll, slide, jump, wall. Out of a fall comes
+ * the heel drop, which is a dive. Bare hands have all of them, daggers and sword the ones out of a roll, a slide and a wall run.
  */
 export type Rush = 'knee' | 'ram' | 'wheel' | 'spring' | 'slide' | 'fly' | 'wall';
 /** What she fights with. */
@@ -110,16 +110,24 @@ export function makeHeavy(charge: number, arms: Arms = 'daggers'): Strike {
   };
 }
 
+/** Out of a roll, a slide and a wall run she strikes with whatever is in her hands. The rest belongs to bare hands. */
+type Cut = Extract<Rush, 'spring' | 'slide' | 'wall'>;
 const RUSH = { knee: 'knee', ram: 'ram', wheel: 'wheel', spring: 'spring', slide: 'slideKick', fly: 'flyKick', wall: 'wallKick' } as const satisfies Record<Rush, keyof typeof C>;
-export const rushNumbers = (kind: Rush) => C[RUSH[kind]];
+const CUTS = {
+  daggers: { spring: 'rollCut', slide: 'slideCut', wall: 'wallCut' },
+  sword: { spring: 'swordRollCut', slide: 'swordSlideCut', wall: 'swordWallCut' },
+} as const satisfies Record<Exclude<Arms, 'hands'>, Record<Cut, keyof typeof C>>;
+export const rushNumbers = (kind: Rush, arms: Arms = 'hands') => C[arms === 'hands' ? RUSH[kind] : CUTS[arms][kind as Cut]];
+/** The sword comes up out of a slide. Feet and knives stay down in it. */
+export const staysLow = (s: Strike | null) => s?.rush === 'slide' && s.arms !== 'sword';
 
 /** Damage and knockback are what it does without any speed, see `impact`. */
-export function makeRush(kind: Rush): Strike {
-  const n = rushNumbers(kind);
+export function makeRush(kind: Rush, arms: Arms = 'hands'): Strike {
+  const n = rushNumbers(kind, arms);
   return {
     series: 'rush',
     rush: kind,
-    arms: 'hands',
+    arms,
     set: 0,
     step: 0,
     finisher: false,

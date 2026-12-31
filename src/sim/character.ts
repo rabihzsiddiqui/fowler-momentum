@@ -5,6 +5,7 @@ import { type Collider, RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import type { Battle } from './combat/battle';
 import { Fight } from './combat/fight';
+import { staysLow } from './combat/strikes';
 import type { LandingKind, SimEvent } from './events';
 import { Intent } from './intent';
 import { type Lift, jumpSpeed } from './jump';
@@ -151,7 +152,7 @@ export class Character {
   }
   /** Current capsule height. Low states shrink it. */
   get height(): number {
-    const low = LOW.has(this.state) || (this.state === 'ground' && this.low === 'wait') || (this.state === 'rush' && this.fight.strike?.rush === 'slide');
+    const low = LOW.has(this.state) || (this.state === 'ground' && this.low === 'wait') || (this.state === 'rush' && staysLow(this.fight.strike));
     return low ? C.body.crouchHeight : C.body.height;
   }
 

@@ -282,24 +282,30 @@ export class Fight {
     } else c.go('dive');
   }
 
-  startRush(c: Character, kind: Rush): void {
+  /** The blow comes no sooner than after `least` seconds. */
+  startRush(c: Character, kind: Rush, least = 0): void {
     const m = C.momentum;
     const r = this.rush;
-    const s = makeRush(kind);
+    const { arms } = this;
+    const s = makeRush(kind, arms);
+    s.startup = Math.max(s.startup, least);
     const { move } = c.intent;
     const air = kind === 'fly' || kind === 'wall';
     r.yaw = kind === 'wheel' && move.lengthSq() > 0.05 ? yawOf(move.x, move.z) : c.speed > 0.5 ? yawOf(c.vel.x, c.vel.z) : c.yaw;
     // Only a target pulls her on. Kicking at nothing never makes her faster than running.
-    const fast = Math.max(c.speed, Math.min(m.top, c.speed + rushNumbers(kind).boost));
-    const long = air || kind === 'slide';
-    const range = long ? m.airAim : Math.min(m.aim, fast * (s.startup + m.wait + s.active) + s.reach);
+    const fast = Math.max(c.speed, Math.min(m.top, c.speed + rushNumbers(kind, arms).boost));
+    // A foot stays out until it meets somebody. A blade goes past once, so it has to wait for the right moment.
+    const long = arms === 'hands' && (air || kind === 'slide');
+    const wait = air ? m.airWait : m.wait;
+    const range = long ? m.airAim : Math.min(air ? m.airAim : m.aim, fast * (s.startup + wait + s.active) + s.reach);
     r.foe = this.nearest(c, range, r.yaw, m.cone, 2.2);
     r.speed = r.foe ? fast : c.speed;
     this.mark = r.foe;
     if (r.foe && !long) {
       // The blow waits until she is there.
       const gap = Math.hypot(r.foe.pos.x - c.pos.x, r.foe.pos.z - c.pos.z) - r.foe.radius - s.reach * 0.7;
-      s.startup = Math.max(s.startup, Math.min(gap / fast, s.startup + m.wait));
+      const soonest = arms === 'hands' ? s.startup : Math.max(least, s.startup * (air ? (1 + m.quick) / 2 : m.quick));
+      s.startup = Math.max(soonest, Math.min(gap / fast, s.startup + wait));
     }
     r.hit = -1;
     this.attackBuffer = this.sinceFight = 0;

@@ -13,16 +13,19 @@ import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, DIVE_STEPS, DROP_AIR, DROP_LAND,
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import type { KestrelData } from './kestrel';
 import { ANKLE } from './locomotion';
-import { type Chain, type Cut, FOOT, type Grip, type Move, Poser, bodyTurn, mirrorChannels, newChannels, readGrip, readPalm, sampleChain } from './poser';
+import { BLADE, CHANNELS, type Chain, type Cut, FOOT, type Grip, type Move, Poser, bodyTurn, mirrorChannels, newChannels, readGrip, readPalm, sampleChain } from './poser';
 import { SWORD_CHARGE, SWORD_DIVE_AIR, SWORD_DIVE_LAND, SWORD_DIVE_STEPS, SWORD_GUARD, SWORD_STANCE } from './swordMoves';
 import { ModelSpace, Pose, type Skeleton, nlerp } from './skeleton';
 import { type StrikePose, strikePose } from './strikes';
 import { AIR, JOIN, JOIN_MOVING, PART, PART_STEPS } from './strikes/fuse';
 import { PUSH_OFF } from './strikes/rush';
 import { READY } from './strikes/stance';
+import { type Lowest, rounded } from './low';
 import { type Mood, Weight, strikeMood } from './weight';
 
 const X = new Vector3(1, 0, 0);
+/** Steps per stage in which the ground under a strike is felt out. */
+const LOW_STEPS = 40;
 const _v = new Vector3();
 const _q = new Quaternion();
 const FINGERS = ['index', 'middle', 'ring', 'pinky'] as const;
@@ -200,7 +203,13 @@ export class Fighter {
   /** Height of the target as an angle, for the pointing arm. */
   private readonly tilt = new Spring();
 
-  constructor(data: KestrelData, poser: Poser) {
+  /** The roll or slide the current strike came out of, `t` seconds after the strike began. */
+  private under: ((t: number, out: Float32Array) => void) | null = null;
+  private readonly underKeys = newChannels();
+  /** Height of her hips through the stages of the strikes in which she stays on the ground. */
+  private readonly heights = new Map<StrikePose, Float32Array>();
+
+  constructor(data: KestrelData, poser: Poser, private readonly lowest: Lowest) {
     this.data = data;
     this.sk = data.skeleton;
     this.poser = poser;
@@ -335,7 +344,7 @@ export class Fighter {
     this.daggers[1] = this.fusion.one ? 0 : this.drawn[1];
     this.sword = this.fusion.one ? this.drawn[1] : 0;
     this.closed = dampTo(this.closed, this.daggers[0], 0.025, dt);
-    const punch = (c.state === 'strike' && f.strike?.series === 'light') || c.state === 'rush';
+    const punch = (c.state === 'strike' && f.strike?.series === 'light') || (c.state === 'rush' && f.strike?.arms === 'hands');
     for (const k of [0, 1] as const) {
       // The left hand has nothing to hold next to a sword either.
       const open = f.arms === 'daggers' || (k === 1 && (f.arms === 'sword' || this.spell !== null));
@@ -529,12 +538,12 @@ export class Fighter {
   }
 
   /** The key poses bring her left hand to the sword. The last bit is done here, so it really holds the grip. */
-  private hold(written: Pose): void {
+  private hold(written: Pose, least = 0): void {
     const { model, sk } = this;
     model.solve(written);
     const goal = this.second.position.copy(this.grips[1].axis).applyQuaternion(model.rot[sk.b.hand_r]).multiplyScalar(-SECOND_HAND).add(model.pos[sk.b.hand_r]);
     const hand = model.pos[sk.b.hand_l];
-    this.both = 1 - smoothstep(0.08, 0.2, goal.distanceTo(hand));
+    this.both = Math.max(least, 1 - smoothstep(0.08, 0.2, goal.distanceTo(hand)));
     if (this.both <= 0) return;
     goal.lerpVectors(hand, goal, this.both);
     solveLimb(sk, written, model, sk.b.upperarm_l, sk.b.lowerarm_l, sk.b.hand_l, this.second);
@@ -549,6 +558,22 @@ export class Fighter {
 
   private mirrored(s: Strike): boolean {
     return (s.series === 'rush' ? this.side : s.side) === -1;
+  }
+
+  /** The next strike grows out of a roll or a slide. */
+  outOf(under: ((t: number, out: Float32Array) => void) | null): void {
+    this.under = under;
+  }
+
+  /** Works out strikes along the ground before they are needed. */
+  prepare(pose: StrikePose): Float32Array {
+    let height = this.heights.get(pose);
+    if (!height) {
+      const keys = newChannels();
+      const raw = Float32Array.from({ length: LOW_STEPS * 3 + 1 }, (_, i) => -this.lowest(pose.move.sample(i / LOW_STEPS, keys)));
+      this.heights.set(pose, (height = rounded(raw, LOW_STEPS * 0.12)));
+    }
+    return height;
   }
 
   /** `t` seconds into a strike. */
@@ -592,7 +617,7 @@ export class Fighter {
     this.poser.stand(this.keys, written, this.model, this.free, this.lifts);
     this.contacts.meet(written, this.model, pose);
     if (s.arms !== 'hands') this.poser.aimBlades(this.keys, written, this.model, this.grips, this.cutting(pose, now, this.cuts));
-    if (s.arms === 'sword') this.hold(written);
+    if (s.arms === 'sword') this.hold(written, pose.grip ? smoothstep(pose.grip[0], pose.grip[0] + 0.4, now) * (1 - smoothstep(pose.grip[1], pose.grip[1] + 0.4, now)) : 0);
     if (!pose.spins || s.series !== 'rush') this.watch(written, C.chain.eyes);
     if (mirrored) {
       out.mirrorFrom(written, this.sk);
@@ -672,7 +697,29 @@ export class Fighter {
     const twist = C.chain.twist * (1 + 0.15 * s.charge);
     if (!pose.spins) keys[4] = REST_TURN + (keys[4] - REST_TURN) * twist;
     keys[7] *= twist;
+    const stage = stageOf(s, t);
+    if (pose.low) {
+      const height = this.prepare(pose);
+      const at = clamp(stage * LOW_STEPS, 0, height.length - 1.001);
+      const i = Math.floor(at);
+      keys[1] += lerp(height[i], height[i + 1], at - i);
+    }
+    if (pose.outOf && this.under) this.growOut(pose, stage, t, keys);
     this.balance(pose, stageOf(s, t), keys);
+  }
+
+  /** Mixes in the move she comes from. It goes on at its own speed, so nothing stops when the strike begins. */
+  private growOut(pose: StrikePose, stage: number, t: number, keys: Float32Array): void {
+    const { arms, legs } = pose.outOf!;
+    const under = this.underKeys;
+    this.under!(t, under);
+    // Back into the slide at the end, however often she went around
+    const back = pose.low ? smoothstep(2, 2.9, stage) : 0;
+    if (back > 0) under[4] += 360 * Math.round((keys[4] - under[4]) / 360);
+    const a = smoothstep(arms[0], arms[1], stage) * (1 - back);
+    const l = smoothstep(legs[0], legs[1], stage) * (1 - back);
+    for (let c = 0; c < FOOT; c++) keys[c] = lerp(under[c], keys[c], c < 6 || c >= 22 ? l : a);
+    for (let c = BLADE; c < CHANNELS; c++) keys[c] = lerp(under[c], keys[c], a);
   }
 
   /** A foot in the air: the hips move over the other one, and drop a little on the open side. */

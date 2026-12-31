@@ -82,6 +82,7 @@ export function cues(e: SimEvent, scene: Scene): Cue[] {
       } else if (e.drive > 0) {
         // Her whole body runs into somebody. The faster, the deeper.
         out.push({ name: 'thud', mix: 'hits', at, pitch: pitch * (1.2 - 0.25 * e.drive), volume: 0.7 + 0.5 * e.drive });
+        if (scene.armed) out.push({ name: 'hit', mix: 'hits', at, pitch: pitch * 0.88, volume: 1.2 });
       } else {
         out.push({ name: 'hit', mix: 'hits', at, pitch: e.weight === 'finisher' ? pitch * 0.88 : pitch, volume: e.weight === 'finisher' ? 1.2 : 1 });
         if (e.weight === 'finisher') out.push({ name: 'slam', mix: 'hits', at, pitch, volume: 0.6 });
@@ -178,10 +179,10 @@ export function herLine(e: SimEvent, scene: Scene): Shout | null {
       return e.air ? { line: 'leap', chance: s.leapCalls } : { line: 'jump', chance: s.jumpCalls };
     case 'strike': {
       // She draws her breath with the wind-up, and is loudest as the blow falls.
-      const { charge, finisher, rush, series, startup: peak } = e.strike;
+      const { arms, charge, finisher, rush, series, startup: peak } = e.strike;
       if (series === 'heavy' && charge >= CHARGED) return null;
-      if (rush && rush !== 'knee' && rush !== 'ram') return { line: 'kick', chance: s.kickCalls, peak };
-      return finisher || rush === 'ram' ? { line: 'power', chance: s.strikeCalls, peak } : { line: 'quick', chance: s.quickCalls, peak };
+      if (rush && arms === 'hands' && rush !== 'knee' && rush !== 'ram') return { line: 'kick', chance: s.kickCalls, peak };
+      return finisher || rush === 'ram' || (rush && arms !== 'hands') ? { line: 'power', chance: s.strikeCalls, peak } : { line: 'quick', chance: s.quickCalls, peak };
     }
     case 'swing':
       if (e.strike.series !== 'heavy' || e.strike.charge < CHARGED) return null;

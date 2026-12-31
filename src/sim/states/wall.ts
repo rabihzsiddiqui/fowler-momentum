@@ -139,8 +139,8 @@ export function wallJump(c: Character, n: Vector3, side: number): void {
   c.lastWall!.held = away < 0;
 }
 
-/** Off the wall and straight into a kick, at whoever is there. Without a target she flies away from it at a slant. */
-function wallKick(c: Character): void {
+/** Off the wall and straight into a kick or a cut, at whoever is there. Without a target she flies away from it at a slant. */
+function wallStrike(c: Character): void {
   const w = c.wall!;
   const f = c.fight;
   const m = C.momentum;
@@ -153,10 +153,16 @@ function wallKick(c: Character): void {
     if (out < 0.12) _v.addScaledVector(w.normal, 0.12 - out).normalize();
   }
   const speed = Math.max(c.speed, C.run.speed);
-  c.vel.copy(_v).multiplyScalar(speed).setY(2.2);
+  c.vel.copy(_v).multiplyScalar(speed).setY(C[f.arms === 'hands' ? 'wallKick' : f.arms === 'sword' ? 'swordWallCut' : 'wallCut'].rise);
   c.setFacing(yawOf(_v.x, _v.z));
   c.airJumps = C.jump.airJumps;
   f.startRush(c, 'wall');
+  if (f.arms !== 'hands' && !f.rush.foe && c.world.down(_p.copy(c.pos).setY(c.pos.y + 0.2), 3, _hit)) {
+    // A cut takes as long as it takes. Low above the ground she leaps higher, so that it still fits.
+    const time = f.strike!.startup + f.strike!.active;
+    const g = 0.5 * (C.gravity.rise + C.gravity.fall) * m.float;
+    c.vel.y = Math.max(c.vel.y, (g * time) / 2 - (c.pos.y - _hit.point.y) / time);
+  }
   c.wallGrace = 0;
   c.lastWall!.how = 'jumped';
 }
@@ -188,7 +194,7 @@ export const wall: State = {
       w.point.copy(_hit.point).setY(c.pos.y);
     } else if (c.time > 0.05) return letGo(c); // Caught by its very edge, it can be a step away still.
 
-    if (c.fight.attackBuffer > 0 && c.fight.style === 'light') return wallKick(c);
+    if (c.fight.attackBuffer > 0) return wallStrike(c);
     if (c.jumpBuffer > 0 && w.push < 0) {
       w.push = 0;
       c.jumpBuffer = 0;

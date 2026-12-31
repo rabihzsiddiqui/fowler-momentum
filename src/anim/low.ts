@@ -109,23 +109,27 @@ class Grounded {
       this.pose(i * STEP, unit, keys);
       return -lowest(keys);
     });
-    const wide = Math.max(1e-4, C.low.round);
-    const reach = Math.ceil((3 * wide) / STEP);
-    return raw.map((_, i) => {
-      let [sum, all] = [0, 0];
-      for (let k = -reach; k <= reach; k++) {
-        const w = Math.exp(-0.5 * ((k * STEP) / wide) ** 2);
-        sum += w * raw[clamp(i + k, 0, n - 1)];
-        all += w;
-      }
-      const u = (i * STEP) / unit;
-      return sum / all + this.hop * C.low.hop * Math.sin(Math.PI * saturate(u / 0.42)) ** 2;
-    });
+    return rounded(raw, C.low.round / STEP).map((v, i) => v + this.hop * C.low.hop * Math.sin(Math.PI * saturate((i * STEP) / unit / 0.42)) ** 2);
   }
 }
 
+/** Every value becomes the mean of the ones around it, `wide` steps to both sides. */
+export function rounded(raw: Float32Array, wide: number): Float32Array {
+  wide = Math.max(1e-4, wide);
+  const reach = Math.ceil(3 * wide);
+  return raw.map((_, i) => {
+    let [sum, all] = [0, 0];
+    for (let k = -reach; k <= reach; k++) {
+      const w = Math.exp(-0.5 * (k / wide) ** 2);
+      sum += w * raw[clamp(i + k, 0, raw.length - 1)];
+      all += w;
+    }
+    return sum / all;
+  });
+}
+
 /** Height of the lowest point of her body in a pose. */
-type Lowest = (keys: Float32Array) => number;
+export type Lowest = (keys: Float32Array) => number;
 
 const rollTime = () => Math.max(0.05, C.roll.time);
 
@@ -144,7 +148,7 @@ export class Low {
   private lean = 0;
 
   /** All of them are worked out here, so the first slide of a run doesn't cost a picture. */
-  constructor(private readonly lowest: Lowest) {
+  constructor(readonly lowest: Lowest) {
     const keys = newChannels();
     for (const move of [...this.slides, this.up]) move.sample(0, 1, lowest, keys);
     for (const move of this.rolls) move.sample(0, rollTime(), lowest, keys);
@@ -156,6 +160,21 @@ export class Low {
     this.next[kind] = 1 - this.which;
     this.time = this.lean = 0;
     this.since = 9;
+  }
+
+  /** Goes on with the slide that an attack came out of, `t` seconds later. */
+  resume(t: number): void {
+    this.time += t;
+    this.since = 9;
+  }
+
+  /** The same move `t` seconds from now, for an attack that grows out of it. */
+  ahead(t: number, out: Float32Array): void {
+    if (this.kind === 'roll') this.rolls[this.which].sample(this.time + t, rollTime(), this.lowest, out);
+    else {
+      this.slides[this.which].sample(this.time + t, 1, this.lowest, out);
+      this.glide(out, this.time + t);
+    }
   }
 
   /** She gets up and runs on. */
@@ -170,13 +189,12 @@ export class Low {
     else {
       this.slides[this.which].sample(this.time, 1, this.lowest, out);
       this.lean += (clamp(turning * speed * 1.1, -1, 1) * C.low.lean - this.lean) * damp(0.12, dt);
-      this.glide(out);
+      this.glide(out, this.time);
     }
   }
 
   /** A long slide breathes a little and leans into the curve. */
-  private glide(keys: Float32Array): void {
-    const t = this.time;
+  private glide(keys: Float32Array, t: number): void {
     const much = C.low.sway * smoothstep(0.2, 0.6, t);
     const slow = Math.sin(t * TAU * 0.45);
     const other = Math.sin(t * TAU * 0.31 + 1);

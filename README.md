@@ -39,7 +39,7 @@ npm run build    # type check and production build in dist/
 | Lock on, flick the camera to switch | Q or middle click | LT, flick the right stick | Lock on, there when somebody is near |
 | Side hop or backflip while locked | C | B or LB | Dodge |
 | Diving strike | Attack in the air | X | Strike |
-| Momentum attacks | Bare hands: strike while running, sprinting, turning, sliding, rolling, jumping or running along a wall | X | Strike |
+| Momentum attacks | Bare hands: strike while running, sprinting, turning, sliding, rolling, jumping or running along a wall. Knives and sword: strike while rolling, sliding or running along a wall | X | Strike |
 | Choose a spell | Mouse wheel | | |
 | Cast the chosen spell | E | Y | |
 | Bolt, ember, ray at once | 1, 2, 3 | D-pad left, up, right | Bolt, Ember, Ray |
@@ -242,6 +242,25 @@ What she does decides the attack, and her speed decides how hard it hits.
 - Holding back while springing off a target throws her backwards.
 - A dark wall next to the dummies in the arena is there for the kick off a wall.
 - `Momentum attacks` in the panel has the rules, each move its own group.
+
+**Knives and sword: out of a roll, a slide, a wall run**
+
+Six attacks, one for each weapon and move (keys in `src/anim/strikes/moving.ts`).
+
+| Out of | Knives | Sword |
+|---|---|---|
+| a roll | she comes up tearing both knives up and open | she rises with the sword over her head and brings it down with both hands |
+| a slide | one full spin on her hip with the knives out, then the slide goes on | a long cut that rises with her out of the slide into the run |
+| a wall run | she pushes off into one whirl, both knives around her | she pushes off into a somersault that ends in the cut |
+
+- **They flow.** The roll or the slide keeps running underneath, and the attack grows out of it, hips first. It never starts from a pose of its own.
+- **She keeps her speed.** On the ground the stick still steers her, and the run takes over the last step of the blow.
+- **They wait for the target.** Within reach the blow comes sooner, further off she holds the wind-up a little, so the blade is on the target when the picture freezes. In a roll it never comes before she is on her feet.
+- A strike pressed anywhere in the roll counts. With no room to stand, the sword waits for the end of the low ceiling.
+- Her speed adds to the damage by the same rule as for bare hands.
+- Off a wall she goes high enough to finish the cut before she lands.
+- In the panel: `rollCut`, `slideCut` and `wallCut` for the knives, the same with `sword` in front for the sword, and the waiting under `momentum`.
+- `tests/blades.test.ts` plays all six with and without a target, from every distance.
 
 **Weight in the attacks**
 

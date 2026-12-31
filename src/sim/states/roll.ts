@@ -38,9 +38,9 @@ export const roll: State = {
     c.move(dt, 1 / Math.sqrt(1 + grade * grade));
     if (!stick(c, grade)) return;
 
-    if (f.attackBuffer > 0 && f.style === 'light') {
-      // The press waits until she is far enough around.
-      if (u > 0.5 && canStand(c)) return f.startRush(c, 'spring');
+    if (f.attackBuffer > 0) {
+      // The press waits until she is far enough around. A blade comes out of the end of the roll.
+      if (u > 0.5 && canStand(c)) return f.startRush(c, 'spring', f.arms === 'hands' ? 0 : (1 - u) * cfg.time + C.momentum.late);
       f.attackBuffer = Math.max(f.attackBuffer, dt * 1.5);
     }
     if (u > 0.78 && c.jumpBuffer > 0 && canStand(c)) c.go('squat');

@@ -43,6 +43,14 @@ export interface StrikePose {
   /** Height of a hop, and when she is off the ground for it. */
   hop?: number;
   air?: Window;
+  /** Grows out of the roll or slide she is in, which goes on underneath until these stages: her arms and chest, then hips and legs. */
+  outOf?: { arms: Window; legs: Window };
+  /** When her left hand is on the grip of the sword as well. */
+  grip?: Window;
+  /** The foot that is out in front at the end, 0 left and 1 right: the run goes on from there. */
+  into?: 0 | 1;
+  /** She stays down: her height is worked out so that she lies on the ground, and in the recovery she is back in her slide. */
+  low?: boolean;
 }
 
 /** Fight stance: left foot in front, weight low, daggers up. */

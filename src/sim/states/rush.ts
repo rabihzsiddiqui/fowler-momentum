@@ -2,7 +2,7 @@ import { C } from '../../config';
 import { DEG, angleTo, approach, clamp, yawOf } from '../../core/math';
 import type { Character, State } from '../character';
 import type { Foe } from '../combat/foe';
-import type { Strike } from '../combat/strikes';
+import { type Strike, staysLow } from '../combat/strikes';
 import { gravityAt } from '../jump';
 import { canStand } from '../probes';
 import { groundMove, stick } from './ground';
@@ -32,15 +32,21 @@ export const rush: State = {
     f.sinceFight = 0;
     if (c.time >= s.startup && c.time - dt < s.startup) c.events.push({ type: 'swing', strike: s });
     if (s.rush === 'fly' || s.rush === 'wall') flying(c, s, dt);
-    else if (s.rush === 'slide') sliding(c, s, dt);
+    else if (staysLow(s)) sliding(c, s, dt);
     else running(c, s, dt);
   },
 };
 
 /** Turns her path towards the target, or where she meant to go, and brings her up to speed. */
 function bend(c: Character, dt: number, rate: number): number {
-  const { rush: r } = c.fight;
+  const { rush: r, strike } = c.fight;
   if (r.foe && !r.foe.up) r.foe = null;
+  const { move } = c.intent;
+  if (!r.foe && strike!.arms !== 'hands' && c.ground.on && move.lengthSq() > 0.05) {
+    // Nobody to go for: she can still be steered, like in the roll or the slide before it.
+    const most = C.roll.turnRate * DEG * dt;
+    r.yaw += clamp(angleTo(r.yaw, yawOf(move.x, move.z)), -most, most);
+  }
   const heading = c.speed > 0.5 ? yawOf(c.vel.x, c.vel.z) : r.yaw;
   const goal = r.foe ? c.fight.bearing(c, r.foe) : r.yaw;
   const most = rate * DEG * dt;
@@ -63,7 +69,7 @@ function closeIn(c: Character, s: Strike): number {
   return clamp(gap / left, 1.5, speed);
 }
 
-/** Knee, ram, wheel kick and handspring: over the ground, then on into the run. */
+/** Knee, ram, wheel kick, handspring, and blades out of a roll or a slide: over the ground, then on into the run. */
 function running(c: Character, s: Strike, dt: number): void {
   const f = c.fight;
   const r = f.rush;
@@ -89,21 +95,24 @@ function running(c: Character, s: Strike, dt: number): void {
 function sliding(c: Character, s: Strike, dt: number): void {
   const f = c.fight;
   const over = c.time - s.startup - s.active;
+  const most = s.arms === 'hands' ? Infinity : closeIn(c, s);
+  if (c.speed > most) c.vel.multiplyScalar(approach(c.speed, most, 140 * dt) / c.speed);
   if (!glide(c, dt, f.rush.foe ? bend(c, dt, C.momentum.turn * 0.5) : null)) return;
-  f.rush.speed = c.speed;
+  // What she holds back in front of a target she gets back with the blow.
+  if (most >= f.rush.speed) f.rush.speed = c.speed;
   if (c.time >= s.startup && over < 0) f.reachOut(c);
   if (!canStand(c)) {
     if (over >= 0) c.go('slide');
     return;
   }
   if (c.jumpBuffer > 0 && c.time > s.startup) return c.go('squat');
-  if (over < 0 && c.speed > C.slide.endSpeed) return;
+  if (over < 0 && (s.arms !== 'hands' || c.speed > C.slide.endSpeed)) return;
   if (f.attackBuffer > 0) return c.intent.crouchHeld ? f.startRush(c, 'slide') : f.attack(c);
   if (c.intent.crouchHeld && c.speed > C.slide.endSpeed) c.go('slide');
   else if (over >= s.recovery || c.speed <= C.slide.endSpeed || c.intent.move.lengthSq() > 0.05) c.go('ground');
 }
 
-/** Flying kick, also off a wall. */
+/** Flying kick and everything off a wall. */
 function flying(c: Character, s: Strike, dt: number): void {
   const f = c.fight;
   const r = f.rush;
@@ -119,7 +128,7 @@ function flying(c: Character, s: Strike, dt: number): void {
   }
   const over = c.time - s.startup - s.active;
   const heading = bend(c, dt, C.momentum.turn);
-  drive(c, heading, dt);
+  drive(c, heading, dt, s.arms === 'hands' ? r.speed : closeIn(c, s));
   const pull = () => (c.vel.y = Math.max(-C.gravity.terminal, c.vel.y - gravityAt(c.vel.y, 'none') * C.momentum.float * (dt / 2)));
   pull();
   if (r.foe) {
@@ -129,7 +138,8 @@ function flying(c: Character, s: Strike, dt: number): void {
   c.move(dt);
   pull();
   c.peakY = Math.max(c.peakY, c.pos.y);
-  if (c.time >= s.startup && over < 0 && f.reachOut(c)) {
+  if (c.time >= s.startup && over < 0 && f.reachOut(c) && s.arms === 'hands') {
+    // A foot stays on whoever it met. A blade goes through, and she flies on.
     r.hit = 0;
     return;
   }

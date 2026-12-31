@@ -5,6 +5,7 @@ import { clamp } from '../core/math';
 import type { Character } from '../sim/character';
 import type { Foe } from '../sim/combat/foe';
 import type { SpellKind } from '../sim/combat/shots';
+import { staysLow } from '../sim/combat/strikes';
 import type { CourseEvent } from '../sim/course';
 import type { SimEvent } from '../sim/events';
 import { type Cue, type Scene, bruteLine, cues, herLine } from './cues';
@@ -313,7 +314,7 @@ export class Sound {
     const fighting = FIGHTING.has(player.state);
     const tread = this.feet.update(feet, dt, fighting, player.state === 'wall' ? player.wall?.normal : undefined);
     if (tread) this.play(step(tread, speed, fighting));
-    const sliding = player.ground.on && (player.state === 'slide' || (player.state === 'rush' && player.fight.strike?.rush === 'slide'));
+    const sliding = player.ground.on && (player.state === 'slide' || (player.state === 'rush' && staysLow(player.fight.strike)));
     if (sliding && !this.sliding) this.play({ name: 'skid', mix: 'moves', volume: 0.9 });
     this.sliding = sliding;
     const ground = sliding ? scrape(speed) : { volume: 0, rate: 1 };
@@ -404,7 +405,7 @@ export class Sound {
         return this.whoosh(null, 420, 0.1, 0.1);
       case 'swing':
         // A whole body going past: lower and longer than a fist.
-        if (e.strike.rush) return this.whoosh(null, 620, 0.44, 0.3);
+        if (e.strike.rush && e.strike.arms === 'hands') return this.whoosh(null, 620, 0.44, 0.3);
         if (e.strike.arms === 'hands') this.whoosh(null, e.strike.finisher ? 900 : 1500, e.strike.finisher ? 0.42 : 0.28, e.strike.finisher ? 0.24 : 0.14);
         return;
       case 'hit': {

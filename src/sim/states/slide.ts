@@ -19,8 +19,13 @@ export const slide: State = {
   },
 
   tick(c, dt) {
-    if (c.fight.attackBuffer > 0 && c.fight.style === 'light') return c.fight.startRush(c, 'slide');
     const room = canStand(c);
+    const f = c.fight;
+    if (f.attackBuffer > 0) {
+      if (room || f.arms !== 'sword') return f.startRush(c, 'slide');
+      // The sword takes her up onto her feet, so it waits for the end of a beam.
+      f.attackBuffer = Math.max(f.attackBuffer, dt * 1.5);
+    }
     if (!glide(c, dt) || !room) return;
     if (c.jumpBuffer > 0) c.go('squat');
     else if (c.speed < C.slide.endSpeed || (!c.intent.crouchHeld && c.time > C.slide.minTime)) c.go('ground');
