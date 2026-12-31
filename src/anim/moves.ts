@@ -192,6 +192,8 @@ export const SPRING = new Move([
 export const GATHERED = 0.07;
 export const TOP = 0.45;
 export const LANDED = 0.8;
+/** The top of a small one. It is quicker up, so her body has the same speed on both sides of it. */
+export const LOW_TOP = 0.3;
 /**
  * How the second jump begins, in seconds of one that ends where it began. She gathers while the wings go up, knees at
  * her chest and arms behind her. The beat tears her straight, from her fingers to her toes, and her chest opens.
@@ -218,6 +220,15 @@ const RISE: readonly Key[] = [
     armL: [124, 48, 0, 14, 0], armR: [114, 54, 0, 16, 0], legL: [-24, 3, 0, 22, 58], legR: [-12, 2, 0, 16, 58],
   },
 ];
+/**
+ * Where she is going when the ground stops her. She never gets here: it gives the last key a direction, so that every
+ * part of her is still on its way when her feet touch, and the landing takes over that movement.
+ */
+const GIVE: Key = {
+  t: 0.9,
+  pelvis: [0, 0.9, 0], turn: [18, 0, 0], spine: [27, 0, 0], head: [-6, 0, 0],
+  armL: [-8, 36, 0, 32, 0], armR: [-14, 34, 0, 34, 0], legL: [54, 5, 0, 76, 0], legR: [36, 5, 0, 72, 6],
+};
 /**
  * A second jump without room for more. Her arms open in one wide circle, from over her head out to the sides and down,
  * and stay there. One knee comes up and goes down again. Nothing swings back and forth.
@@ -249,51 +260,57 @@ export const GLIDE = new Move([
     pelvis: [0, 0.92, 0], turn: [12, 0, 0], spine: [12, 0, 0], head: [6, 0, 0],
     armL: [2, 46, 0, 26, 0], armR: [-4, 44, 0, 28, 0], legL: [34, 4, 0, 40, 8], legR: [16, 4, 0, 36, 16],
   },
+  GIVE,
 ]);
 /**
- * The small hop of a quick tap. She stays upright and close together: her arms swing past her hips and float a little,
- * one knee comes up, the other heel flicks up behind her, and she is down again.
+ * The small hop of a quick tap. She stays upright and close together, and it runs through her back: she curls for the
+ * beat, her chest is thrown open by it, she folds softly over the top while her shoulders turn against her hips, and
+ * she grows long again for the ground. One knee comes up, the other heel flicks up behind her, her arms only follow.
  */
 export const FLICK = new Move([
   RISE[0],
   {
     t: GATHERED,
-    pelvis: [0, 0.94, 0], turn: [12, 0, 0], spine: [20, 0, 0], head: [-20, 0, 0],
+    pelvis: [0, 0.94, 0], turn: [14, 0, 0], spine: [28, 0, 0], head: [-22, 0, 0],
     armL: [-30, 24, 0, 36, 0], armR: [-30, 24, 0, 36, 0], legL: [70, 4, 0, 94, 28], legR: [54, 4, 0, 82, 28],
   },
   {
     t: 0.13,
-    pelvis: [0, 0.95, 0], turn: [2, 2, 2], spine: [-6, 2, 2], head: [-8, 0, 0],
-    armL: [20, 30, 0, 24, 0], armR: [8, 32, 0, 26, 0], legL: [8, 3, 0, 28, 54], legR: [18, 3, 0, 36, 52],
+    pelvis: [0, 0.95, 0], turn: [-5, 4, 3], spine: [-2, 0, 3], head: [4, 0, -1],
+    armL: [18, 30, 0, 26, 0], armR: [6, 32, 0, 28, 0], legL: [8, 3, 0, 28, 54], legR: [18, 3, 0, 36, 52],
   },
   {
-    t: 0.24,
-    pelvis: [0, 0.95, 0], turn: [-4, 8, 4], spine: [-9, 6, 4], head: [0, -8, -3],
-    armL: [36, 46, 0, 22, 0], armR: [8, 52, 0, 24, 0], legL: [-14, 4, 0, 64, 58], legR: [42, 6, 0, 70, 50],
+    t: 0.2,
+    pelvis: [0, 0.95, 0], turn: [-9, 10, 6], spine: [-25, -7, 9], head: [0, -4, -7],
+    armL: [34, 44, 0, 22, 0], armR: [6, 50, 0, 24, 0], legL: [-14, 4, 0, 60, 58], legR: [42, 6, 0, 70, 50],
   },
   {
-    t: 0.38,
-    pelvis: [0, 0.95, 0], turn: [4, 9, 2], spine: [2, 6, 2], head: [6, -9, -2],
-    armL: [30, 50, 0, 26, 0], armR: [-4, 56, 0, 24, 0], legL: [-16, 4, 0, 88, 56], legR: [58, 7, 0, 88, 46],
+    t: LOW_TOP,
+    pelvis: [0, 0.95, 0], turn: [-2, 13, 2], spine: [-11, -14, 8], head: [7, -1, -8],
+    armL: [34, 53, 0, 22, 0], armR: [-2, 58, 0, 22, 0], legL: [-18, 4, 0, 88, 56], legR: [58, 7, 0, 90, 46],
   },
   {
-    t: 0.52,
-    pelvis: [0, 0.95, 0], turn: [9, 5, -1], spine: [8, 3, -1], head: [10, -5, 0],
-    armL: [16, 40, 0, 32, 0], armR: [-6, 46, 0, 28, 0], legL: [-4, 3, 0, 66, 50], legR: [50, 5, 0, 74, 40],
+    t: 0.42,
+    pelvis: [0, 0.95, 0], turn: [8, 8, -4], spine: [12, -11, -2], head: [9, 3, 1],
+    armL: [26, 50, 0, 27, 0], armR: [-7, 55, 0, 25, 0], legL: [-8, 4, 0, 80, 52], legR: [55, 6, 0, 82, 42],
   },
   {
-    t: 0.67,
-    pelvis: [0, 0.94, 0], turn: [9, 1, 0], spine: [7, 1, 0], head: [10, -1, 0],
-    armL: [6, 32, 0, 32, 0], armR: [-6, 36, 0, 30, 0], legL: [18, 3, 0, 32, 28], legR: [32, 4, 0, 48, 26],
+    t: 0.55,
+    pelvis: [0, 0.95, 0], turn: [12, -1, -6], spine: [24, 2, -9], head: [4, 1, 7],
+    armL: [15, 43, 0, 31, 0], armR: [-9, 47, 0, 29, 0], legL: [8, 3, 0, 48, 42], legR: [42, 5, 0, 58, 34],
+  },
+  {
+    t: 0.69,
+    pelvis: [0, 0.94, 0], turn: [6, -6, -2], spine: [9, 9, -3], head: [8, -3, 4],
+    armL: [6, 36, 0, 32, 0], armR: [-7, 38, 0, 31, 0], legL: [25, 3, 0, 24, 24], legR: [22, 4, 0, 30, 26],
   },
   {
     t: LANDED,
-    pelvis: [0, 0.92, 0], turn: [12, 0, 0], spine: [12, 0, 0], head: [6, 0, 0],
-    armL: [2, 32, 0, 30, 0], armR: [-4, 32, 0, 32, 0], legL: [34, 4, 0, 40, 8], legR: [16, 4, 0, 36, 16],
+    pelvis: [0, 0.92, 0], turn: [11, -3, 0], spine: [16, 4, 0], head: [3, -1, 0],
+    armL: [0, 32, 0, 32, 0], armR: [-8, 32, 0, 33, 0], legL: [36, 4, 0, 38, 8], legR: [18, 4, 0, 36, 16],
   },
+  GIVE,
 ]);
-/** Where the somersault of a full one is over. It begins as soon as the button was held long enough. */
-export const FLIPPED = 0.78;
 /**
  * Her shape in it. The turn itself is added to this. It runs through her: her chest dives first and her legs trail long
  * behind her, one knee folds in after the other, and one after the other they reach out again. Her chest comes up last.
@@ -317,18 +334,22 @@ export const SOMERSAULT = new Move([
   },
   {
     t: 0.6,
-    pelvis: [0, 0.95, 0], turn: [4, 1, 0], spine: [32, 1, 0], head: [14, 0, 0],
-    armL: [32, 78, 0, 24, 0], armR: [24, 80, 0, 22, 0], legL: [88, 5, 0, 92, 48], legR: [40, 4, 0, 30, 56],
+    pelvis: [0, 0.95, 0], turn: [5, 1, 0], spine: [33, 1, 0], head: [16, 0, 0],
+    armL: [32, 78, 0, 24, 0], armR: [24, 80, 0, 22, 0], legL: [88, 5, 0, 92, 48], legR: [42, 4, 0, 32, 56],
   },
+  // From here to the ground every part turns around at its own time, so she never stands still in one shape.
+  { t: 0.66, legR: [24, 3, 0, 13, 50] },
   {
     t: 0.7,
-    pelvis: [0, 0.94, 0], turn: [2, 0, 0], spine: [8, 0, 0], head: [2, 0, 0],
-    armL: [18, 78, 0, 14, 0], armR: [8, 76, 0, 16, 0], legL: [46, 4, 0, 52, 44], legR: [18, 3, 0, 14, 44],
+    pelvis: [0, 0.94, 0], turn: [3, 0, 0], spine: [15, 0, 0], head: [6, 0, 0],
+    armL: [18, 74, 0, 17, 0], armR: [9, 73, 0, 18, 0], legL: [52, 4, 0, 52, 44],
   },
+  { t: 0.75, spine: [10, 0, 0], legL: [40, 4, 0, 26, 28], legR: [12, 3, 0, 20, 32] },
   {
     t: LANDED,
-    pelvis: [0, 0.92, 0], turn: [12, 0, 0], spine: [12, 0, 0], head: [6, 0, 0],
-    armL: [4, 56, 0, 24, 0], armR: [-4, 54, 0, 26, 0], legL: [34, 4, 0, 40, 8], legR: [16, 4, 0, 36, 16],
+    pelvis: [0, 0.92, 0], turn: [9, 0, 0], spine: [15, 0, 0], head: [2, 0, 0],
+    armL: [3, 57, 0, 23, 0], armR: [-5, 55, 0, 25, 0], legL: [36, 4, 0, 38, 8], legR: [18, 4, 0, 40, 16],
   },
+  GIVE,
 ]);
 

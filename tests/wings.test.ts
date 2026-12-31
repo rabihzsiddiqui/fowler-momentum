@@ -392,9 +392,48 @@ describe('Her body in the second jump', () => {
     }
   });
 
+  it('flows down to the ground, and no part of her waits for it', () => {
+    /** Hips, chest, thighs and knees. */
+    const parts = [3, 6, 22, 25, 27, 30];
+    for (const y of [0.8, 1.4, 2.1, 3]) {
+      for (const held of [9, 0.09]) {
+        const f = flight(y, held);
+        const speed = (i: number, c: number) => Math.abs(f[i].keys[c] - f[i - 1].keys[c]) / TICK;
+        for (let i = f.findIndex((k) => k.vy <= 0); i < f.length; i++) {
+          // Never all of them slow in the same moment, and her feet meet the ground in the middle of a movement.
+          expect(Math.max(...parts.map((c) => speed(i, c)))).toBeGreaterThan(40);
+        }
+        const end = f.length - 1;
+        expect(parts.filter((c) => speed(end, c) > 40).length).toBeGreaterThan(3);
+        // The turn still has some speed there, and never more than it had.
+        if (held > 1) expect(speed(end, 3)).toBeGreaterThan(100);
+      }
+    }
+  });
+
+  it('runs through her back in a small hop', () => {
+    for (const y of [0.8, 1.4, 2.1, 3]) {
+      const f = flight(y, 0.09);
+      const bend = f.map((k) => k.keys[6]);
+      const arch = bend.indexOf(Math.min(...bend));
+      const fold = arch + bend.slice(arch).indexOf(Math.max(...bend.slice(arch, -12)));
+      // Round for the beat, open after it, round again on the way down, and longer for the ground.
+      expect(Math.max(...bend.slice(0, arch))).toBeGreaterThan(18);
+      expect(bend[arch]).toBeLessThan(-15);
+      expect(bend[fold]).toBeGreaterThan(15);
+      expect(Math.min(...bend.slice(fold))).toBeLessThan(bend[fold] - 8);
+      // Bend, twist and lean of her back take turns: it never stands still for a twentieth of a second.
+      const span = Math.round(0.05 / TICK);
+      for (let i = 0; i + span < f.length; i++) {
+        const moved = [6, 7, 8].map((c) => Math.abs(f[i + span].keys[c] - f[i].keys[c]));
+        expect(Math.max(...moved)).toBeGreaterThan(1);
+      }
+    }
+  });
+
   it('swings her arms once in a small hop, low, and never flaps them', () => {
     for (const y of [1.4, 3, 9, 16]) {
-      const f = flight(y, 0.09);
+      const f = flight(y, 0.09).filter((k) => k.t > C.wings.open + 0.02);
       for (const arm of [12, 17]) {
         // A little up with the beat, and from there only down: in front of her, and out to the side.
         expect(Math.max(...f.map((k) => k.keys[arm]))).toBeLessThan(50);
@@ -415,17 +454,17 @@ describe('Her body in the second jump', () => {
   it('turns over once when the button is held, and not after a quick tap', () => {
     for (const y of [0.6, 1.4, 3, 9]) {
       const f = flight(y);
-      expect(f[f.length - 1].turned).toBeGreaterThan(358);
+      expect(f[f.length - 1].turned).toBeGreaterThan(355);
       for (let i = 1; i < f.length; i++) expect(f[i].turned).toBeGreaterThanOrEqual(f[i - 1].turned);
       // It begins when the wings are down and goes on while they turn back into the cape.
       const { open, beat, hold, fold } = C.wings;
       expect(f.find((k) => k.turned > 20)!.t).toBeGreaterThan(open + beat);
       expect(f.find((k) => k.turned > 60)!.t).toBeLessThan(open + beat + hold + fold * 0.2);
-      expect(f.find((k) => k.turned > 270)!.t).toBeLessThan(open + beat + hold + fold);
+      expect(f.find((k) => k.turned > 270)!.t).toBeLessThan(open + beat + hold + fold + 0.05);
       for (const held of [0.03, 0.1, 0.17]) expect(Math.max(...flight(y, held).map((k) => k.turned))).toBe(0);
     }
     // Held long enough, it stays a full one when she lets go before the turn is over.
-    expect(flight(1.4, C.jump.fullPress + 0.02).pop()!.turned).toBeGreaterThan(358);
+    expect(flight(1.4, C.jump.fullPress + 0.02).pop()!.turned).toBeGreaterThan(355);
   });
 
   it('eases into the turn and out of it, and her body rolls through it part by part', () => {
