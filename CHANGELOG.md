@@ -8,6 +8,11 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 8.40 (December 31, 2026, 2:24 PM)
+
+- She can charge the bolt without aiming, while she runs, sprints and jumps: hold RT, or V on the keyboard. LT takes the charge into the aim
+- Controller rumble: a normal charge is softer, gold starts with a jolt and climbs well past it, and letting go is a burst that dies away
+
 ## 8.30 (December 31, 2026, 1:56 PM)
 
 - Her hand moves with the bolt as it does in Peak Fowler's own view: ready, quick shots, charging, fully charged, letting go and gold, with the light of that hand
