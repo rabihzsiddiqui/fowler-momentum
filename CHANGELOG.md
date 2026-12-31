@@ -8,6 +8,12 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 6.60 (December 30, 2026, 4:38 PM)
+
+- Double jump goes higher, feels lighter, and she keeps moving after the flap
+- The cape grows into the wings and the wings fold back into the cape, feather by feather
+- Landing a double jump no longer costs her speed
+
 ## 6.50 (December 30, 2026, 3:59 PM)
 
 - Double jump redone: the wings throw her up and gravity pulls her back down, no twirl, and the wings sit on her back
