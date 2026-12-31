@@ -11,7 +11,7 @@ const TIPS = [
   'Dark walls with blue runes are there to run along. Jump from one to the next.',
   'Speed makes every blow heavier, so strike on the run.',
   'Roll right before you land from a height, and you keep your speed.',
-  'Tap for a roll, hold for a slide.',
+  'In a run, tap for a roll and hold for a slide.',
   'Hold a bolt past its full charge, and it turns gold.',
   'Jump again in the air, and her cape becomes wings for one beat.',
   'Janahayn means two wings. It is the two knives of Janah, joined into one sword.',
