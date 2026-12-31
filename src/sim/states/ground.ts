@@ -15,6 +15,7 @@ export const ground: State = {
 
   tick(c, dt) {
     const f = c.fight;
+    if (f.aiming.on) return aimed(c, dt);
     if (f.attackBuffer > 0) return f.attack(c);
     if (f.style === 'lock' && c.intent.guardHeld && !f.cast) return c.go('guard');
     if (f.style === 'lock' && f.held > C.heavy.hold && !f.cast) return c.go('charge');
@@ -37,6 +38,14 @@ export const ground: State = {
   },
 };
 
+/** With her hand raised she walks any way and looks where the camera does. A roll, a slide or a jump still work. */
+function aimed(c: Character, dt: number): void {
+  if (c.low === 'wait' && !canStand(c)) return c.go('slide');
+  if (c.jumpBuffer > 0) return c.go('squat');
+  if (c.goLow()) return;
+  strafe(c, dt, C.aim.speed, null, C.aim.facing);
+}
+
 /** Shared by every state that keeps running on its feet. Returns false once she has left the ground. */
 export function groundMove(c: Character, dt: number): boolean {
   const { move, sprint } = c.intent;
@@ -57,7 +66,7 @@ export function groundMove(c: Character, dt: number): boolean {
 }
 
 /** Moves any way while she keeps facing `foe`, or where the camera looks. The baked side and back runs belong to this. */
-export function strafe(c: Character, dt: number, top: number, foe: Foe | null): boolean {
+export function strafe(c: Character, dt: number, top: number, foe: Foe | null, facing: number = C.lock.facing): boolean {
   const { move, lookYaw } = c.intent;
   c.sprinting = c.pivoting = false;
   const dx = move.x * top - c.vel.x;
@@ -66,7 +75,7 @@ export function strafe(c: Character, dt: number, top: number, foe: Foe | null): 
   const k = d < 1e-6 ? 0 : Math.min(1, (C.lock.accel * dt) / d);
   c.vel.x += dx * k;
   c.vel.z += dz * k;
-  c.face(foe ? c.fight.bearing(c, foe) : lookYaw, dt, C.lock.facing);
+  c.face(foe ? c.fight.bearing(c, foe) : lookYaw, dt, facing);
   const grade = c.grade();
   c.move(dt, 1 / Math.sqrt(1 + grade * grade));
   return stick(c, grade);

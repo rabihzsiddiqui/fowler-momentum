@@ -12,6 +12,8 @@ import { Touch } from './touch';
 const LEVEL = 0.22;
 /** The camera takes this long to get behind her when it is asked to (s). */
 const BEHIND = 0.45;
+/** And this long to find the locked opponent when she begins to aim (s). */
+const SEEK = 0.25;
 /** The mouse arrow hides again after this long while a controller is in use (s). */
 const ARROW = 2;
 
@@ -140,6 +142,17 @@ export class Input {
   bearing: number | null = null;
   /** Where she faces. */
   facing = 0;
+  /** She aims by hand, so the camera is slower and the trigger fires. */
+  aiming = false;
+  /** The trigger was up since she began to aim. One that is still down from sprinting does not fire. */
+  private cocked = false;
+  private firing = false;
+  /** On the phone: the spell whose button was held, 1 to 3. She goes on aiming without the thumb, until it is tapped again. */
+  private raised = 0;
+  /** That tap ended it. The finger that is still down does not begin again. */
+  private lowered = false;
+  /** The camera is on its way to look there. */
+  private sought: { yaw: number; pitch: number; left: number } | null = null;
   /** Seconds left in which the camera swings behind her, because the player asked for it. */
   private swing = 0;
   /** The lock button of the controller was pressed, and it is not known yet if there is somebody to lock on to. */
@@ -159,8 +172,23 @@ export class Input {
     this.pitch = clamp(this.pitch + dy, -1.1, 1.35);
   }
 
+  /** Brings the view there by itself, unless the player moves it. */
+  seek(yaw: number, pitch: number): void {
+    this.sought = { yaw, pitch, left: SEEK };
+  }
+
+  /** Whatever was held on the glass is over. */
+  rest(): void {
+    this.raised = 0;
+    this.lowered = true;
+  }
+
   private look(dx: number, dy: number): void {
     if (dx === 0 && dy === 0) return;
+    if (this.aiming) {
+      dx *= C.aimCamera.look;
+      dy *= C.aimCamera.look;
+    }
     this.turn(dx, dy);
     this.lookIdle = 0;
     this.swipe -= dx;
@@ -218,7 +246,8 @@ export class Input {
     if (pad.hit('lock') && this.bearing === null) this.asked = true;
     // Clicking the stick always tilts it as well.
     if (inHand && this.swing < BEHIND - 0.2) {
-      this.turn(pad.yaw, pad.pitch);
+      const k = this.aiming ? C.aimCamera.look : 1;
+      this.turn(pad.yaw * k, pad.pitch * k);
       if (pad.steering) this.lookIdle = 0;
     }
     const drag = touch.drag();
@@ -240,7 +269,7 @@ export class Input {
     intent.move.set(s * y - c * x, 0, c * y + s * x);
     intent.lookYaw = this.yaw;
     // A thumb that dodges around somebody goes too far all the time. It sprints again without the lock.
-    intent.sprint = this.any(...KEYS.sprint) || pad.held('sprint') || (touch.held('sprint') && this.bearing === null);
+    intent.sprint = this.any(...KEYS.sprint) || (pad.held('sprint') && !this.aiming) || (touch.held('sprint') && this.bearing === null);
     intent.jumpHeld = this.down('jump');
     intent.crouchHeld = this.down('slide');
     intent.attackHeld = this.down('strike');
@@ -249,6 +278,8 @@ export class Input {
     if (this.went('jump')) intent.jump = true;
     if (this.went('slide')) intent.crouch = true;
     if (this.went('strike')) intent.attack = true;
+    this.trigger(intent);
+    intent.castHeld = this.down('cast');
     if (this.went('cast')) intent.cast = true;
     if (this.went('lock')) intent.lock = true;
     if (this.went('style')) intent.style = true;
@@ -257,8 +288,9 @@ export class Input {
     if (this.went('nextSpell')) intent.turnSpell = 1;
     if (this.went('lastSpell')) intent.turnSpell = -1;
     SPELL_ACTIONS.forEach((action, i) => {
-      if (this.went(action)) intent.spell = i + 1;
+      if (this.hit(...KEYS[action]) || pad.hit(action)) intent.spell = i + 1;
     });
+    this.thumb(intent);
     // The menu button: a tap goes back to the last gate, holding it starts a new lap.
     if (pad.menu) this.onKey?.(pad.menu === 'tap' ? 'KeyR' : 'KeyT');
 
@@ -277,7 +309,51 @@ export class Input {
     touch.next(dt);
   }
 
+  /** While she aims, the right trigger fires as well. Both thumbs then stay on the sticks. */
+  private trigger(intent: Intent): void {
+    const { trigger } = this.pad;
+    if (!this.aiming) this.cocked = this.firing = false;
+    else if (!trigger) this.cocked = true;
+    const now = this.cocked && trigger;
+    if (now && !this.firing) intent.attack = true;
+    this.firing = now;
+    if (now) intent.attackHeld = true;
+  }
+
+  /**
+   * The phone has a button for each spell. A tap casts it. Held, she aims, and goes on when the thumb leaves to turn
+   * the camera and to fire. Then the other two change the spell, and the lit one ends it.
+   */
+  private thumb(intent: Intent): void {
+    const { touch } = this;
+    let down = false;
+    SPELL_ACTIONS.forEach((action, i) => {
+      if (touch.hit(action)) {
+        this.lowered = this.raised === i + 1;
+        if (this.lowered) this.raised = 0;
+        else {
+          intent.spell = i + 1;
+          if (this.raised) this.raised = i + 1;
+          else intent.cast = true;
+        }
+      }
+      if (!touch.pressing(action)) return;
+      down = true;
+      if (!this.lowered && touch.age(action) >= C.aim.hold) this.raised = i + 1;
+    });
+    if (!down) this.lowered = false;
+    if (touch.hit('slide')) this.raised = 0;
+    if (this.raised || (down && !this.lowered)) intent.castHeld = true;
+  }
+
   private follow(dt: number): void {
+    const to = this.sought;
+    if (to && (this.lookIdle === 0 || (to.left -= dt) <= 0)) this.sought = null;
+    else if (to) {
+      const k = damp(0.035, dt);
+      this.yaw += angleTo(this.yaw, to.yaw) * k;
+      this.pitch += (clamp(to.pitch, -1.1, 1.35) - this.pitch) * k;
+    }
     if (this.swing <= 0 || this.bearing !== null || this.lookIdle === 0) {
       this.swing = 0;
       return;

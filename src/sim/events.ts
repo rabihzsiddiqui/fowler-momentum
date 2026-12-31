@@ -32,6 +32,14 @@ export type SimEvent =
   | { type: 'charged' }
   | { type: 'cast'; spell: SpellKind }
   | { type: 'shot'; shot: Shot }
+  /** She raises her hand to aim, or lowers it. */
+  | { type: 'aim'; on: boolean }
+  /** An aimed spell leaves her hand. A `shot` or a `ray` follows. `charge` is 0 for a quick one. */
+  | { type: 'fire'; spell: SpellKind; charge: number; gold: boolean }
+  /** The bolt she charges turned to gold. */
+  | { type: 'gold' }
+  /** The aimed ray. It is there at once. */
+  | { type: 'ray'; from: Vector3; to: Vector3; foe: Foe | null; wall: boolean }
   | { type: 'burst'; shot: Shot }
   /** `side` is 1 left, -1 right, 0 backwards. */
   | { type: 'dodge'; side: 1 | -1 | 0 }

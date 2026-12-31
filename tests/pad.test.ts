@@ -24,7 +24,7 @@ describe('controller', () => {
   it('gives every button its action, once per press', () => {
     const hw = fakePad();
     const pad = held(hw);
-    const table = [[0, 'jump'], [1, 'slide'], [2, 'strike'], [3, 'cast'], [4, 'slide'], [5, 'guard'], [6, 'lock'], [7, 'sprint'], [8, 'style'], [12, 'ember'], [13, 'weapon'], [14, 'bolt'], [15, 'ray']] as const;
+    const table = [[0, 'jump'], [1, 'slide'], [2, 'strike'], [3, 'cast'], [4, 'cast'], [5, 'guard'], [6, 'lock'], [7, 'sprint'], [8, 'style'], [12, 'ember'], [13, 'weapon'], [14, 'bolt'], [15, 'ray']] as const;
     for (const [i, action] of table) {
       hw.press(i);
       read(pad);
@@ -407,7 +407,7 @@ describe('controller in her hands', () => {
     expect(s.c.speed).toBeLessThan(C.run.speed * 0.7);
   });
 
-  it('strikes with the same thumb out of a slide that a finger holds', () => {
+  it('strikes with the same thumb that held the slide', () => {
     const hw = fakePad();
     const { play } = hands(hw);
     const s = Sim.flat().place(0, 0, 0);
@@ -415,9 +415,12 @@ describe('controller in her hands', () => {
     hw.axes[1] = -1;
     hw.press(7);
     play(s, 1.2);
-    hw.press(4);
-    play(s, 0.2);
+    hw.press(1);
+    play(s, 0.3);
     expect(s.c.state).toBe('slide');
+    // On its way from one button to the other.
+    hw.let(1);
+    play(s, 0.1);
     hw.press(2);
     play(s, 0.1);
     expect(s.all('strike').map((e) => e.strike.rush)).toEqual(['slide']);

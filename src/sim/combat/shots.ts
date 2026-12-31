@@ -3,6 +3,7 @@ import { C } from '../../config';
 import { clamp } from '../../core/math';
 import { RayHit } from '../../physics/colliders';
 import type { CollisionWorld } from '../../physics/world';
+import type { Foe } from './foe';
 
 export type SpellKind = 'bolt' | 'ember' | 'ray';
 export type ShotKind = SpellKind | 'orb';
@@ -13,6 +14,17 @@ export interface Body {
   pos: Vector3;
   radius: number;
   height: number;
+}
+
+/** What an aimed spell has on top of the others. */
+export interface Aimed {
+  /** 0 for a quick bolt. */
+  charge: number;
+  gold: boolean;
+  /** Radius of the light (m). */
+  size: number;
+  /** A gold bolt bends towards them. */
+  prey: Foe | null;
 }
 
 let count = 0;
@@ -26,6 +38,8 @@ export class Shot {
   age = 0;
   travelled = 0;
   dead = false;
+  /** Who it ended on. */
+  struck: Body | null = null;
 
   constructor(
     readonly kind: ShotKind,
@@ -39,6 +53,10 @@ export class Shot {
     readonly radius: number,
     /** Hits everything within this distance of where it lands, 0 for a direct hit only. */
     readonly blast: number,
+    /** Fades after so many metres. */
+    readonly range = C.cast.range,
+    /** Only when she aimed it. */
+    readonly aimed: Aimed | null = null,
   ) {
     this.prev.copy(pos);
   }

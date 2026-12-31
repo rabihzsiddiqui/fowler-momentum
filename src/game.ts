@@ -4,7 +4,7 @@ import { Animator } from './anim/animator';
 import type { KestrelData } from './anim/kestrel';
 import { Sound } from './audio/sound';
 import { Input } from './core/input';
-import { DEG, saturate, yawOf } from './core/math';
+import { DEG, clamp, saturate, yawOf } from './core/math';
 import { FixedLoop } from './core/loop';
 import { pulse } from './core/rumble';
 import { mayTurn } from './core/screen';
@@ -34,6 +34,7 @@ import { Stirring } from './render/stirring';
 import { TouchControls } from './render/touchControls';
 import type { Character } from './sim/character';
 import { Battle } from './sim/combat/battle';
+import type { Foe } from './sim/combat/foe';
 import { Course, type Lap } from './sim/course';
 import type { SimEvent } from './sim/events';
 import { View } from './sim/view';
@@ -205,7 +206,10 @@ export class Game {
     if (e.type === 'land') follow.kick(e.impact);
     else if (e.type === 'beat') follow.surge(e.light ? 0.35 : 0.6);
     else if (e.type === 'full') follow.surge(0.55);
-    else if (e.type === 'respawn') follow.snap(e.at);
+    else if (e.type === 'respawn') {
+      follow.snap(e.at);
+      this.input.rest();
+    } else if (e.type === 'aim' && e.on && player.fight.target) this.face(player.fight.target);
     else if (e.type === 'lock' && e.on) follow.acquire();
     else if (e.type === 'hit') follow.jolt(e.dir, kick * (e.weight === 'heavy' ? 2 : e.weight === 'finisher' ? 1.6 : e.weight === 'light' ? 0.8 : 0.35) * (1 + e.drive * 0.6));
     else if (e.type === 'hurt') follow.jolt(e.dir, kick * 2);
@@ -214,6 +218,16 @@ export class Game {
     else if (e.type === 'dive' && e.landed) follow.jolt(_p.set(0, -1, 0), kick * 1.4);
     this.shake(e);
     if (e.type === 'hurt') this.ache = Math.max(this.ache, 0.45 + 0.55 * (1 - saturate(player.fight.health / C.kestrel.health)));
+  }
+
+  /** She was locked on to somebody when she raised her hand, so the crosshair goes there. */
+  private face({ pos, height }: Foe): void {
+    const { height: up, shoulder } = C.aimCamera;
+    const from = this.player.pos;
+    const flat = Math.max(1, Math.hypot(pos.x - from.x, pos.z - from.z));
+    // The line of the crosshair goes past her shoulder, so it starts a little to the right of her.
+    const aside = Math.asin(clamp(shoulder / flat, -0.7, 0.7));
+    this.input.seek(yawOf(pos.x - from.x, pos.z - from.z) + aside, Math.atan2(from.y + up - pos.y - height * 0.62, flat));
   }
 
   /** What a moment does to the hands. */
@@ -243,9 +257,16 @@ export class Game {
     const { player, view } = this;
     if (this.resized) this.resize();
     this.input.facing = player.yaw;
-    const { target } = player.fight;
+    const { aiming } = player.fight;
+    this.input.aiming = aiming.on;
+    // While she aims, the view is the player's alone.
+    const target = aiming.on ? null : player.fight.target;
     this.input.bearing = target ? yawOf(target.pos.x - player.pos.x, target.pos.z - player.pos.z) : null;
     if (!this.driver) this.input.sample(player.intent, real);
+    // She aims from the picture that the player sees.
+    const { camera } = this.follow;
+    player.intent.eye.copy(camera.position);
+    camera.getWorldDirection(player.intent.look);
     this.loop.timeScale = this.options['time scale'];
     this.loop.crawl = C.impact.crawl;
     CLEAR.value = C.camera.clear;
@@ -284,7 +305,7 @@ export class Game {
     const heavy = player.state === 'charge' ? player.fight.charge : player.state === 'strike' && player.fight.strike?.series === 'heavy' ? 1 : 0;
     // A blow freezes the fighters, the camera keeps breathing.
     const low = player.height < C.body.height;
-    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, bounce: player.lastWall?.how === 'jumped' ? player.lastWall.normal : null, target: player.fight.target?.pos ?? null, heavy }, this.input, this.world, real);
+    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, bounce: player.lastWall?.how === 'jumped' ? player.lastWall.normal : null, target: target?.pos ?? null, heavy, aiming: aiming.on, charge: aiming.charge }, this.input, this.world, real);
     this.follow.camera.updateMatrixWorld();
     this.effects.update(view, this.follow.camera, this.stage.renderer.domElement.height, alpha, dt, real);
     this.stirring.update(this.battle, view, this.opponents.actors, player.state === 'strike' || player.state === 'charge' ? this.effects.blades() : [], dt);

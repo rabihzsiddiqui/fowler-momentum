@@ -313,7 +313,7 @@ export class Effects {
 
   private burst(shot: Shot): void {
     this.spells.land(shot);
-    if (shot.travelled > C.cast.range || shot.age > 6) return;
+    if (shot.travelled > shot.range || shot.age > 6) return;
     const l = LIGHT[shot.kind];
     _d.copy(shot.vel).normalize().multiplyScalar(-1).setY(0.4);
     const big = shot.blast > 0;

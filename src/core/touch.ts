@@ -134,6 +134,13 @@ export class Touch {
     return false;
   }
 
+  /** How long a finger has been on this button (s). */
+  age(action: Action): number {
+    let most = 0;
+    for (const f of this.fingers.values()) if (f.action === action) most = Math.max(most, f.age);
+    return most;
+  }
+
   held(action: Action): boolean {
     if (action === 'sprint') return this.sprint;
     if (this.pressing(action)) return true;

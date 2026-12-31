@@ -37,6 +37,10 @@ export interface CameraSubject {
   target: Vector3 | null;
   /** 0 to 1 while she winds up something heavy: the camera backs off a little. */
   heavy: number;
+  /** She aims by hand: it comes in close and looks past her right shoulder. */
+  aiming: boolean;
+  /** How far her bolt is charged, 0 to 1. */
+  charge: number;
 }
 
 /** Orbit camera that follows softly, widens with speed and never clips into walls. */
@@ -52,6 +56,9 @@ export class FollowCamera {
   /** 0 to 1: how far it has gone over to framing two fighters. */
   private readonly lock = new Spring();
   private readonly backOff = new Spring();
+  /** 0 to 1: how far it has come in to aim with her, and how much closer it goes with a charge. */
+  private readonly aim = new Spring();
+  private readonly lean = new Spring();
   /** Point between the fighters, seen from her. */
   private readonly between = new Vector3();
   private apart = 0;
@@ -104,6 +111,7 @@ export class FollowCamera {
     this.ahead.set(0, 0, 0);
     this.arm = C.camera.distance;
     this.lock.set(0);
+    this.aim.set(0);
     this.between.set(0, 0, 0);
     this.apart = 0;
     this.room = 1;
@@ -138,12 +146,16 @@ export class FollowCamera {
     this.ahead.lerp(_pivot.copy(subject.vel).setY(0).multiplyScalar(cfg.lookAhead), damp(0.25, dt));
 
     this.frame(subject, input, dt);
+    const close = C.aimCamera;
+    this.aim.update(subject.aiming ? 1 : 0, subject.aiming ? close.halflife : close.out, dt);
+    this.lean.update(subject.charge, 0.09, dt);
+    const aim = clamp(this.aim.x, 0, 1);
 
-    if (!subject.bounce) this.lane = null;
+    if (!subject.bounce || subject.aiming) this.lane = null;
     else this.lane ??= this.alongWalls(subject.pos, subject.bounce, input.yaw, world);
     this.laneTime = this.lane === null || input.lookIdle <= cfg.wallWait ? 0 : this.laneTime + dt;
     const { align, wait } = input.trailing ?? { align: cfg.autoAlign, wait: cfg.autoWait };
-    if (!subject.target && align > 0) {
+    if (!subject.target && !subject.aiming && align > 0) {
       if (this.lane !== null) {
         // Between two walls it looks along them. Both stay in the picture and the keys keep their direction.
         input.yaw += angleTo(input.yaw, this.lane) * damp(cfg.wallAlign, dt) * smoothstep(0, 0.4, this.laneTime);
@@ -162,10 +174,12 @@ export class FollowCamera {
     this.punch.update(0, 0.08, dt);
     this.roll.update(subject.roll, 0.12, dt);
     this.shake.update(_dir.set(0, 0, 0), 0.05, dt, this.shaken);
+    // A crosshair that jumps with every hit is no help.
+    this.shaken.multiplyScalar(1 - 0.7 * aim);
     const lock = clamp(this.lock.x, 0, 1);
 
     // Under beams and in tunnels it comes down to her and looks along the ground.
-    const high = lerp(cfg.height, C.lockCamera.height, lock) - LOW;
+    const high = lerp(lerp(cfg.height, C.lockCamera.height, lock), close.height, aim) - LOW;
     let roof = high;
     for (const t of subject.low ? AHEAD.low : AHEAD.up) {
       _focus.copy(subject.pos).addScaledVector(subject.vel, t);
@@ -190,9 +204,9 @@ export class FollowCamera {
     const cp = Math.cos(pitch);
     _back.set(-Math.sin(input.yaw) * cp, Math.sin(pitch), -Math.cos(input.yaw) * cp);
     _right.set(-Math.cos(input.yaw), 0, Math.sin(input.yaw));
-    _pivot.copy(this.follow).addScaledVector(this.ahead, 1 - lock);
+    _pivot.copy(this.follow).addScaledVector(this.ahead, (1 - lock) * (1 - aim));
     _pivot.y += LOW + this.head + this.dip.x * (1 - this.tight);
-    _pivot.addScaledVector(_right, cfg.shoulder * (1 - lock));
+    _pivot.addScaledVector(_right, lerp(cfg.shoulder * (1 - lock), close.shoulder, aim));
     // The point it looks at leads her, but stays on her side of every wall.
     _focus.set(subject.pos.x, _pivot.y, subject.pos.z);
     _dir.subVectors(_pivot, _focus);
@@ -209,7 +223,8 @@ export class FollowCamera {
       _pivot.addScaledVector(_dir, world.sphereCast(_pivot, _dir, 0.2, slide, _hit) ? _hit.distance : slide);
     }
 
-    const want = lerp(cfg.distance + this.pull, C.lockCamera.distance + this.apart * C.lockCamera.spread, lock) + this.backOff.x * C.lockCamera.heavyPull;
+    const wide = lerp(cfg.distance + this.pull, C.lockCamera.distance + this.apart * C.lockCamera.spread, lock) + this.backOff.x * C.lockCamera.heavyPull;
+    const want = lerp(wide, Math.max(0.5, close.distance - close.chargeIn * this.lean.x), aim);
     const girth = lerp(0.2, 0.14, this.tight);
     let arm = want;
     if (world.sphereCast(_pivot, _back, girth, want, _hit)) arm = Math.max(0.12, _hit.distance);
@@ -223,7 +238,7 @@ export class FollowCamera {
     cam.position.copy(_pivot).addScaledVector(_back, this.arm).add(this.shaken);
     cam.up.set(0, 1, 0).addScaledVector(_right, this.roll.x);
     cam.lookAt(this.gaze.copy(_pivot).addScaledVector(this.shaken, 0.4));
-    const fov = this.fov + this.punch.x;
+    const fov = lerp(this.fov, close.fov, aim) + this.punch.x;
     if (Math.abs(cam.fov - fov) > 1e-3) {
       cam.fov = fov;
       cam.updateProjectionMatrix();

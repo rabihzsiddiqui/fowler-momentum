@@ -6,13 +6,25 @@ import type { CollisionWorld } from '../../physics/world';
 import { Character } from '../character';
 import type { HitWeight, SimEvent } from '../events';
 import { Foe, type FoeKind } from './foe';
-import { Shot, type SpellKind, lob, spellStats } from './shots';
+import { first } from './aiming';
+import { type Body, Shot, type SpellKind, lob, spellStats } from './shots';
 import { type Strike, diveReach, impact } from './strikes';
 
 const _to = new Vector3();
 const _at = new Vector3();
 const _p = new Vector3();
+const _dir = new Vector3();
 const _hit = new RayHit();
+
+/** Radius of a bolt: quick, with a full charge, and gold. And of an ember (m). */
+const THIN = 0.05;
+const CHARGED = 0.3;
+const GOLD = 0.6;
+const EMBER = 0.12;
+/** A gold bolt lets go of somebody further to the side than this (rad). */
+const GIVE_UP = 0.35;
+/** What an ember can throw her out of. */
+const THROWN: ReadonlySet<string> = new Set(['ground', 'squat', 'air', 'slide', 'roll']);
 
 /** A round open space that foes never leave. */
 export interface Ring {
@@ -206,7 +218,7 @@ export class Battle {
   }
 
   /** A hand that would be on the far side of a wall stays on this side, so nothing starts behind it. */
-  private inFront(feet: Vector3, hand: Vector3): void {
+  inFront(feet: Vector3, hand: Vector3): void {
     _at.set(feet.x, hand.y, feet.z);
     const reach = _to.subVectors(hand, _at).length();
     if (this.world.raycast(_at, _to.multiplyScalar(1 / Math.max(reach, 1e-6)), reach, _hit)) hand.copy(_hit.point).addScaledVector(_to, -0.05);
@@ -215,6 +227,77 @@ export class Battle {
   private launch(shot: Shot): void {
     this.shots.push(shot);
     this.events.push({ type: 'shot', shot });
+  }
+
+  // Her aimed spells, with the numbers of Peak Fowler. `dir` has a length of 1.
+
+  bolt(from: Vector3, dir: Vector3, charge: number, gold: boolean, prey: Foe | null): void {
+    const a = C.aim;
+    const damage = gold ? a.goldDamage : lerp(a.boltDamage, a.chargeDamage, charge);
+    const knock = gold ? a.goldKnock : lerp(a.boltKnock, a.chargeKnock, charge);
+    const size = gold ? GOLD : CHARGED * charge;
+    this.launch(new Shot('bolt', true, from.clone(), dir.clone().multiplyScalar(a.boltSpeed), 0, damage, knock, Math.max(THIN, size), 0, a.range, { charge, gold, size, prey }));
+  }
+
+  ember(from: Vector3, vel: Vector3): void {
+    const a = C.aim;
+    this.launch(new Shot('ember', true, from.clone(), vel.clone(), a.emberGravity, a.emberDamage, a.emberKnock, EMBER, a.emberBlast, Infinity, { charge: 0, gold: false, size: EMBER, prey: null }));
+  }
+
+  ray(from: Vector3, dir: Vector3): void {
+    const a = C.aim;
+    const { far, foe } = first(this.world, this.foes, from, dir, a.range, 0);
+    const to = from.clone().addScaledVector(dir, far);
+    this.events.push({ type: 'ray', from: from.clone(), to, foe, wall: !foe && far < a.range });
+    if (foe) this.hurt(foe, a.rayDamage, a.rayKnock, 'spell', from, to);
+  }
+
+  /** Turns a gold bolt a little towards its prey. It gives up once they are well to the side or behind something. */
+  private pull(s: Shot, dt: number): void {
+    const prey = s.aimed?.prey;
+    if (!prey?.up) return;
+    const speed = s.vel.length();
+    _dir.copy(s.vel).multiplyScalar(1 / speed);
+    _at.copy(prey.pos).setY(prey.pos.y + clamp(s.pos.y - prey.pos.y, prey.height * 0.25, prey.height * 0.85));
+    const away = _to.subVectors(_at, s.pos).length();
+    // Somebody who runs may already be about to run into it.
+    _at.addScaledVector(prey.vel, away / speed).sub(s.pos);
+    if (_at.cross(_dir).length() < (prey.radius + s.radius) * 0.9) return;
+    _to.multiplyScalar(1 / Math.max(away, 1e-6));
+    const off = _to.angleTo(_dir);
+    if (off < 1e-4 || off > GIVE_UP || this.world.raycast(s.pos, _to, away, _hit)) return;
+    s.vel.copy(_dir.lerp(_to, Math.min(1, (C.aim.goldTurn * dt) / off)).setLength(speed));
+  }
+
+  /** An aimed ember bursts: weaker towards the edge, not through walls, and it throws her as well. */
+  private burst(s: Shot, direct: Foe | null): void {
+    const share = (gap: number) => 1 - 0.6 * (gap / s.blast);
+    for (const f of this.foes) {
+      if (!f.up || f === direct) continue;
+      const gap = this.gap(s.pos, f, s.blast);
+      if (gap < s.blast) this.hurt(f, s.damage * share(gap), s.knock * share(gap), 'spell', s.pos, s.pos);
+    }
+    const c = this.player;
+    const gap = this.gap(s.pos, { pos: c.pos, radius: C.body.radius, height: c.height }, s.blast);
+    if (gap >= s.blast || c.fight.beaten || !THROWN.has(c.state)) return;
+    c.fight.scorch(C.aim.emberSelf * share(gap));
+    // Straight away from it, on top of the way she was already going.
+    _to.copy(c.pos).setY(c.pos.y + c.height * 0.5).sub(s.pos);
+    const push = (C.aim.emberLaunch * (1 - 0.4 * (gap / s.blast))) / Math.max(_to.length(), 0.4);
+    c.hurl(_to.multiplyScalar(push));
+  }
+
+  /** How far a body is from a blast, or endlessly far behind something solid. */
+  private gap(at: Vector3, b: Body, reach: number): number {
+    let least = Infinity;
+    for (const up of [0.15, 0.5, 0.85]) {
+      _p.copy(b.pos).setY(b.pos.y + b.height * up);
+      const d = _to.subVectors(_p, at).length();
+      const gap = Math.max(0, d - Math.max(b.radius, b.height * 0.17));
+      if (gap >= Math.min(least, reach)) continue;
+      if (d < 0.05 || !this.world.raycast(at, _to.multiplyScalar(1 / d), d, _hit)) least = gap;
+    }
+    return least;
   }
 
   // Their attacks
@@ -242,14 +325,19 @@ export class Battle {
   private fly(dt: number): void {
     const c = this.player;
     for (const s of this.shots) {
+      this.pull(s, dt);
       let landed = s.fly(this.world, dt);
       if (s.mine) {
         const f = this.foes.find((f) => f.up && s.touches(f));
         if (f) {
           this.hurt(f, s.damage, s.knock, 'spell', s.prev.clone().addScaledVector(s.vel, -0.1), s.pos);
           landed = true;
-          if (s.blast > 0) this.blast(s, f);
-        } else if (landed && s.blast > 0) this.blast(s, null);
+          s.struck = f;
+        } else if (s.aimed && s.blast > 0 && s.age > C.aim.emberLife) landed = true;
+        if (landed && s.blast > 0) {
+          if (s.aimed) this.burst(s, f ?? null);
+          else this.blast(s, f ?? null);
+        }
       } else {
         const body = { pos: c.pos, radius: C.body.radius, height: c.height };
         const direct = s.touches(body);
@@ -261,7 +349,7 @@ export class Battle {
           landed ||= result !== 'safe';
         }
       }
-      if (landed || s.travelled > C.cast.range || s.age > 6) {
+      if (landed || s.travelled > s.range || s.age > 6) {
         s.dead = true;
         this.events.push({ type: 'burst', shot: s });
       }

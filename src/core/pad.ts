@@ -8,14 +8,16 @@ export type PadBrand = 'xbox' | 'playstation' | 'nintendo';
 /** What a button does, by its place in the browser's standard layout. */
 const BUTTONS: Readonly<Record<number, Action>> = {
   0: 'jump', 1: 'slide', 2: 'strike', 3: 'cast',
-  // Slide has a second button, because one thumb cannot hold it and strike as well.
-  4: 'slide', 5: 'guard', 6: 'lock', 7: 'sprint',
+  // Casting has a second button, because the thumb that holds it cannot aim with the stick as well.
+  4: 'cast', 5: 'guard', 6: 'lock', 7: 'sprint',
   8: 'style',
   12: 'ember', 13: 'weapon', 14: 'bolt', 15: 'ray',
 };
 const MENU = 9;
 const LEFT_CLICK = 10;
 const RIGHT_CLICK = 11;
+const TRIGGER = 7;
+const SLIDE = 1;
 const TRIGGERS: ReadonlySet<number> = new Set([6, 7]);
 /** A stick has to go this far past its dead zone to say that somebody plays with this controller. Worn ones rest up to there. */
 const AWAKE = 0.3;
@@ -77,9 +79,19 @@ export class Pad {
   private rim = 0;
   private cocked = true;
   private menuTime = -1;
+  /** How long the slide button has been down, and how long ago a hold of it ended (s). */
+  private slid = 0;
+  private sinceSlide = 99;
+
+  /** The right trigger is down, whatever it does at the moment. */
+  get trigger(): boolean {
+    return this.down.has(TRIGGER);
+  }
 
   held(action: Action): boolean {
     if (action === 'sprint' && this.running) return true;
+    // A slide goes on while the thumb is on its way to strike.
+    if (action === 'slide' && this.sinceSlide < C.pad.linger) return true;
     for (const b of this.down) if (BUTTONS[b] === action) return true;
     return false;
   }
@@ -111,6 +123,8 @@ export class Pad {
     this.rim = 0;
     this.cocked = true;
     this.menuTime = -1;
+    this.slid = 0;
+    this.sinceSlide = 99;
   }
 
   /** The one somebody plays with. Others lie around with a stick that drifts, or are no controllers at all. */
@@ -187,6 +201,10 @@ export class Pad {
       }
       if (i === RIGHT_CLICK) this.behind = true;
     });
+    // Only a hold is a slide. A tap has to end at once, because it is a roll.
+    const sliding = this.down.has(SLIDE);
+    this.sinceSlide = !sliding && this.slid >= C.roll.tap ? 0 : this.sinceSlide + dt;
+    this.slid = sliding ? this.slid + dt : 0;
     if (this.menuTime < 0) return;
     this.menuTime += dt;
     if (this.menuTime < C.pad.hold) return;

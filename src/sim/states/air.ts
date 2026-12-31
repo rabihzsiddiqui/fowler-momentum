@@ -41,9 +41,12 @@ export const air: State = {
     }
 
     fall(c, dt / 2);
-    if (airLedge(c) || airWall(c)) return;
+    // While she aims, no wall and no ledge pulls her hand down.
+    const { aiming } = c.fight;
+    if (!aiming.on && (airLedge(c) || airWall(c))) return;
     c.steerAir(dt);
-    if (foe) c.face(c.fight.bearing(c, foe), dt, C.lock.facing);
+    if (aiming.on) c.face(intent.lookYaw, dt, C.aim.facing);
+    else if (foe) c.face(c.fight.bearing(c, foe), dt, C.lock.facing);
     else if (c.speed > 1) c.face(yawOf(vel.x, vel.z), dt, C.run.facingHalflife * 1.8);
 
     c.move(dt);

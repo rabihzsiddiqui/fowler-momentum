@@ -50,7 +50,7 @@ describe('camera', () => {
       for (const pitch of [0.22, 0]) {
         const cam = new FollowCamera();
         const input = { yaw: -30 * DEG, pitch, lookIdle: 0 } as Input;
-        const subject = { pos: at, vel: new Vector3(), speed: 0, grounded: true, low: false, roll: 0, bounce: null, target: null, heavy: 0 };
+        const subject = { pos: at, vel: new Vector3(), speed: 0, grounded: true, low: false, roll: 0, bounce: null, target: null, heavy: 0, aiming: false, charge: 0 };
         cam.snap(at);
         for (let i = 0; i < 40; i++) cam.update(subject, input, world, FRAME);
         let last = 0;
@@ -82,7 +82,7 @@ describe('camera', () => {
     lap((s) => {
       const { c } = s;
       if (first) cam.snap(c.pos);
-      cam.update({ pos: c.pos, vel: c.vel, speed: c.speed, grounded: c.ground.on, low: c.height < C.body.height, roll: 0, bounce: c.lastWall?.how === 'jumped' ? c.lastWall.normal : null, target: null, heavy: 0 }, input, s.world, FRAME);
+      cam.update({ pos: c.pos, vel: c.vel, speed: c.speed, grounded: c.ground.on, low: c.height < C.body.height, roll: 0, bounce: c.lastWall?.how === 'jumped' ? c.lastWall.normal : null, target: null, heavy: 0, aiming: false, charge: 0 }, input, s.world, FRAME);
       now.subVectors(cam.camera.position, c.pos);
       const jump = now.distanceTo(last);
       if (!first) {

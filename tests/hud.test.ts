@@ -51,17 +51,20 @@ describe('spell select', () => {
     expect(s.c.fight.spell).toBe('ember');
   });
 
-  it('casts the chosen spell with E, and any of them at once with its number', () => {
+  it('casts the chosen spell with a tap of E, and only chooses one with its number', () => {
     const h = hands();
     const s = Sim.flat().place(0, 0, 0);
     wheel(h.canvas, 100, 0);
     h.play(s, FRAME * 2);
     h.key('keydown', 'KeyE');
+    h.play(s, 0.05);
+    h.key('keyup', 'KeyE');
     h.play(s, 0.7);
     h.key('keydown', 'Digit3');
     h.play(s, 0.7);
-    expect(s.all('cast').map((e) => e.spell)).toEqual(['ember', 'ray']);
     expect(s.c.fight.spell).toBe('ray');
+    expect(s.all('cast').map((e) => e.spell)).toEqual(['ember']);
+    expect(s.all('shot')).toHaveLength(1);
   });
 });
 
@@ -110,6 +113,10 @@ it('names the buttons that really do it', () => {
     // The spell is drawn on the side of the D-pad that was pressed.
     expect(PLACES.pad.at[SPELLS.indexOf(s.c.fight.spell)].map(Math.sign)).toEqual([x, y]);
   }
+  // It only chooses. Y casts.
+  expect(s.all('cast')).toHaveLength(0);
+  tap(3);
+  expect(s.all('cast')).toHaveLength(1);
   tap(13);
   expect(s.c.fight.arms).toBe('sword');
   tap(8);

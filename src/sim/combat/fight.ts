@@ -3,6 +3,7 @@ import { C } from '../../config';
 import { DEG, angleTo, yawOf } from '../../core/math';
 import { RayHit } from '../../physics/colliders';
 import type { Character } from '../character';
+import { Aiming } from './aiming';
 import type { Battle } from './battle';
 import type { Foe } from './foe';
 import { SPELLS, type SpellKind } from './shots';
@@ -26,6 +27,8 @@ export type Direction = 'none' | 'forward' | 'back' | 'left' | 'right';
 const _to = new Vector3();
 const _eye = new Vector3();
 const _hit = new RayHit();
+/** Her hands are free for a spell. */
+const CASTS: ReadonlySet<string> = new Set(['ground', 'squat', 'air']);
 const SAFE_STATES = new Set(['down', 'rise']);
 /** She changes weapons as soon as these are over. */
 const COMMITTED = new Set(['strike', 'rush', 'charge', 'dive']);
@@ -62,6 +65,8 @@ export class Fight {
 
   spell: SpellKind = 'bolt';
   cast: { spell: SpellKind; time: number; released: boolean; target: Foe | null } | null = null;
+  /** The cast button held on: she aims by hand. */
+  readonly aiming: Aiming;
   private castBuffer = 0;
   private airCast = false;
 
@@ -85,7 +90,9 @@ export class Fight {
   /** Seconds since she last did anything hostile. */
   sinceFight = 99;
 
-  constructor(private readonly battle: Battle | null) {}
+  constructor(private readonly battle: Battle | null) {
+    this.aiming = new Aiming(battle);
+  }
 
   /** What is in her hands. */
   get arms(): Arms {
@@ -104,6 +111,7 @@ export class Fight {
     this.airCast = this.beaten = this.staggered = this.flown = false;
     this.wanted = null;
     this.streak.left = 0;
+    this.aiming.reset();
     this.health = C.kestrel.health;
     this.guard = C.guard.strength;
   }
@@ -117,9 +125,18 @@ export class Fight {
     this.truce = Math.max(0, this.truce - dt);
     this.attackBuffer = intent.attack ? Math.max(C.combo.buffer, dt) : Math.max(0, this.attackBuffer - dt);
     this.held = intent.attackHeld ? this.held + dt : 0;
+    const { spell } = this;
     if (intent.spell) this.spell = SPELLS[intent.spell - 1];
     if (intent.turnSpell) this.spell = SPELLS[(SPELLS.indexOf(this.spell) + intent.turnSpell + SPELLS.length) % SPELLS.length];
-    this.castBuffer = intent.cast || intent.spell ? 0.2 : Math.max(0, this.castBuffer - dt);
+    if (spell !== this.spell) this.aiming.change();
+    this.castBuffer = intent.cast ? 0.2 : Math.max(0, this.castBuffer - dt);
+    this.aiming.tick(c, CASTS.has(c.state) && !this.beaten, dt);
+    if (this.aiming.on) {
+      // The buttons belong to her hand now, and what she had begun to throw stays in it.
+      this.cast = null;
+      this.attackBuffer = this.castBuffer = 0;
+    }
+    if (this.aiming.on || this.aiming.stale) this.held = 0;
     if (c.ground.on) this.airCast = this.flown = false;
     if (c.state !== 'rush') this.streak.left = Math.max(0, this.streak.left - dt);
     if (c.state !== 'strike' && this.asked && this.sinceFight > C.combo.forget) this.asked = null;
@@ -227,7 +244,7 @@ export class Fight {
 
   /** Locked on and not running off. Decides whether she strafes. */
   engaged(c: Character): Foe | null {
-    return this.target && !(c.intent.sprint && c.intent.move.lengthSq() > 0.25) ? this.target : null;
+    return this.target && !this.aiming.on && !(c.intent.sprint && c.intent.move.lengthSq() > 0.25) ? this.target : null;
   }
 
   /** Who a strike or spell is meant for: the locked target, else whoever is in front of where she is heading. */
@@ -421,7 +438,7 @@ export class Fight {
   // Spells
 
   private casting(c: Character, dt: number): void {
-    const free = c.state === 'ground' || c.state === 'squat' || c.state === 'air';
+    const free = CASTS.has(c.state);
     if (this.cast) {
       this.cast.time += dt;
       const t = this.cast.target;
@@ -430,7 +447,7 @@ export class Fight {
         else {
           // She turns into the throw when she is not running anywhere else.
           if (t && (c.speed < 1 || !c.ground.on)) c.face(this.bearing(c, t), dt, 0.03);
-          if (this.cast.time >= C.cast.release) {
+          if (this.cast.time >= C.cast.release && !this.aiming.undecided) {
             this.cast.released = true;
             this.sinceFight = 0;
             this.battle?.cast(this.cast.spell, t && t.up ? t : null);
@@ -438,7 +455,7 @@ export class Fight {
         }
       } else if (this.cast.time >= C.cast.time) this.cast = null;
     }
-    if (this.cast || this.castBuffer <= 0 || !free || (!c.ground.on && this.airCast)) return;
+    if (this.aiming.on || this.cast || this.castBuffer <= 0 || !free || (!c.ground.on && this.airCast)) return;
     this.castBuffer = 0;
     this.airCast = !c.ground.on;
     this.cast = { spell: this.spell, time: 0, released: false, target: this.aim(c, C.cast.range, 50) };
@@ -491,6 +508,12 @@ export class Fight {
     if (down) c.vel.y = 2.2 + b.knock * 0.12;
     c.go(down ? 'down' : 'hurt');
     return 'hurt';
+  }
+
+  /** Her own fire. It hurts, but it never beats her. */
+  scorch(damage: number): void {
+    this.health = Math.max(1, this.health - damage);
+    this.sinceHurt = 0;
   }
 
   /** Back on her feet after she was beaten, with everything restored. */

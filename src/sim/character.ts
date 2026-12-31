@@ -415,6 +415,21 @@ export class Character {
     this.go('air');
   }
 
+  /** Something bursts next to her and throws her. A jump into it counts, a fall does not take anything away. */
+  hurl(push: Vector3): void {
+    this.vel.x += push.x;
+    this.vel.z += push.z;
+    this.vel.y = Math.max(0, this.vel.y) * 0.5 + push.y;
+    if (this.ground.on && this.vel.y < 1) {
+      this.vel.y = 0;
+      return;
+    }
+    this.ground.on = this.jumped = this.winged = false;
+    this.cutDone = true;
+    this.peakY = this.pos.y;
+    if (this.state !== 'air') this.go('air');
+  }
+
   land(): void {
     const impact = -this.vel.y;
     const fall = Math.max(0, this.peakY - this.ground.y);

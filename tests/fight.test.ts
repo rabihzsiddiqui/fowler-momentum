@@ -391,10 +391,16 @@ describe('guard', () => {
   });
 });
 
+/** Chooses a spell and taps the cast button. */
+const cast = (s: Sim, spell: number) => {
+  s.c.intent.spell = spell;
+  s.c.intent.cast = true;
+};
+
 describe('spells', () => {
   it('take time to arrive', () => {
     const { s, d } = duel(10);
-    s.c.intent.spell = 1;
+    cast(s, 1);
     const hit = s.until(() => d.hit.count > 0, 2);
     expect(hit).toBeGreaterThan(C.cast.release + 0.25);
     expect(s.all('shot')[0].shot.kind).toBe('bolt');
@@ -403,14 +409,14 @@ describe('spells', () => {
   it('lobs embers in an arc that ends on the target', () => {
     const { s, d } = duel(9);
     let top = 0;
-    s.c.intent.spell = 2;
+    cast(s, 2);
     s.until(() => {
       for (const b of s.battle.shots) top = Math.max(top, b.pos.y);
       return d.hit.count > 0;
     }, 3);
     expect(top).toBeGreaterThan(1.5);
     s.step(0.6);
-    s.c.intent.spell = 3;
+    cast(s, 3);
     s.until(() => d.hit.count > 1, 1);
   });
 
@@ -430,7 +436,7 @@ describe('spells', () => {
   it('stops at walls', () => {
     const s = Sim.flat({ at: [0, 0, 4], size: [6, 4, 0.5] }).place(0, 0, 0);
     const d = s.foe('dummy', 0, 7);
-    s.c.intent.spell = 3;
+    cast(s, 3);
     s.step(1);
     expect(s.all('burst')).toHaveLength(1);
     expect(d.hit.count).toBe(0);

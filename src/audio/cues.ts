@@ -64,7 +64,7 @@ export function cues(e: SimEvent, scene: Scene): Cue[] {
     }
     case 'burst': {
       // It faded away in the distance.
-      if (e.shot.travelled > C.cast.range) return [];
+      if (e.shot.travelled > e.shot.range) return [];
       const at = e.shot.pos;
       if (e.shot.kind === 'orb') return [{ name: 'blast', mix: 'foes', at, pitch: 1.12 }];
       if (e.shot.blast > 0) return [{ name: 'blast', mix: 'spells', at, volume: 1.3 }];

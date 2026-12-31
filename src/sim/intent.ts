@@ -12,11 +12,13 @@ export class Intent {
   crouchHeld = false;
   attack = false;
   attackHeld = false;
-  /** Casts the spell that was used last. */
+  /** Casts the chosen spell. */
   cast = false;
-  /** Casts this spell: 1 bolt, 2 ember, 3 ray, 0 none. */
+  /** Held on, she aims by hand. */
+  castHeld = false;
+  /** Chooses this spell: 1 bolt, 2 ember, 3 ray, 0 none. */
   spell = 0;
-  /** Turns to the next spell, 1, or the one before, -1, without casting. */
+  /** Turns to the next spell, 1, or the one before, -1. */
   turnSpell = 0;
   guardHeld = false;
   lock = false;
@@ -31,6 +33,9 @@ export class Intent {
   arms: Arms | null = null;
   /** Camera yaw, for picking targets in view. */
   lookYaw = 0;
+  /** Where the camera is and the way it looks, for aiming. Without a camera the way has no length. */
+  readonly eye = new Vector3();
+  readonly look = new Vector3();
 
   /** Presses last one tick, holds stay. */
   clearPresses(): void {
