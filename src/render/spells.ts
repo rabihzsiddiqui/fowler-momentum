@@ -340,10 +340,18 @@ export class Flashes {
   }
 }
 
+export interface Shock {
+  mesh: Mesh<PlaneGeometry, ShaderMaterial>;
+  age: number;
+  life: number;
+  /** How far it runs (m). */
+  size: number;
+}
+
 /** Rings that run outwards over the ground. */
 export class Shocks {
   readonly object = new Group();
-  private readonly pool: { mesh: Mesh<PlaneGeometry, ShaderMaterial>; age: number; life: number; size: number }[] = [];
+  private readonly pool: Shock[] = [];
   private readonly plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
 
   constructor() {
@@ -351,7 +359,7 @@ export class Shocks {
     this.add(new Vector3(), 0, 0, 0.5);
   }
 
-  add(at: Vector3, color: number, size: number, life: number): void {
+  add(at: Vector3, color: number, size: number, life: number): Shock {
     let f = this.pool.find((f) => f.age >= f.life);
     if (!f) {
       const material = new ShaderMaterial({
@@ -379,10 +387,11 @@ export class Shocks {
     }
     f.age = 0;
     f.life = life;
-    f.mesh.scale.setScalar(size);
+    f.size = size;
     f.mesh.position.copy(at);
     f.mesh.position.y += 0.04;
     f.mesh.material.uniforms.color.value.set(color);
+    return f;
   }
 
   update(dt: number): void {
@@ -390,6 +399,7 @@ export class Shocks {
       f.age += dt;
       const t = f.age / f.life;
       f.mesh.visible = t < 1;
+      f.mesh.scale.setScalar(f.size);
       f.mesh.material.uniforms.t.value = Math.min(1, t);
     }
   }

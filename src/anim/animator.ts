@@ -365,7 +365,8 @@ export class Animator {
       this.leap(view);
       if (this.soar.on) {
         const { keys } = this;
-        this.soar.update({ gather: c.gather, vy: view.vel.y, drop: this.dropBelow(world, view.pos), lift: c.lift, full: c.full }, dt, keys);
+        this.soar.update({ gather: c.gather, vy: view.vel.y, drop: this.dropBelow(world, view.pos), lift: c.lift, full: c.full, light: c.light }, dt, keys);
+        if (c.light) this.wings.small();
         this.poser.write(keys, this.scratch.copy(this.pose));
         this.pose.blend(this.scratch, C.wings.leap);
       }

@@ -219,8 +219,8 @@ const RISE: readonly Key[] = [
   },
 ];
 /**
- * A light second jump. Her arms open in one wide circle, from over her head out to the sides and down, and stay there.
- * One knee comes up and goes down again. Nothing swings back and forth.
+ * A second jump without room for more. Her arms open in one wide circle, from over her head out to the sides and down,
+ * and stay there. One knee comes up and goes down again. Nothing swings back and forth.
  */
 export const GLIDE = new Move([
   ...RISE,
@@ -250,35 +250,75 @@ export const GLIDE = new Move([
     armL: [2, 46, 0, 26, 0], armR: [-4, 44, 0, 28, 0], legL: [34, 4, 0, 40, 8], legR: [16, 4, 0, 36, 16],
   },
 ]);
+/**
+ * The small hop of a quick tap. She stays upright and close together: her arms swing past her hips and float a little,
+ * one knee comes up, the other heel flicks up behind her, and she is down again.
+ */
+export const FLICK = new Move([
+  RISE[0],
+  {
+    t: GATHERED,
+    pelvis: [0, 0.94, 0], turn: [12, 0, 0], spine: [20, 0, 0], head: [-20, 0, 0],
+    armL: [-30, 24, 0, 36, 0], armR: [-30, 24, 0, 36, 0], legL: [70, 4, 0, 94, 28], legR: [54, 4, 0, 82, 28],
+  },
+  {
+    t: 0.13,
+    pelvis: [0, 0.95, 0], turn: [2, 0, 0], spine: [-4, 0, 0], head: [-8, 0, 0],
+    armL: [18, 28, 0, 26, 0], armR: [10, 28, 0, 28, 0], legL: [10, 3, 0, 26, 54], legR: [16, 3, 0, 34, 52],
+  },
+  {
+    t: 0.24,
+    pelvis: [0, 0.95, 0], turn: [-2, 4, 0], spine: [-6, 3, 0], head: [-2, -3, 0],
+    armL: [30, 36, 0, 26, 0], armR: [16, 38, 0, 28, 0], legL: [-10, 3, 0, 50, 58], legR: [38, 4, 0, 66, 50],
+  },
+  {
+    t: TOP,
+    pelvis: [0, 0.95, 0], turn: [6, 5, 0], spine: [4, 3, 0], head: [4, -4, 0],
+    armL: [18, 38, 0, 28, 0], armR: [6, 40, 0, 30, 0], legL: [-12, 3, 0, 66, 56], legR: [50, 4, 0, 80, 46],
+  },
+  {
+    t: 0.62,
+    pelvis: [0, 0.94, 0], turn: [8, 2, 0], spine: [6, 1, 0], head: [10, -1, 0],
+    armL: [8, 34, 0, 28, 0], armR: [0, 36, 0, 30, 0], legL: [8, 3, 0, 40, 40], legR: [38, 4, 0, 58, 32],
+  },
+  {
+    t: LANDED,
+    pelvis: [0, 0.92, 0], turn: [12, 0, 0], spine: [12, 0, 0], head: [6, 0, 0],
+    armL: [2, 32, 0, 30, 0], armR: [-4, 32, 0, 32, 0], legL: [34, 4, 0, 40, 8], legR: [16, 4, 0, 36, 16],
+  },
+]);
 /** The somersault of a full one: from where to where she turns over, while the wings lie down as her cape. */
-export const FLIP = [0.22, 0.71] as const;
-/** Her shape in it. Her arms come down with her knees, and open once when she comes out of it. The turn itself is added to this. */
+export const FLIP = [0.14, 0.78] as const;
+/**
+ * Her shape in it. The turn itself is added to this. It runs through her: her chest dives first and her legs trail long
+ * behind her, one knee folds in after the other, and one after the other they reach out again. Her chest comes up last.
+ */
 export const SOMERSAULT = new Move([
   ...RISE,
   {
-    t: 0.31,
-    pelvis: [0, 0.95, 0], turn: [8, 0, 0], spine: [20, 0, 0], head: [16, 0, 0],
-    armL: [62, 58, 0, 26, 0], armR: [56, 60, 0, 28, 0], legL: [58, 4, 0, 78, 44], legR: [44, 4, 0, 66, 46],
+    t: 0.3,
+    pelvis: [0, 0.96, 0], turn: [-2, 5, 0], spine: [30, 4, 0], head: [20, 0, 0],
+    armL: [84, 46, 0, 18, 0], armR: [70, 50, 0, 22, 0], legL: [-16, 3, 0, 20, 58], legR: [28, 4, 0, 62, 56],
   },
   {
-    t: 0.41,
-    pelvis: [0, 0.95, 0], turn: [14, 0, 0], spine: [44, 0, 0], head: [30, 0, 0],
-    armL: [40, 34, 0, 60, 0], armR: [36, 36, 0, 62, 0], legL: [116, 5, 0, 130, 36], legR: [106, 5, 0, 126, 36],
+    t: 0.4,
+    pelvis: [0, 0.96, 0], turn: [6, 6, 0], spine: [50, 5, 0], head: [34, 0, 0],
+    armL: [52, 40, 0, 44, 0], armR: [42, 44, 0, 48, 0], legL: [54, 4, 0, 78, 50], legR: [104, 5, 0, 118, 44],
   },
   {
-    t: 0.51,
-    pelvis: [0, 0.95, 0], turn: [12, 0, 0], spine: [34, 0, 0], head: [18, 0, 0],
-    armL: [36, 48, 0, 46, 0], armR: [30, 50, 0, 48, 0], legL: [104, 5, 0, 108, 46], legR: [84, 5, 0, 98, 46],
+    t: 0.5,
+    pelvis: [0, 0.96, 0], turn: [8, 4, 0], spine: [50, 3, 0], head: [30, 0, 0],
+    armL: [38, 54, 0, 44, 0], armR: [30, 58, 0, 42, 0], legL: [108, 5, 0, 112, 42], legR: [96, 5, 0, 88, 48],
   },
   {
-    t: 0.61,
-    pelvis: [0, 0.95, 0], turn: [2, 0, 0], spine: [-4, 0, 0], head: [-6, 0, 0],
-    armL: [26, 80, 0, 16, 0], armR: [16, 78, 0, 18, 0], legL: [30, 3, 0, 22, 56], legR: [6, 3, 0, 24, 56],
+    t: 0.6,
+    pelvis: [0, 0.95, 0], turn: [4, 1, 0], spine: [32, 1, 0], head: [14, 0, 0],
+    armL: [32, 78, 0, 24, 0], armR: [24, 80, 0, 22, 0], legL: [88, 5, 0, 92, 48], legR: [40, 4, 0, 30, 56],
   },
   {
     t: 0.7,
-    pelvis: [0, 0.94, 0], turn: [6, 0, 0], spine: [-2, 0, 0], head: [8, 0, 0],
-    armL: [12, 72, 0, 16, 0], armR: [2, 70, 0, 18, 0], legL: [20, 4, 0, 16, 40], legR: [4, 4, 0, 26, 46],
+    pelvis: [0, 0.94, 0], turn: [2, 0, 0], spine: [8, 0, 0], head: [2, 0, 0],
+    armL: [18, 78, 0, 14, 0], armR: [8, 76, 0, 16, 0], legL: [46, 4, 0, 52, 44], legR: [18, 3, 0, 14, 44],
   },
   {
     t: LANDED,

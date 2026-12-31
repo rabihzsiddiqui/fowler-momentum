@@ -99,6 +99,8 @@ export class Character {
   winged = false;
   /** The button was held for all of it: this second jump goes to its full height, with a somersault. */
   full = false;
+  /** The button came up before that: only a small hop on small wings. */
+  light = false;
   /** Seconds until her open wings beat. They hold her in the air until then. */
   gather = 0;
   cutDone = false;
@@ -355,6 +357,7 @@ export class Character {
     this.jumpBuffer = 0;
     this.events.push({ type: 'jump', air: true, speed: this.speed, wall: 0, wings: true });
     this.gather = Math.max(C.wings.open, 1e-3);
+    this.light = false;
   }
 
   /** Then they beat, and that is what throws her up. */
@@ -367,7 +370,7 @@ export class Character {
       this.vel.z = move.z * speed;
     }
     this.rise(jumpSpeed(C.jump.airJumpHeight, 'wings'), true);
-    this.events.push({ type: 'beat', speed: this.vel.y });
+    this.events.push({ type: 'beat', speed: this.vel.y, light: this.light });
   }
 
   private rise(speed: number, winged: boolean): void {

@@ -118,10 +118,10 @@ export class FollowCamera {
   }
 
   /** Her wings threw her up: she shoots out of the picture for a moment before it follows. */
-  surge(): void {
+  surge(much: number): void {
     // With these speeds the springs reach just that far.
-    this.dip.v -= C.camera.beatDip * 42;
-    this.punch.v += C.camera.beatFov * 47;
+    this.dip.v -= C.camera.beatDip * 42 * much;
+    this.punch.v += C.camera.beatFov * 47 * much;
   }
 
   update(subject: CameraSubject, input: Input, world: CollisionWorld, dt: number): void {

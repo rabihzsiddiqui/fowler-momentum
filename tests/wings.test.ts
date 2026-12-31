@@ -326,7 +326,7 @@ describe('Her body in the second jump', () => {
       const drop = c.pos.y - (t >= step.at ? step.up : 0);
       if (c.state !== 'air' || (drop <= 0 && c.vel.y < 0)) return;
       const keys = newChannels();
-      soar.update({ gather: c.gather, vy: c.vel.y, drop: Math.max(0, drop), lift: c.lift, full: c.full }, TICK, keys);
+      soar.update({ gather: c.gather, vy: c.vel.y, drop: Math.max(0, drop), lift: c.lift, full: c.full, light: c.light }, TICK, keys);
       out.push({ t, at: soar.at, vy: c.gather > 0 ? 1 : c.vel.y, turned: soar.turned, full: c.full, keys: [...keys] });
     });
     return out;
@@ -408,7 +408,7 @@ describe('Her body in the second jump', () => {
       const soar = new Soar();
       soar.start();
       const { lift } = falling(1, 0).c;
-      for (let t = 0; t < 0.3; t += TICK) soar.update({ gather: Math.max(0, C.wings.open - t), vy, drop, lift, full: t > C.jump.fullPress }, TICK, newChannels());
+      for (let t = 0; t < 0.3; t += TICK) soar.update({ gather: Math.max(0, C.wings.open - t), vy, drop, lift, full: t > C.jump.fullPress, light: false }, TICK, newChannels());
       return soar.flips;
     };
     // Her head just hit a ceiling, and the ground is right below her.

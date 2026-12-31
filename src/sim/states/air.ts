@@ -24,15 +24,20 @@ export const air: State = {
       } else if (c.airJumps > 0 && c.time > 0.08 && c.gather <= 0) c.spread();
     }
 
+    // Once the button came up, a second jump stays a small one.
+    const wings = c.gather > 0 || c.winged;
+    if (wings && !c.full && !intent.jumpHeld) c.light = true;
+    const held = intent.jumpHeld && !(wings && c.light);
     if (c.gather > 0) {
       c.gather -= dt;
       if (c.gather < 1e-6) c.beat();
-    } else if (c.jumped && !c.cutDone && !intent.jumpHeld && c.time > C.jump.minRiseTime) {
+    } else if (c.jumped && !c.cutDone && !held && c.time > C.jump.minRiseTime) {
       if (vel.y > 0) vel.y *= C.jump.cut;
       c.cutDone = true;
     } else if (c.winged && !c.cutDone && c.time + C.wings.open >= C.jump.fullPress) {
       // Held this long, it is a full one, whenever she lets go.
       c.full = c.cutDone = true;
+      c.events.push({ type: 'full' });
     }
 
     fall(c, dt / 2);

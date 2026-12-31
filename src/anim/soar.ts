@@ -1,7 +1,7 @@
 import { C } from '../config';
-import { DEG, TAU, clamp, damp, lerp, saturate, smooth, smoothstep } from '../core/math';
+import { DEG, Spring, TAU, clamp, damp, lerp, saturate, smooth, smoothstep } from '../core/math';
 import { type Lift, timeToFall, timeToRise } from '../sim/jump';
-import { FLIP, GATHERED, GLIDE, LANDED, SOMERSAULT, TOP } from './moves';
+import { FLICK, FLIP, GATHERED, GLIDE, LANDED, SOMERSAULT, TOP } from './moves';
 import { mixChannels, newChannels, sampleChain } from './poser';
 import { type Mood, Weight } from './weight';
 
@@ -14,8 +14,12 @@ const FAST = 2.6;
 /** In a long fall she waits here, until the ground is this close (s). */
 const FALLING = 0.68;
 const NEAR = 0.2;
+/** The same after a somersault. */
+const FLIPPED = 0.72;
 /** She only turns over when she has this long until the ground (s). */
 const ROOM = 0.42;
+/** While the button stays down, a small jump grows into a big one from here to here after the press (s). */
+const GROW = [0.07, 0.16] as const;
 /** What she turns around, seen from her hips: up and forward (m). */
 const [ABOVE, AHEAD] = [0.19, 0.06];
 
@@ -27,12 +31,14 @@ export interface Flight {
   lift: Lift;
   /** The button was held for the whole jump. */
   full: boolean;
+  /** It only got a quick tap. */
+  light: boolean;
 }
 
 /**
  * Her body in the second jump. The keys run with the physics: the top of them is the top of her jump and the last one
  * is the ground, wherever that is. A full jump turns her over once while her wings become the cape again. In a light
- * one she only opens her arms in one wide circle and lets herself down.
+ * one she stays small: a short hop with a flick of her arms.
  */
 export class Soar {
   on = false;
@@ -41,7 +47,12 @@ export class Soar {
   /** She turns over in this one. */
   flips = false;
   /** How far around she is (degrees). */
-  turned = 0;
+  get turned(): number {
+    return this.round.x;
+  }
+  private readonly round = new Spring();
+  /** Place in the turn. It goes on while a long fall holds the keys up. */
+  private roll = 0;
   /** 0 while she is upright, 1 upside down. Her clothes stay with her then. */
   get over(): number {
     return this.on ? Math.sin((this.turned * DEG) / 2) : 0;
@@ -49,6 +60,8 @@ export class Soar {
   private time = 0;
   /** 0 to 1: how much of the somersault is in her shape. */
   private tuck = 0;
+  /** And how much of a big jump. All of them begin small, because nobody knows yet how long the button stays down. */
+  private big = 0;
   private asked = false;
   /** 0 to 1: how much a long fall holds the keys up. */
   private idle = 0;
@@ -60,14 +73,15 @@ export class Soar {
     this.weight.begin(0, this.on);
     this.on = true;
     this.flips = this.asked = false;
-    this.at = this.time = this.idle = this.tuck = this.turned = 0;
+    this.at = this.time = this.idle = this.tuck = this.big = this.roll = 0;
+    this.round.x = this.round.v = 0;
   }
 
   stop(): void {
     this.on = false;
   }
 
-  update({ gather, vy, drop, lift, full }: Flight, dt: number, out: Float32Array): void {
+  update({ gather, vy, drop, lift, full, light }: Flight, dt: number, out: Float32Array): void {
     const from = this.at;
     let to: number;
     if (gather > 0) to = GATHERED * clamp(1 - gather / Math.max(C.wings.open, 1e-3), 0, 1);
@@ -82,8 +96,9 @@ export class Soar {
       const left = rising ? up : timeToFall(vy, drop, lift);
       const rate = clamp(((rising ? TOP : LANDED) - from) / Math.max(left, 1e-3), this.flips && from < FLIP[1] ? TURNING : SLOW, FAST);
       to = Math.max(from, GATHERED) + dt * rate;
-      // The turn itself needs no ground. She waits when it is over.
-      const wait = this.flips ? FLIP[1] : FALLING;
+      // The turn itself needs no ground. She waits when it is nearly over.
+      this.roll = Math.max(to, this.roll + dt * Math.max(rate, TURNING));
+      const wait = this.flips ? FLIPPED : FALLING;
       const far = !rising && left > NEAR * (LANDED - wait) / (LANDED - FALLING);
       if (far) to = Math.min(to, Math.max(from, wait));
       this.idle += ((far ? saturate((0.75 - (to - from) / Math.max(dt, 1e-5)) / 0.45) : 0) - this.idle) * damp(0.12, dt);
@@ -92,17 +107,25 @@ export class Soar {
     this.at = to;
     const start = this.time;
     this.time += dt;
-    const { idle, tuck, other } = this;
+    const { idle, tuck, big, other } = this;
     this.tuck = this.flips ? Math.min(1, tuck + dt / 0.07) : 0;
+    this.big = light ? Math.max(0, big - dt / 0.06) : Math.max(big, saturate((this.time - GROW[0]) / (GROW[1] - GROW[0])));
     this.weight.run(this.time, (t, keys) => {
       const f = clamp((t - start) / Math.max(dt, 1e-5), 0, 1);
       const at = (offset: number) => lerp(from, to, f) + offset;
-      sampleChain(GLIDE, at, CHAIN, keys);
-      const share = smooth(lerp(tuck, this.tuck, f));
-      if (share > 0) mixChannels(keys, sampleChain(SOMERSAULT, at, CHAIN, other), share);
+      sampleChain(FLICK, at, CHAIN, keys);
+      const more = smooth(lerp(big, this.big, f));
+      if (more > 0) mixChannels(keys, sampleChain(GLIDE, at, CHAIN, other), more);
+      const over = smooth(lerp(tuck, this.tuck, f));
+      if (over > 0) mixChannels(keys, sampleChain(SOMERSAULT, at, CHAIN, other), over);
       drift(keys, t, idle);
     }, (_, m) => mood(this.at, m), out);
-    this.turned = this.flips ? 360 * smooth(saturate((to - FLIP[0]) / (FLIP[1] - FLIP[0]))) : 0;
+    if (this.flips) {
+      // The beat already gave her the swing, and in a ball she turns fastest. So it never stops dead at either end.
+      const x = saturate((this.roll - FLIP[0]) / (FLIP[1] - FLIP[0]));
+      this.round.update(360 * lerp(x, smooth(x), 0.7), 0.012, dt);
+      if (x === 1 && this.round.x > 359.9) this.round.x = 360;
+    }
     this.turnOver(out);
   }
 
