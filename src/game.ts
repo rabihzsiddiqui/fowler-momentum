@@ -219,7 +219,7 @@ export class Game {
   goTo(at: Vector3, yaw: number): void {
     this.player.spawn.copy(at);
     this.player.spawnYaw = yaw;
-    this.input.rest();
+    this.input.rest(this.player.intent);
     this.player.respawn();
     this.battle.fill(this.map.arena);
     this.input.yaw = yaw;
@@ -261,7 +261,7 @@ export class Game {
     else if (e.type === 'full') follow.surge(0.55);
     else if (e.type === 'respawn') {
       follow.snap(e.at);
-      this.input.rest();
+      this.input.rest(this.player.intent);
     } else if (e.type === 'lock' && e.on) follow.acquire();
     else if (e.type === 'hit') follow.jolt(e.dir, kick * (e.weight === 'heavy' ? 2 : e.weight === 'finisher' ? 1.6 : e.weight === 'light' ? 0.8 : 0.35) * (1 + e.drive * 0.6));
     else if (e.type === 'hurt') follow.jolt(e.dir, kick * 2);

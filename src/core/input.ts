@@ -204,9 +204,9 @@ export class Input {
     this.pitch = clamp(pitch + slip.pitch + nudge.pitch, -1.1, 1.35);
   }
 
-  /** Whatever was held on the glass is over. */
-  rest(): void {
-    this.raised = false;
+  /** The aim that was started on the glass is over, also for what was read in this frame already. */
+  rest(intent: Intent): void {
+    this.raised = intent.aimHeld = false;
   }
 
   /** She aims because of the button on the glass, or will as soon as her hands are free. */

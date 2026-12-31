@@ -622,5 +622,6 @@ Rabih asked for phone controls that fit the way she casts now: a button to aim, 
 - **Spell** shows what a tap brings, inside the two chasing blades from Peak Fowler. Held for 0.22 s it opens the three spells around the thumb, left, up and right as on the D-pad (`src/render/spellFlick.ts`). A flick picks one when the thumb leaves the glass, also before anything has opened. The middle, or down, keeps the one she has. This is the only button that does not turn the camera.
 - **Strike** stays Strike while she aims. It got a shape of its own, a red stone between two blades, because Fire took over the round one that Peak Fowler casts with. The lock button has the mark that appears over a target.
 - Guard and the lock button moved to the left of Strike.
+- The buttons are laid out for the height between notch and home bar, and the size slider stops where they would run into the weapons.
 - New sliders under `touch`: `open` and `flick`.
-- The rules are in `tests/touch.test.ts`. Pressed in a browser with simulated fingers on phones held sideways and upright. Not yet tried on a real one.
+- The rules are in `tests/touch.test.ts`. Pressed in a browser with simulated fingers, on pages from 640 to 1180 pixels wide, sideways and upright. Not yet tried on a real phone.

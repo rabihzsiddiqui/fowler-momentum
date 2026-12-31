@@ -425,7 +425,7 @@ describe('thumbs in her hands', () => {
     play(s, 0.1);
     expect(s.c.fight.aiming.on).toBe(false);
     tap('aim');
-    input.rest();
+    input.rest(s.c.intent);
     play(s, 0.1);
     expect(s.c.fight.aiming.on).toBe(false);
   });
@@ -482,10 +482,12 @@ describe('thumbs in her hands', () => {
     const back = s.all('respawn').length;
     const aims = s.all('aim').length;
     s.c.pos.y = -31;
+    // In the order of the game: ticks, then the devices, then what happened.
     for (let i = 0; i < 6; i++) {
-      play(s, DT);
-      // As the game does it, after the ticks of a frame.
-      if (s.all('respawn').length > back) input.rest();
+      const falls = s.all('respawn').length;
+      s.step(DT);
+      input.sample(s.c.intent, DT);
+      if (s.all('respawn').length > falls) input.rest(s.c.intent);
     }
     expect(s.all('respawn')).toHaveLength(back + 1);
     expect(s.all('aim')).toHaveLength(aims);
