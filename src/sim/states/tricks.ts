@@ -1,6 +1,8 @@
 import { Vector3 } from 'three';
 import { C } from '../../config';
+import { TICK } from '../../core/loop';
 import { UP, clamp, invLerp, lerp, yawOf } from '../../core/math';
+import { RayHit } from '../../physics/colliders';
 import type { Character, State } from '../character';
 import { WarpPath } from '../path';
 import { type Edge, findEdge, hasRoom, headingInto, leftAlong, measureDepth } from '../probes';
@@ -9,6 +11,7 @@ import type { Plant, Trick } from '../trick';
 const _dir = new Vector3();
 const _v = new Vector3();
 const DOWNWARD = new Vector3(0, -1, 0);
+const _hit = new RayHit();
 
 const plant = (point: Vector3, normal: Vector3, along: Vector3, from: number, to: number): Plant => ({
   point,
@@ -28,6 +31,9 @@ function begin(c: Character, trick: Trick): void {
   c.lead = trick.side === 1 ? -1 : 1;
   c.events.push({ type: 'trick', kind: trick.kind });
   c.go('trick');
+  // She is on her way in this tick already. A tick without moving is a jolt at full speed.
+  c.time = TICK;
+  trick.path.sample(TICK, c.pos, c.vel);
 }
 
 /** Follows a warped path. All contacts were fixed when it started. */
@@ -38,6 +44,8 @@ export const trick: State = {
     c.face(t.yaw, dt, 0.05);
     if (c.time < t.duration) return;
     c.vel.copy(t.exit);
+    // The rest of this tick belongs to the run.
+    if (t.above !== undefined) c.pos.addScaledVector(t.exit, c.time - t.duration);
     c.peakY = c.pos.y;
     c.jumped = false;
     if (t.grounded && c.probeGround(C.body.step, C.body.step)) {
@@ -66,22 +74,34 @@ export function tryVault(c: Character, edge: Edge): boolean {
   const drop = top - behind;
   const grounded = drop < 2.4;
   const mid = edge.point.clone().addScaledVector(across, depth / 2).setY(top + cfg.clearance);
-  const land = edge.point.clone().addScaledVector(across, depth + 0.7 + speed * 0.035).setY(grounded ? behind : top - 0.5);
-  if (!hasRoom(c, mid, 0.9) || (grounded && !hasRoom(c, land, C.body.height))) return false;
+  if (!hasRoom(c, mid, 0.9)) return false;
 
+  // She crosses at the speed she came with. Fast, she takes off early and lands far behind it, and that leaves time to go up and down softly.
   const flat = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.z - b.z);
   const first = flat(c.pos, mid);
+  const least = depth / 2 + 0.6;
+  let T = clamp(Math.max(1.9 * first, first + least) / speed, cfg.minTime, cfg.maxTime);
+  const land = new Vector3();
+  let fits = false;
+  for (let beyond = Math.max(least, speed * T - first); !fits; beyond = Math.max(least, beyond - 0.4)) {
+    land.copy(mid).addScaledVector(across, beyond).setY(grounded ? behind : top - 0.5);
+    // The ground may go up or down between the obstacle and the place where she lands.
+    if (grounded && c.world.down(_v.copy(land).setY(top + 0.4), 3, _hit) && Math.abs(_hit.point.y - behind) < 1) land.y = _hit.point.y;
+    fits = !grounded || hasRoom(c, land, C.body.height);
+    if (beyond <= least) break;
+  }
+  if (!fits) return false;
   const length = first + flat(mid, land);
-  const T = clamp(length / Math.max(speed, 3), cfg.minTime, cfg.maxTime);
+  T = clamp(length / speed, cfg.minTime * 0.75, cfg.maxTime);
   const pace = length / T;
   const over = clamp(first / pace, T * 0.3, T * 0.72);
 
-  const start = _dir.clone().multiplyScalar(Math.min(speed, pace * 1.3)).setY((1.7 * (mid.y - c.pos.y)) / over);
+  const start = _dir.clone().multiplyScalar(pace);
   const end = across.clone().multiplyScalar(pace);
   const path = new WarpPath()
     .key(0, c.pos, start)
-    .key(over, mid, end.clone().setY(-0.25 * pace * 0.2))
-    .key(T, land, end.clone().setY(grounded ? (-1.35 * (mid.y - behind)) / (T - over) : -4));
+    .key(over, mid, end)
+    .key(T, land, end.clone().setY(grounded ? 0 : -4));
 
   // Lead with the hand on the side the wall is closer on, or swap hands when it is straight ahead.
   const left = new Vector3().crossVectors(UP, across);
@@ -108,6 +128,7 @@ export function tryVault(c: Character, edge: Edge): boolean {
     grounded,
     height: edge.height,
     over: { edge: edge.point, out: edge.out, depth: width },
+    above: over,
   });
   return true;
 }
