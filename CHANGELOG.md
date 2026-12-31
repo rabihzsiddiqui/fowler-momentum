@@ -8,6 +8,13 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 8.00 (December 31, 2026, 4:01 AM)
+
+- Aiming as in Peak Fowler: hold E (LB or Y on a controller, the spell itself on a phone) and Kestrel aims her hand over her shoulder. Left click (RT or X, the Fire button) fires, and holding it charges the bolt up to gold
+- Same three spells with Peak Fowler's effects, sounds and crosshair. A tap is still the quick cast
+- 1 2 3 and the D-pad only choose a spell now, they no longer cast it
+- LB casts and aims, so the slide is only on B
+
 ## 7.50 (December 31, 2026, 12:04 AM)
 
 - Three jumps of their own: a simple one off both feet when she stands, a bound out of her stride in a run, and a long leap that leans forward in a sprint. Pose and lean follow her real speed, in the air too
