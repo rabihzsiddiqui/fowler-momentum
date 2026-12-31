@@ -267,7 +267,8 @@ The poses at the moment of the hit were fine, the way between them was stiff. Al
 - `Cape` in the panel has its length, width, weight, air drag, flutter and stiffness.
 - The skirt keeps its baked movement, and the drawn cloth is pushed off legs, steps and slopes (`src/anim/skirt.ts`). On stairs and ramps it used to cut up to 24 cm into the stone, now it stays out.
 - On stairs her body rides the slope of the flight. It used to lag half a metre behind and sink into the steps, which folded her legs up to her chest.
-- Weak spots: when she lies on the ground after a knockdown, cloth still crumples and cuts a few centimetres into the floor.
+- The cape lies on the skirt as it is drawn (`SkirtShape` in `src/anim/capeBody.ts`), so the skirt does not come through it when a jump throws it up.
+- Weak spot: after a crouch roll down the stairs one panel of the skirt puffs up for about 0.2 s.
 
 **Second round on every attack**
 

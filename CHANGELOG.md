@@ -8,6 +8,12 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 6.50 (December 30, 2026, 3:59 PM)
+
+- Double jump redone: the wings throw her up and gravity pulls her back down, no twirl, and the wings sit on her back
+- No more glass ding on every swing. New sounds for footsteps, sliding and the wind
+- The skirt no longer comes through the cape in wall jumps, vaults and slides
+
 ## 6.40 (December 30, 2026, 3:38 PM)
 
 - Peak Fowler's sound effects: spells, charged strike, hits, being hurt and beaten, both opponents, jumps and landings, the wing beat, and Kestrel's voice
