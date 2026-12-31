@@ -8,6 +8,11 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 6.90 (December 30, 2026, 5:01 PM)
+
+- Double jump: her arms sweep down once in a calm circle, no more flapping
+- Hold the button for a somersault while the wings turn back into the cape. A quick tap gives a lower jump without it
+
 ## 6.80 (December 30, 2026, 4:51 PM)
 
 - Her footsteps sound like heels on stone
