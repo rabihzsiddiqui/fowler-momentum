@@ -22,6 +22,8 @@ export interface Cue {
   delay?: number;
   /** Fades out this far into the recording (s). */
   until?: number;
+  /** Nothing above this many Hz comes through. */
+  dull?: number;
 }
 
 /** What the recordings need to know beyond the event itself. */

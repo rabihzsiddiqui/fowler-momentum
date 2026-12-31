@@ -7,6 +7,7 @@ import type { Foe } from '../sim/combat/foe';
 import type { SpellKind } from '../sim/combat/shots';
 import { staysLow } from '../sim/combat/strikes';
 import type { CourseEvent } from '../sim/course';
+import { GroundCollider } from '../physics/ground';
 import type { SimEvent } from '../sim/events';
 import { type Cue, type Scene, bruteLine, cues, herLine } from './cues';
 import { Samples, type SoundName } from './samples';
@@ -225,9 +226,9 @@ export class Sound {
 
   // Recordings
 
-  private play({ name, mix, at, volume = 1, pitch = 1, delay = 0, until }: Cue): Playing | null {
+  private play({ name, mix, at, volume = 1, pitch = 1, delay = 0, until, dull }: Cue): Playing | null {
     const rate = name in RECORDED ? 1 : pitch * (0.96 + 0.08 * Math.random());
-    const p = this.start(name, volume * C.sound[mix], rate, at ?? null, { delay });
+    const p = this.start(name, volume * C.sound[mix], rate, at ?? null, { delay, dull });
     if (p && until !== undefined) p.gain.gain.setTargetAtTime(0, p.from + until / rate, 0.03);
     return p;
   }
@@ -236,7 +237,7 @@ export class Sound {
    * `peak` is when it should be loudest, in seconds from now. It starts right away if that is too soon. With `rise`, the moment that far
    * into the recording is meant instead, and if that is too soon it starts somewhere on the way there.
    */
-  private start(name: SoundName, volume: number, rate: number, at: Place, { delay = 0, peak = 0, file, rise }: { delay?: number; peak?: number; file?: string; rise?: number } = {}): Playing | null {
+  private start(name: SoundName, volume: number, rate: number, at: Place, { delay = 0, peak = 0, file, rise, dull }: { delay?: number; peak?: number; file?: string; rise?: number; dull?: number } = {}): Playing | null {
     const ctx = this.ctx!;
     if (volume <= 0 || ctx.currentTime + delay - (this.recent.get(name) ?? -1) < ONCE) return null;
     const take = this.samples.pick(name, file);
@@ -251,7 +252,12 @@ export class Sound {
     source.buffer = take.buffer;
     source.playbackRate.value = rate;
     gain.gain.value = volume * (RECORDED[name] ?? 1);
-    source.connect(gain).connect(this.place(at, this.tape));
+    if (dull) {
+      const soft = ctx.createBiquadFilter();
+      soft.frequency.value = dull;
+      source.connect(soft).connect(gain);
+    } else source.connect(gain);
+    gain.connect(this.place(at, this.tape));
     if (into > 0) {
       gain.gain.setValueAtTime(0, from);
       gain.gain.linearRampToValueAtTime(volume * (RECORDED[name] ?? 1), from + 0.008);
@@ -334,12 +340,14 @@ export class Sound {
     const speed = player.vel.length();
     const fighting = FIGHTING.has(player.state);
     const tread = this.feet.update(feet, dt, fighting, player.state === 'wall' ? player.wall?.normal : undefined);
-    if (tread) this.play(step(tread, speed, fighting));
+    // On the training grounds she mostly runs over grass.
+    const soft = player.state !== 'wall' && player.ground.collider instanceof GroundCollider;
+    if (tread) this.play(step(tread, speed, fighting, soft));
     const sliding = player.ground.on && (player.state === 'slide' || (player.state === 'rush' && staysLow(player.fight.strike)));
     if (sliding && !this.sliding) this.play({ name: 'skid', mix: 'moves', volume: 0.9 });
     this.sliding = sliding;
     const ground = sliding ? scrape(speed) : { volume: 0, rate: 1 };
-    this.bed('slide', ground.volume * s.slide, ground.rate);
+    this.bed('slide', ground.volume * s.slide * (soft ? 0.75 : 1), ground.rate * (soft ? 0.8 : 1));
     const air = rush(speed);
     this.bed('wind', air.volume * s.wind, air.rate);
   }

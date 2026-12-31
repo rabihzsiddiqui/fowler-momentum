@@ -969,6 +969,7 @@ const schema = {
     stepSpeed: [1, 0, 2, 0.05, 'Footsteps: how much her speed counts'],
     stepForce: [1, 0, 2, 0.05, 'Footsteps: how much it counts how hard her foot comes down'],
     stepsFight: [1, 0, 2, 0.05, 'Footsteps in attacks'],
+    stepsSoft: [0.8, 0, 2, 0.05, 'Footsteps on grass'],
     slide: [1, 0, 2, 0.05, 'Sliding'],
     wind: [1, 0, 2, 0.05, 'Wind'],
     windFrom: [8.5, 0, 30, 0.5, 'Wind starts at (m/s)'],
