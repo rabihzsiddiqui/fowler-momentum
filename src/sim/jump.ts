@@ -4,23 +4,31 @@ import { C } from '../config';
 export type Lift = 'none' | 'jump' | 'wings';
 
 /**
- * Vertical acceleration for a vertical speed. Falls are heavier than rises. The top of a jump is lighter than both,
- * but not after a beat of her wings: that throws her up hard and pulls her straight back down.
+ * Vertical acceleration for a vertical speed. Falls are heavier than rises. The top of a jump is lighter than both.
+ * A beat of her wings throws her up harder and higher, and the top of that is only a little lighter, so that she turns
+ * over it instead of hanging there.
  */
 export function gravityAt(vy: number, lift: Lift): number {
   const g = C.gravity;
-  if (lift === 'wings') return vy > 0 ? g.wings : Math.max(g.wings, g.fall);
-  const base = vy > 0 ? g.rise : g.fall;
-  return lift === 'jump' && Math.abs(vy) < g.hangSpeed ? base * g.hang : base;
+  const base = vy <= 0 ? g.fall : lift === 'wings' ? g.wings : g.rise;
+  return lift !== 'none' && Math.abs(vy) < g.hangSpeed ? base * (lift === 'wings' ? g.wingsTop : g.hang) : base;
 }
 
 /** Take-off speed that peaks at exactly `height` under the current gravity settings. */
 export function jumpSpeed(height: number, lift: Lift = 'jump'): number {
-  const { rise, hang, hangSpeed, wings } = C.gravity;
-  if (lift === 'wings') return Math.sqrt(2 * wings * height);
-  const slow = (hangSpeed * hangSpeed) / (2 * rise * hang);
-  if (height <= slow) return Math.sqrt(2 * rise * hang * height);
+  const { hangSpeed } = C.gravity;
+  const top = gravityAt(1e-6, lift);
+  const rise = gravityAt(hangSpeed + 1e-6, lift);
+  const slow = (hangSpeed * hangSpeed) / (2 * top);
+  if (height <= slow) return Math.sqrt(2 * top * height);
   return Math.sqrt(hangSpeed * hangSpeed + 2 * rise * (height - slow));
+}
+
+/** Seconds until the top. */
+export function timeToRise(vy: number, lift: Lift): number {
+  if (vy <= 0) return 0;
+  const { hangSpeed } = C.gravity;
+  return Math.min(vy, hangSpeed) / gravityAt(1e-6, lift) + Math.max(0, vy - hangSpeed) / gravityAt(hangSpeed + 1e-6, lift);
 }
 
 /** Seconds until the ground, falling from `drop` metres up at vertical speed `vy`. */

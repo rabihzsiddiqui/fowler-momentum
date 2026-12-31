@@ -79,7 +79,7 @@ export class Rig {
       cloth: old.material as MeshStandardMaterial,
       gold: gold.material as MeshStandardMaterial,
     });
-    this.feathers = new WingMesh(wings, gold.material as MeshStandardMaterial);
+    this.feathers = new WingMesh(wings, this.cape, gold.material as MeshStandardMaterial);
     this.object.add(model, this.cape.object, this.feathers.object);
   }
 
@@ -90,7 +90,7 @@ export class Rig {
       this.bones[i].scale.copy(pose.scl[i]);
     }
     for (const f of this.faces) f.order.forEach((slot, m) => slot >= 0 && (f.influences[slot] = Math.min(1, Math.max(0, pose.face[m]))));
-    this.cape.update(this.object.quaternion, this.wings.melt);
+    this.cape.update(this.object.quaternion, this.wings.out);
     this.feathers.update();
   }
 }

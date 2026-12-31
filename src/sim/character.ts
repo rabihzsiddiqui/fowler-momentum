@@ -383,7 +383,9 @@ export class Character {
     const impact = -this.vel.y;
     const fall = Math.max(0, this.peakY - this.ground.y);
     const asked = this.crouchBuffer > 0;
-    let kind: LandingKind = fall < C.land.softHeight ? 'soft' : 'hard';
+    // The height her own wings gave her does not make it a hard one, so she keeps her speed after a second jump.
+    const soft = C.land.softHeight + (this.lift === 'wings' ? C.jump.airJumpHeight : 0);
+    let kind: LandingKind = fall < soft ? 'soft' : 'hard';
     if (fall > C.land.rollHeight || (asked && fall > C.roll.minFall)) kind = 'roll';
     if (fall > C.land.ragdollHeight && !asked) kind = 'crash';
     this.pos.y = this.ground.y;
