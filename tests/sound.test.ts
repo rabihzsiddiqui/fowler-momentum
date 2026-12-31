@@ -71,6 +71,8 @@ describe('what plays when', () => {
     expect(land(1)).toEqual([]);
     expect(land(11)[0].volume!).toBeGreaterThan(land(5)[0].volume!);
     expect(land(17)[0].volume!).toBeGreaterThan(land(13)[0].volume!);
+    // Both heels, far enough apart to be two knocks.
+    expect(land(11).filter((c) => c.name === 'step').map((c) => c.delay)).toEqual([0, 0.04]);
   });
 
   it('hears the wings beat when they do, whatever the sliders say', () => {

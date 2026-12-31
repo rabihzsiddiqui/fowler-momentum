@@ -405,11 +405,12 @@ How it is built:
 | Sound | When |
 |---|---|
 | `swing`, `swing-sword` | Janah and Janahayn through the air. Plain wind, deeper and longer for finishers and heavies |
-| `step` | A foot comes down. It follows her real foot contacts, on walls too, and is harder in a sprint. None right after a landing, which is louder |
+| `step` | A slim heel on stone: a dry knock, then the sole. It follows her real foot contacts, on walls too, and is harder in a sprint. Landings have both heels in them, and no step right after |
 | `skid`, `slide` | Boots lose their hold at the start of a slide and in a hard turn, then cloth over stone for as long as she slides |
 | `wind` | Silent at a run, there in a sprint, loudest in a long fall |
 | `flap` | The beat of her wings that throws her up |
 
+- **Heels**: the knock is built to match a public domain recording of high heels on tiles (USC's Red Library on archive.org), measured band by band. Everything she walks on is hard, so there is one sound for all of it.
 - **Nothing rings**: Rabih heard a glass on every swing of a blade. That was a bright tone on the sword and stone chips on every hit on the brute. Both are gone.
 - **Tuning**: `Sound` has a volume for blades, footsteps, sliding and wind, and the speeds where the wind starts and is loudest.
 
