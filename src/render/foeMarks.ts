@@ -8,9 +8,6 @@ import type { Opponents } from './opponents';
 const LOOKS = 0.07;
 /** Above their heads (m). */
 const ABOVE = 0.4;
-/** How bright the mark of somebody is who is not the next, without and with a lock on somebody else. */
-const QUIET = 0.62;
-const ASIDE = 0.34;
 /** Seconds in which an open mark closes around its opponent. */
 const SHUTS = 0.16;
 
@@ -23,11 +20,9 @@ const _at = new Vector3();
  */
 class FoeMark {
   readonly object: Mesh<PlaneGeometry, ShaderMaterial>;
-  /** 0 to 1: how much of it is there, how far it stands out as the next one, and how far it is closed. */
+  /** 0 to 1: how much of it is there, and how far it is closed. */
   private here = 0;
-  private next = 0;
   private shut = 0;
-  private bright = QUIET;
   private health = 1;
   private placed = false;
   private readonly top = new Vector3();
@@ -44,7 +39,7 @@ class FoeMark {
       depthWrite: false,
       depthTest: false,
       uniforms: {
-        here: { value: 0 }, next: { value: 0 }, shut: { value: 0 }, health: { value: 1 }, before: { value: 1 },
+        here: { value: 0 }, shut: { value: 0 }, health: { value: 1 }, before: { value: 1 },
         pale: { value: new Color(0xb9d2ff) }, blue: { value: new Color(0x8fc0ff) }, gold: { value: new Color(0xffcf6e) }, red: { value: new Color(0xff5a30) },
       },
       vertexShader: `
@@ -57,18 +52,18 @@ class FoeMark {
           gl_Position = projectionMatrix * (c + vec4(position.xy * s, 0.0, 0.0));
         }`,
       fragmentShader: `
-        varying vec2 p; uniform float here, next, shut, health, before; uniform vec3 pale, blue, gold, red;
+        varying vec2 p; uniform float here, shut, health, before; uniform vec3 pale, blue, gold, red;
         void main() {
           vec2 q = p - vec2(0.0, -0.18);
           // Open, it is smaller, but its point stays where it is.
-          float size = 0.42 * mix(mix(0.72, 1.0, next), 1.0, shut);
+          float size = 0.42;
           vec2 low = q - vec2(0.0, size - 0.42);
           float point = abs(low.x) * 1.5 + abs(low.y);
           // The upper half drops onto the lower one.
           vec2 high = low - vec2(0.0, 0.75 * (1.0 - shut) * (1.0 - shut));
           float lid = abs(high.x) * 1.5 + abs(high.y);
           // Open, its line is bold, because there is nothing else to see of it.
-          float width = mix(mix(0.1, 0.13, next), 0.055, smoothstep(0.3, 1.0, shut));
+          float width = mix(0.13, 0.055, smoothstep(0.3, 1.0, shut));
           float sharp = mix(width - 0.035, 0.02, smoothstep(0.3, 1.0, shut));
           float below = smoothstep(0.03, -0.01, low.y);
           float above = smoothstep(-0.03, 0.01, high.y) * smoothstep(0.0, 0.5, shut);
@@ -102,14 +97,14 @@ class FoeMark {
     this.object.visible = false;
   }
 
-  /** `feet` is where the opponent is drawn. `open`: she could lock on. `next`: the button would take this one. `locked`: it did. `busy`: she has locked on to somebody else. */
-  update(foe: Foe, feet: Vector3, { open, next, locked, busy }: { open: boolean; next: boolean; locked: boolean; busy: boolean }, clock: number, dt: number): void {
-    const there = open || locked;
+  /** `feet` is where the opponent is drawn. `next`: the lock button would take this one. `locked`: it did. */
+  update(foe: Foe, feet: Vector3, next: boolean, locked: boolean, clock: number, dt: number): void {
+    const there = next || locked;
     this.here = clamp(this.here + (there ? dt / 0.12 : -dt / 0.14), 0, 1);
     this.object.visible = this.here > 0;
     if (!this.object.visible) {
       this.placed = false;
-      this.shut = this.next = 0;
+      this.shut = 0;
       return;
     }
     _at.copy(feet);
@@ -123,15 +118,12 @@ class FoeMark {
     this.health = this.shut > 0 ? Math.max(health, this.health - dt * 0.7) : health;
     // Somebody who is gone keeps the shape until it has faded.
     if (there) this.shut = clamp(this.shut + (locked ? dt / SHUTS : -dt / SHUTS), 0, 1);
-    this.next += ((next ? 1 : 0) - this.next) * damp(0.05, dt);
-    this.bright += ((locked || next ? 1 : busy ? ASIDE : QUIET) - this.bright) * damp(0.05, dt);
 
     this.object.position.copy(this.top);
-    // The next one nods towards its opponent.
-    this.object.position.y += 0.035 * Math.sin(clock * 5) * this.next * (1 - this.shut);
+    // Open, it nods towards its opponent.
+    this.object.position.y += 0.035 * Math.sin(clock * 5) * (1 - this.shut);
     const u = this.object.material.uniforms;
-    u.here.value = this.here * this.bright;
-    u.next.value = this.next;
+    u.here.value = this.here;
     u.shut.value = smoothstep(0, 1, this.shut);
     u.health.value = health;
     u.before.value = this.health;
@@ -143,7 +135,6 @@ export class FoeMarks {
   readonly object = new Group();
   private readonly marks = new Map<Foe, FoeMark>();
   private readonly spare: FoeMark[] = [];
-  private readonly open = new Set<Foe>();
   private next: Foe | null = null;
   private wait = 0;
   private clock = 0;
@@ -155,8 +146,6 @@ export class FoeMarks {
     this.wait -= dt;
     if (this.wait <= 0) {
       this.wait = LOOKS;
-      this.open.clear();
-      for (const f of fight.foes) if (fight.targetable(her, f)) this.open.add(f);
       this.next = target ? null : fight.choice(her);
     }
     for (const [foe, mark] of this.marks) {
@@ -171,8 +160,7 @@ export class FoeMarks {
         this.marks.set(foe, (mark = this.spare.pop() ?? new FoeMark()));
         this.object.add(mark.object);
       }
-      const locked = foe === target;
-      mark.update(foe, actor.position, { open: this.open.has(foe) && foe.up, next: !target && foe === this.next, locked, busy: target !== null }, this.clock, dt);
+      mark.update(foe, actor.position, !target && foe === this.next && foe.up, foe === target, this.clock, dt);
     }
   }
 }

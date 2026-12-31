@@ -526,9 +526,9 @@ Rabih asked for an aim mode with the assets and effects of Peak Fowler: hold a b
 
 ### Targeting and the triggers
 
-Rabih asked for a mark over everybody she can target, which turns into the lock-on mark, for quick casts that look like the aimed ones, for a crosshair that locks on to her target and can still be moved a bit, and for a new layout: click the right stick to target, LT aims, RT shoots, and no sprint button besides the left stick.
+Rabih asked for a mark over whoever she would target, which turns into the lock-on mark, for quick casts that look like the aimed ones, for a crosshair that locks on to her target and can still be moved a bit, and for a new layout: click the right stick to target, LT aims, RT shoots, and no sprint button besides the left stick.
 
-- **Marks** (`src/render/foeMarks.ts`). A pale chevron hangs over everybody within 15 m whom she can see. The one the button would take is larger and nods. On a press its upper half drops onto it and it is the golden diamond as before, with the arc of what they have left. The others get fainter for as long as somebody is locked.
+- **Marks** (`src/render/foeMarks.ts`). A pale chevron hangs over the one opponent the button would take now, within 15 m and in sight, and nobody else. At first everybody she could target had one, which Rabih did not want. On a press its upper half drops onto it and it is the golden diamond as before, with the arc of what they have left.
 - **Who gets picked.** Whoever is near and in view. While she aims, whoever is closest to the crosshair.
 - **The crosshair on a target** (`Input.lockOn`, `lineTo` in `src/render/camera.ts`). It gets there in about 0.2 s, whether she aims after the lock or locks while she aims, and then stays on their chest however both of them run. The stick, the mouse or the thumb takes it up to 9° off them, and 0.35 s after that it goes back. The same button lets go. Sliders: `aimCamera`.
 - **Shots at a target** lead somebody who moves, and an ember is thrown high enough to land on them. Off the target, everything flies where the crosshair is.
