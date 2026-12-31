@@ -104,6 +104,44 @@ describe('a lap of the training grounds', () => {
   });
 });
 
+describe('the wall in the arena', () => {
+  const f = (ARENA.facing! * Math.PI) / 180;
+  /** Metres to the left of the way in, and ahead of the middle. */
+  const at = (left: number, ahead: number): [number, number, number] => [ARENA.x + left * Math.cos(f) + ahead * Math.sin(f), HIGH.arena + 0.1, ARENA.z - left * Math.sin(f) + ahead * Math.cos(f)];
+
+  it.each(['hands', 'daggers', 'sword'] as const)('has somebody to hit out of a wall run, with %s', (arms) => {
+    for (const way of [1, -1]) {
+      for (const wait of [0.1, 0.4]) {
+        const s = Sim.peak();
+        s.battle.fill(ARENA);
+        if (arms === 'hands') s.c.fight.style = 'light';
+        else s.c.fight.weapon = arms;
+        s.place(...at(9.4, -10 * way), ARENA.facing! + (way > 0 ? 0 : 180));
+        s.move(ARENA.facing! + (way > 0 ? 24 : 156), true);
+        s.until((c) => way * ((c.pos.x - ARENA.x) * Math.sin(f) + (c.pos.z - ARENA.z) * Math.cos(f)) > -7, 2);
+        s.jump();
+        s.until((c) => c.state === 'wall', 1);
+        s.step(wait);
+        expect(s.c.wall!.run).toBe(true);
+        s.attack();
+        s.until(() => s.all('hit').length > 0, 1.5);
+        const { foe } = s.all('hit')[0]!;
+        expect(foe.kind).toBe('dummy');
+        expect(foe.home.distanceTo(new Vector3(...at(9.4, 0)))).toBeLessThan(0.3);
+      }
+    }
+  });
+
+  it('leaves the way through free', () => {
+    const s = Sim.peak();
+    s.battle.fill(ARENA);
+    for (const foe of s.battle.foes.filter((f) => f.kind === 'dummy')) {
+      const [x, , z] = at(0, 0);
+      expect(Math.abs((foe.pos.x - x) * Math.cos(f) - (foe.pos.z - z) * Math.sin(f))).toBeGreaterThan(3.5);
+    }
+  });
+});
+
 describe('hilly ground', () => {
   const slope = () => new GroundCollider(-20, -20, 41, 41, 1, (x, z) => 0.2 * x + Math.sin(z / 4));
   const hit = { distance: 0, point: new Vector3(), normal: new Vector3() } as RayHit;

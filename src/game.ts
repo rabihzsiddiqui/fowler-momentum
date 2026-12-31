@@ -35,6 +35,7 @@ import { Battle } from './sim/combat/battle';
 import type { Foe } from './sim/combat/foe';
 import { Course, type Lap } from './sim/course';
 import type { SimEvent } from './sim/events';
+import { tuck } from './sim/trick';
 import { View } from './sim/view';
 
 /** Wires simulation, input, camera and drawing together. */
@@ -379,7 +380,7 @@ export class Game {
     this.sight(aiming.on ? player.fight.target : null, real);
     // A blow freezes the fighters, the camera keeps breathing.
     const low = player.height < C.body.height;
-    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, bounce: player.lastWall?.how === 'jumped' ? player.lastWall.normal : null, target: target?.pos ?? null, heavy, aiming: aiming.on, charge: aiming.charge }, this.input, this.world, real);
+    this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, wall: player.state === 'wall' && player.wall!.run ? player.wall : null, tucked: player.state === 'trick' && player.trick ? tuck(player.trick, view.time) : 0, bounce: player.lastWall?.how === 'jumped' ? player.lastWall.normal : null, target: target?.pos ?? null, heavy, aiming: aiming.on, charge: aiming.charge }, this.input, this.world, real);
     this.follow.camera.updateMatrixWorld();
     this.effects.update(view, this.follow.camera, this.stage.renderer.domElement.height, alpha, dt, real);
     // Only the night has mist on the ground.

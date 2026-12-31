@@ -20,6 +20,26 @@ const AHEAD = { low: [0, 0.08, 0.16], up: [0] } as const;
 /** Moments at which it checks what the view will run into, as shares of `C.camera.foresee`. */
 const SOON = [0.15, 0.3, 0.45, 0.6, 0.8, 1] as const;
 const _hit = new RayHit();
+const _touch = new RayHit();
+const _spot = new Vector3();
+const _next = new Vector3();
+const _way = new Vector3();
+const _q = new Vector3();
+const _n = new Vector3();
+const _along = new Vector3();
+/** Free space it keeps around itself (m). With less, the picture cuts into the wall. */
+const GIRTH = 0.2;
+/** It slides along walls in steps of this (m). */
+const STRIDE = 0.3;
+
+/** Walls to run on are smooth enough for the camera to slide along. */
+const slides = (hit: RayHit) => !!hit.collider?.surface.wallRun && Math.abs(hit.normal.y) < 0.3;
+
+/** It touched a wide face of that wall and not its narrow end. */
+function broad(hit: RayHit): boolean {
+  const { normal: n, point } = hit;
+  return [-1, 1].some((s) => hit.collider!.closest(_next.set(point.x - n.x * 0.05 + n.z * s, point.y, point.z - n.z * 0.05 - n.x * s), _q, _n) < 0);
+}
 
 export interface CameraSubject {
   /** Interpolated feet position. */
@@ -31,6 +51,10 @@ export interface CameraSubject {
   low: boolean;
   /** Extra roll in radians, for wall runs. */
   roll: number;
+  /** The wall she runs along: the way along it, and its normal. Null when there is none. */
+  wall?: { along: Vector3; normal: Vector3 } | null;
+  /** How much she has pulled her feet up (m), over a vault. Her body rises that much less than they do. */
+  tucked?: number;
   /** Normal of the wall she jumped off last while she is still in the air, or null. */
   bounce: Vector3 | null;
   /** Feet of the locked opponent, or null. */
@@ -83,6 +107,23 @@ export class FollowCamera {
   /** Share of the arm that fits between the walls. */
   private room = 1;
   private arm = 5;
+  /** How fast it changes (m/s). */
+  private reel = 0;
+  /** Length of the arm up to the first thing in the way, from the last `walk`. */
+  private straight = 0;
+  /** 0 to 1: how far it slides along walls. */
+  private readonly glide = new Spring();
+  /** How far it stands away from the wall she runs on. */
+  private readonly aside = new Spring3();
+  private readonly shifted = new Vector3();
+  /** Where it was seen from its pivot, how fast that changed (m/s), and what is left of a jump past the end of a wall. */
+  private readonly was = new Vector3();
+  private readonly swing = new Vector3();
+  private readonly slip = new Vector3();
+  /** Direction of the wall in the last frame, or null, how fast it turns (rad/s), and the turn that the view still has to make. */
+  private wallYaw: number | null = null;
+  private bend = 0;
+  private owed = 0;
   /** Room above her, up to the height it normally looks at. */
   private head = 1;
   /** 0 to 1: under something low. */
@@ -124,6 +165,11 @@ export class FollowCamera {
     this.follow.copy(pos);
     this.ahead.set(0, 0, 0);
     this.arm = C.camera.distance;
+    this.reel = this.bend = this.owed = 0;
+    this.wallYaw = null;
+    this.glide.set(0);
+    this.aside.set(this.slip.set(0, 0, 0));
+    this.was.set(0, 0, 0);
     this.lock.set(0);
     this.aim.set(0);
     this.between.set(0, 0, 0);
@@ -157,8 +203,9 @@ export class FollowCamera {
     const trail = lerp(cfg.followXZ, C.aimCamera.follow, clamp(this.aim.x, 0, 1));
     this.follow.x = dampTo(this.follow.x, subject.pos.x, trail, dt);
     this.follow.z = dampTo(this.follow.z, subject.pos.z, trail, dt);
-    this.follow.y = dampTo(this.follow.y, subject.pos.y, subject.grounded ? cfg.followY : cfg.followY * 0.7, dt);
-    this.follow.y = clamp(this.follow.y, subject.pos.y - 1.2, subject.pos.y + 1.2);
+    const feet = subject.pos.y - (subject.tucked ?? 0);
+    this.follow.y = dampTo(this.follow.y, feet, subject.grounded ? cfg.followY : cfg.followY * 0.7, dt);
+    this.follow.y = clamp(this.follow.y, feet - 1.2, feet + 1.2);
     this.ahead.lerp(_pivot.copy(subject.vel).setY(0).multiplyScalar(cfg.lookAhead), damp(0.25, dt));
 
     this.frame(subject, input, dt);
@@ -171,7 +218,9 @@ export class FollowCamera {
     else this.lane ??= this.alongWalls(subject.pos, subject.bounce, input.yaw, world);
     this.laneTime = this.lane === null || input.lookIdle <= cfg.wallWait ? 0 : this.laneTime + dt;
     const { align, wait } = input.trailing ?? { align: cfg.autoAlign, wait: cfg.autoWait };
-    if (!subject.target && !subject.aiming && align > 0) {
+    const wall = subject.target || subject.aiming || align <= 0 ? null : (subject.wall ?? null);
+    this.turnWith(wall, input, Math.min(wait, cfg.wallSoon), dt);
+    if (!subject.target && !subject.aiming && align > 0 && !wall) {
       if (this.lane !== null) {
         // Between two walls it looks along them. Both stay in the picture and the keys keep their direction.
         input.yaw += angleTo(input.yaw, this.lane) * damp(cfg.wallAlign, dt) * smoothstep(0, 0.4, this.laneTime);
@@ -223,6 +272,10 @@ export class FollowCamera {
     _pivot.copy(this.follow).addScaledVector(this.ahead, (1 - lock) * (1 - aim));
     _pivot.y += LOW + this.head + this.dip.x * (1 - this.tight);
     _pivot.addScaledVector(_right, lerp(cfg.shoulder * (1 - lock), close.shoulder, aim));
+    if (wall) _along.copy(wall.normal).multiplyScalar(cfg.wallAside);
+    else _along.set(0, 0, 0);
+    this.aside.update(_along, wall ? 0.14 : 0.2, dt, this.shifted);
+    _pivot.addScaledVector(this.shifted, 1 - aim);
     // The point it looks at leads her, but stays on her side of every wall.
     _focus.set(subject.pos.x, _pivot.y, subject.pos.z);
     _dir.subVectors(_pivot, _focus);
@@ -241,24 +294,132 @@ export class FollowCamera {
 
     const wide = lerp(cfg.distance + this.pull, C.lockCamera.distance + this.apart * C.lockCamera.spread, lock) + this.backOff.x * C.lockCamera.heavyPull;
     const want = lerp(wide, Math.max(0.5, close.distance - close.chargeIn * this.lean.x), aim);
-    const girth = lerp(0.2, 0.14, this.tight);
-    let arm = want;
-    if (world.sphereCast(_pivot, _back, girth, want, _hit)) arm = Math.max(0.12, _hit.distance);
+    const girth = lerp(GIRTH, 0.14, this.tight);
+    // In the air and on walls it slides along a wall that is in its way, so she stays in the picture. On the ground it comes closer.
+    this.glide.update(!subject.grounded && !subject.target && !subject.aiming ? cfg.wallGlide : 0, subject.grounded ? 0.2 : 0.08, dt);
+    if (wall) _along.copy(wall.along);
+    else _along.set(0, 0, 0);
+    if (world.distance(_pivot, girth + 0.02, _hit) < girth) _pivot.addScaledVector(_hit.normal, girth + 0.02 - _hit.distance);
+    const arm = Math.max(0.12, this.reach(_pivot, _back, girth, want, world));
     const soon = Math.min(arm, this.foresee(subject.vel, input.yaw, pitch, girth, want, world, dt));
     // With a wall at her back it looks at her instead of the middle, so she stays in the picture.
     this.room = dampTo(this.room, clamp((arm / want) * 1.6 - 0.6, 0, 1), 0.12, dt);
-    // In at once when something is in the way, out slowly afterwards.
-    this.arm = Math.min(arm, soon < this.arm ? Math.max(soon, this.arm - cfg.comeIn * 1.2 * dt) : dampTo(this.arm, soon, 0.16, dt));
+    // In quickly when something is about to be in the way, out slowly afterwards, and both without a jerk.
+    const off = soon - this.arm;
+    const pace = off < 0 ? Math.max(off / 0.04, -cfg.comeIn * 1.2) : off / 0.23;
+    this.reel += (pace - this.reel) * damp(0.03, dt);
+    const next = this.arm + this.reel * dt;
+    if (next > arm) this.reel = Math.min(this.reel, 0);
+    this.arm = Math.min(next, arm);
 
     this.pivot.subVectors(_pivot, subject.pos);
     const cam = this.camera;
-    cam.position.copy(_pivot).addScaledVector(_back, this.arm).add(this.shaken);
+    this.walk(_pivot, _back, girth, this.arm, world);
+    if (this.glide.x > 0.05) {
+      // The wall holds it back, so the view stops turning there too. Then the mouse does not have to come back first.
+      _dir.subVectors(_pivot, _spot);
+      const flat = Math.hypot(_dir.x, _dir.z);
+      const held = angleTo(input.yaw, yawOf(_dir.x, _dir.z));
+      if (flat > 0.6 && Math.abs(held) > 0.5 * DEG) input.yaw += held * damp(0.12, dt) * clamp(this.glide.x, 0, 1);
+    }
+    this.easeIn(_pivot, dt, world);
+    cam.position.copy(_spot);
+    cam.position.add(this.shaken);
     cam.up.set(0, 1, 0).addScaledVector(_right, this.roll.x);
     cam.lookAt(this.gaze.copy(_pivot).addScaledVector(this.shaken, 0.4));
     const fov = lerp(this.fov, close.fov, aim) + this.punch.x;
     if (Math.abs(cam.fov - fov) > 1e-3) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
+    }
+  }
+
+  /** On a wall it turns the way the wall does, and swings behind her soon. */
+  private turnWith(wall: { along: Vector3; normal: Vector3 } | null, input: Input, wait: number, dt: number): void {
+    const cfg = C.camera;
+    const now = wall ? yawOf(wall.along.x, wall.along.z) : null;
+    const turned = now === null || this.wallYaw === null ? 0 : angleTo(this.wallYaw, now);
+    // A corner, or the next wall, is no bend.
+    const bent = Math.abs(turned) < 12 * DEG ? turned : 0;
+    this.wallYaw = now;
+    this.owed += bent * cfg.wallTurn;
+    this.bend = dampTo(this.bend, bent / Math.max(dt, 1e-3), 0.12, dt);
+    const step = this.owed * damp(0.03, dt);
+    this.owed -= step;
+    input.yaw += step;
+    if (now === null) return;
+    const share = lerp(cfg.wallHand, 1, smoothstep(wait, wait + 0.25, input.lookIdle));
+    const off = angleTo(input.yaw, now + this.bend * cfg.wallLead);
+    if (Math.abs(off) < 150 * DEG) input.yaw += off * damp(cfg.wallBehind, dt) * share;
+  }
+
+  /** How long the arm can be, `want` at most. */
+  private reach(from: Vector3, dir: Vector3, girth: number, want: number, world: CollisionWorld): number {
+    const all = this.walk(from, dir, girth, want, world);
+    return lerp(this.straight, all, clamp(this.glide.x, 0, 1));
+  }
+
+  /**
+   * Goes `length` along `dir`, and from the first wall for running on along that wall. Leaves the place in `_spot`
+   * and returns how much of the length it could go.
+   */
+  private walk(from: Vector3, dir: Vector3, girth: number, length: number, world: CollisionWorld): number {
+    _spot.copy(from);
+    const met = world.sphereCast(from, dir, girth, length, _touch);
+    let gone = met ? _touch.distance : length;
+    this.straight = gone;
+    _spot.addScaledVector(dir, gone);
+    if (!met || this.glide.x < 0.01 || !slides(_touch) || !broad(_touch)) return gone;
+    const n = _touch.normal;
+    // Straight away from the wall there is no way along it. Then it stays behind her.
+    _way.copy(dir).addScaledVector(n, -dir.dot(n));
+    _way.addScaledVector(_along, -0.7 * (1 - Math.hypot(_way.x, _way.z)));
+    const pace = _way.length();
+    let stride = STRIDE;
+    while (gone < length - 1e-4 && stride > 0.02) {
+      const s = Math.min(stride, length - gone);
+      _next.copy(_spot).addScaledVector(_way, s);
+      let free = true;
+      for (let i = 0; i < 4 && world.distance(_next, girth, _touch) < girth - 1e-3; i++) {
+        free = i < 3 && slides(_touch);
+        if (!free) break;
+        _next.addScaledVector(n, girth - _touch.distance);
+      }
+      if (!free) {
+        stride /= 2;
+        continue;
+      }
+      // A bent wall takes it along.
+      const into = _way.dot(n);
+      if (into < 0) _way.addScaledVector(n, -into).setLength(pace);
+      _spot.copy(_next);
+      gone += s;
+    }
+    return gone;
+  }
+
+  /** Where a wall starts or ends the way along it changes all at once. The camera carries on as it moved and gets there softly. */
+  private easeIn(pivot: Vector3, dt: number, world: CollisionWorld): void {
+    _next.subVectors(_spot, pivot);
+    this.slip.multiplyScalar(1 - damp(0.06, dt));
+    if (this.glide.x > 0.05 && this.was.lengthSq() > 0) {
+      _way.copy(this.was).addScaledVector(this.swing, dt).sub(_next);
+      const jump = _way.length();
+      // It may stop at a wall, that is no jump.
+      const fair = 0.08 + this.swing.length() * dt;
+      if (jump > fair) this.slip.addScaledVector(_way, (jump - 0.08) / jump);
+      else this.swing.copy(_next).sub(this.was).multiplyScalar(1 / Math.max(dt, 1e-3));
+    } else this.swing.copy(_next).sub(this.was).multiplyScalar(1 / Math.max(dt, 1e-3));
+    this.was.copy(_next);
+    // Not through a wall, though.
+    for (let i = 0; i < 4 && this.slip.lengthSq() > 1e-6; i++) {
+      _next.copy(_spot).add(this.slip);
+      const far = _way.subVectors(_next, pivot).length();
+      if (world.distance(_next, GIRTH, _touch) > GIRTH - 0.02 && !world.raycast(pivot, _way.multiplyScalar(1 / far), far, _touch)) {
+        _spot.copy(_next);
+        return;
+      }
+      this.slip.multiplyScalar(i < 2 ? 0.5 : 0);
     }
   }
 
@@ -290,7 +451,7 @@ export class FollowCamera {
       const a = yaw + this.turning * t;
       const b = clamp(pitch + this.tilting * t, -1.1, 1.35);
       _dir.set(-Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b));
-      return world.sphereCast(_focus.copy(_pivot).addScaledVector(this.drift, speed > 0.1 ? Math.min(t, path / speed) : 0), _dir, girth, want, _hit) ? _hit.distance : want;
+      return this.reach(_focus.copy(_pivot).addScaledVector(this.drift, speed > 0.1 ? Math.min(t, path / speed) : 0), _dir, girth, want, world);
     };
     let soon = want;
     let before = want;

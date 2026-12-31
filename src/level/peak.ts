@@ -79,7 +79,7 @@ export const SPOTS = { start, vaultsAt, roofsAt, gapsAt, knoll, edge, across, be
 /** The whole loop as a line, for the trail in the grass. */
 export const LOOP: readonly Spot[] = pencil.line;
 
-export const ARENA: Ring = { x: middle.x, y: HIGH.arena, z: middle.z, radius: RADIUS, facing: middle.yaw, row: 0.3 };
+export const ARENA: Ring = { x: middle.x, y: HIGH.arena, z: middle.z, radius: RADIUS, facing: middle.yaw, row: 0.3, byWall: { left: 9.4, ahead: 0 } };
 
 const gate = (name: string, s: Spot, y: number, width: number, height = 5): Gate => ({ name, at: new Vector3(s.x, y, s.z), yaw: s.yaw * RAD, width, height });
 
@@ -308,6 +308,6 @@ function arena(b: LevelBuilder): void {
     if (off < open) continue;
     m.box(Math.cos(a * RAD) * (RADIUS + 0.6), Math.sin(a * RAD) * (RADIUS + 0.6), HIGH.arena - 0.5, 3.5, 1.35, 0.5, 'stone', { yaw: a });
   }
-  // A wall to kick off from, beside the dummies
-  m.box(-2, 12.8, HIGH.arena - 0.5, 0.8, 5.1, 10, 'dark', { wallRun: true, climb: false });
+  // A wall to kick off from. The dummy beside it is in `ARENA`.
+  m.box(-0.25, 12.8, HIGH.arena - 0.5, 0.8, 5.1, 13.5, 'dark', { wallRun: true, climb: false });
 }

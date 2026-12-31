@@ -48,6 +48,9 @@ export function drawnUp(t: Trick, time: number): number {
   return u * u * (3 - 2 * u);
 }
 
+/** How much more her feet have risen than her hips (m). The camera follows her hips. */
+export const tuck = (t: Trick, time: number) => (t.kind === 'vault' || t.kind === 'kong' ? (HIPS.stand - HIPS[t.kind]) * drawnUp(t, time) : 0);
+
 export interface Hang {
   edge: Vector3;
   out: Vector3;
