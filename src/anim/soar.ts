@@ -42,6 +42,10 @@ export class Soar {
   flips = false;
   /** How far around she is (degrees). */
   turned = 0;
+  /** 0 while she is upright, 1 upside down. Her clothes stay with her then. */
+  get over(): number {
+    return this.on ? Math.sin((this.turned * DEG) / 2) : 0;
+  }
   private time = 0;
   /** 0 to 1: how much of the somersault is in her shape. */
   private tuck = 0;

@@ -478,7 +478,7 @@ export class Animator {
       velocity: view.vel,
       velocityStep: step,
       solids,
-      loose: this.source === 'roll' || this.source === 'down' ? 0.2 : 1,
+      loose: this.source === 'roll' || this.source === 'down' ? 0.2 : 1 - 0.9 * this.soar.over,
       whip: this.fighter.swing ? C.chain.cloth : 1,
     };
     this.skirt.update(cloth, dt, this.source === 'down');
