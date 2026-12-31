@@ -116,18 +116,18 @@ export class Soar {
   }
 }
 
-/** A long way down: she sways a little, slowly, and her arms stay where they are. */
+/** A long way down: she sways slowly and her legs tread the air a little. Her arms stay where they are. */
 function drift(keys: Float32Array, t: number, much: number): void {
   if (much <= 0) return;
-  const [a, b] = [Math.sin(t * TAU * 0.55) * much, Math.cos(t * TAU * 0.55) * much];
+  const [a, b] = [Math.sin(t * TAU * 0.6) * much, Math.cos(t * TAU * 0.6) * much];
   keys[4] += 4 * a;
   keys[7] -= 3 * a;
-  keys[13] += 2 * b;
-  keys[18] -= 2 * b;
-  keys[22] -= 6 * a;
-  keys[25] += 5 * b;
-  keys[27] += 6 * a;
-  keys[30] -= 5 * b;
+  keys[13] += 3 * b;
+  keys[18] -= 3 * b;
+  keys[22] -= 14 * a;
+  keys[25] += 12 * b;
+  keys[27] += 14 * a;
+  keys[30] -= 12 * b;
 }
 
 /** Tense for the gather and the beat, softer after it. Never so loose that anything swings back and forth. */
