@@ -312,6 +312,15 @@ Each attack was looked at again picture by picture by somebody who had not drawn
 - The sliders under `low`: how much she leans into a curve, how much she moves in a long slide, how high the dive goes, how much the way of her hips is rounded off, and how long getting up reaches into the run.
 - She gets up over one foot and takes the first step with the other. The cape is back behind her as soon as she sits up. Before, one half of it could hang in front of her after a roll.
 
+**Her head in a run**
+
+- The baked runs hold her head perfectly still: while her chest swings 23 degrees to each side, her face stayed within a quarter of a degree of straight ahead, and in a corner it turned after her body. That looked bolted on.
+- `src/anim/gaze.ts` moves it now, on top of the clips and only while she runs. It goes along with her shoulders a little late, nods as each foot takes her weight, tilts from step to step, and wanders slowly so that no stride looks like the one before.
+- Before a corner she looks where she is about to go: eyes first, then the head, then the body. When the body arrives the head is already back in the middle. In a long curve she looks into it.
+- Her eyes stay on the way while the head moves. They turn by moving the picture on them, because the model has no bones for them.
+- Locked on to somebody her head stays with them. While she casts, strikes, rolls, slides or runs on a wall, those moves keep the head to themselves.
+- Sliders under `head`, `tests/gaze.test.ts` measures all of it.
+
 ### Graphics like Peak Fowler
 
 The rendering look of Peak Fowler, brought over to the citadel. Nothing she can touch changed, and nothing about how she moves.

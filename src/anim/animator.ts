@@ -16,6 +16,7 @@ import { Climb } from './climb';
 import { JUMP_TIMES } from './clips';
 import { Feet } from './feet';
 import { Fighter } from './fighter';
+import { Gaze } from './gaze';
 import { lowest } from './hull';
 import { Inertializer } from './inertialize';
 import { type KestrelData, Rig } from './kestrel';
@@ -60,7 +61,7 @@ const TRICKS: Record<TrickKind, Move> = { vault: VAULT, kong: KONG, hop: HOP, ma
 /**
  * Turns the movement state into a pose, once per drawn frame.
  *
- *   baked clip or key poses -> inertialization -> body layers -> feet IK -> planted hands and feet -> skirt -> cape -> bones
+ *   baked clip or key poses -> inertialization -> body layers -> head -> feet IK -> planted hands and feet -> skirt -> cape -> bones
  *
  * It only reads the character. Nothing here feeds back into movement.
  */
@@ -70,6 +71,7 @@ export class Animator {
   readonly gait: Locomotion;
   readonly feet: Feet;
   readonly body: BodyLayer;
+  readonly gaze: Gaze;
   readonly model: ModelSpace;
   private readonly data: KestrelData;
   private readonly pose: Pose;
@@ -150,6 +152,7 @@ export class Animator {
     this.air = new Airborne(data);
     this.feet = new Feet(this.sk, data.hull);
     this.body = new BodyLayer(this.sk);
+    this.gaze = new Gaze(this.sk);
     this.skirt = new Skirt(this.sk, data.scene);
     this.plants = new Plants(this.sk);
     this.wallRun = new WallRun(this.sk);
@@ -342,6 +345,7 @@ export class Animator {
   private reset(c: Character): void {
     this.blend.reset();
     this.body.reset();
+    this.gaze.reset();
     this.feet.reset();
     this.skirt.reset();
     this.cape.reset();
@@ -481,10 +485,15 @@ export class Animator {
     // She dips as soon as the slide button goes down, whatever it turns into.
     const crouch = c.state === 'squat' || (c.state === 'ground' && c.low === 'wait') ? C.blend.crouch : 0;
     this.body.drive(dt, localStep, view.speed, yawRate, grounded ? c.grade() : 0, grounded, crouch, this.gait.fast, planted);
+    // With somebody or something else to look at, she doesn't look where she is going.
+    const { fight, intent } = c;
+    const elsewhere = c.state !== 'ground' || fight.engaged(c);
+    this.gaze.update({ on: this.source === 'run' && !fight.cast && this.rising < 0.5, wish: elsewhere ? NOWHERE : intent.move, yaw: view.yaw }, dt);
     // In a second jump her arms go their own quiet way.
-    this.body.apply(this.pose, this.gait, this.source === 'run' ? 1 - this.rising : 0, this.soar.on ? 0.2 : 1);
+    this.body.apply(this.pose, this.gait, this.source === 'run' ? 1 - this.rising : 0, this.soar.on ? 0.2 : 1, this.gaze.weight * this.gait.run);
     this.brace(this.source === 'air' && !this.soar.on ? -view.vel.y : 0, dt);
     this.model.solve(this.pose);
+    this.gaze.apply(this.pose, this.model, this.body, this.gait, dt);
 
     this.rest(c, dt);
 
@@ -554,6 +563,7 @@ export class Animator {
     this.rig.object.position.copy(this.position);
     this.rig.object.quaternion.copy(this.rotation);
     this.rig.apply(this.pose);
+    this.rig.look(this.gaze.eyes);
   }
 
   /**
@@ -844,5 +854,6 @@ export class Animator {
 }
 
 const BOTH = [true, true] as const;
+const NOWHERE = Object.freeze(new Vector3()) as Vector3;
 const LYING: ReadonlySet<string> = new Set(['slide', 'roll', 'rise', 'down']);
 const GROUNDED: ReadonlySet<string> = new Set(['ground', 'squat', 'guard', 'charge']);

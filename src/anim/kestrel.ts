@@ -1,4 +1,4 @@
-import { type AnimationClip, type Bone, type Mesh, type MeshStandardMaterial, type SkinnedMesh, Group, Vector3 } from 'three';
+import { type AnimationClip, type Bone, type Mesh, type MeshStandardMaterial, type SkinnedMesh, type Texture, Group, Vector3 } from 'three';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import url from '../../assets/kestrel.glb?url';
@@ -49,6 +49,9 @@ export function readKestrel(gltf: GLTF): KestrelData {
   return { scene: gltf.scene as Group, skeleton, clips, gaits, hull: readHull(gltf.scene, skeleton) };
 }
 
+/** How far the picture on her eyes moves per radian. An iris is a fifth of it wide and covers about 58 degrees of an eye. */
+const IRIS = 0.2;
+
 /** One drawable Kestrel. Takes a finished pose and puts it on the bones. */
 export class Rig {
   readonly object = new Group();
@@ -56,6 +59,8 @@ export class Rig {
   private readonly faces: { influences: number[]; order: number[] }[] = [];
   private readonly cape: CapeMesh;
   private readonly feathers: WingMesh;
+  /** The picture on her eyes, iris and all. */
+  private readonly irises: Texture | null = null;
 
   constructor(data: KestrelData, cape: Cape, private readonly wings: Wings) {
     const model = clone(data.scene);
@@ -80,7 +85,20 @@ export class Rig {
       gold: gold.material as MeshStandardMaterial,
     });
     this.feathers = new WingMesh(wings, this.cape, gold.material as MeshStandardMaterial);
+    const eyes = model.getObjectByName('Eyes') as Mesh;
+    const material = (eyes.material as MeshStandardMaterial).clone();
+    if (material.map) {
+      // Both eyes share one picture that lies the same way on them, so moving it turns them together.
+      this.irises = material.map = material.map.clone();
+      if (material.emissiveMap) material.emissiveMap = this.irises;
+      eyes.material = material;
+    }
     this.object.add(model, this.cape.object, this.feathers.object);
+  }
+
+  /** Turns her eyes to her left, in radians. */
+  look(left: number): void {
+    if (this.irises) this.irises.offset.x = -left * IRIS;
   }
 
   apply(pose: Pose): void {
