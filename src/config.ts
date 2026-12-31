@@ -298,8 +298,8 @@ const schema = {
   fall: {
     from: [9, 0, 30, 0.5, 'Arms come up from this fall speed (m/s)'],
     full: [24, 5, 40, 0.5, 'All the way up at (m/s)'],
-    arms: [0.95, 0, 2, 0.05, 'How far the arms come up'],
-    rate: [1.3, 0, 4, 0.1, 'Arm waves per second'],
+    arms: [0.6, 0, 2, 0.05, 'How far the arms come up'],
+    rate: [0.4, 0, 4, 0.1, 'Arms drift, times per second'],
   },
   cloth: {
     turnLag: [0.85, 0, 2, 0.05, 'Trails behind turns'],
@@ -807,7 +807,11 @@ const schema = {
     made: [1, 0, 2, 0.05, 'Fists, ward, lock-on, weapon switch and gates'],
     jumpCalls: [0.3, 0, 1, 0.05, 'Share of jumps with a breath'],
     leapCalls: [0.8, 0, 1, 0.05, 'Share of double jumps with a shout'],
+    quickCalls: [0.2, 0, 1, 0.05, 'Share of light strikes with a shout'],
     strikeCalls: [0.4, 0, 1, 0.05, 'Share of finishers and dives with a shout'],
+    kickCalls: [0.6, 0, 1, 0.05, 'Share of flying, sliding and spinning kicks with a shout'],
+    landCalls: [0.6, 0, 1, 0.05, 'Share of hard landings with a grunt'],
+    climbCalls: [0.35, 0, 1, 0.05, 'Share of climbs and vaults with a grunt'],
     strain: [0.4, 0, 1, 0.05, 'Share of charges she strains at'],
     reach: [7, 1, 40, 0.5, 'Gets quieter from (m)'],
   },

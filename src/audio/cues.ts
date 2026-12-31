@@ -28,6 +28,8 @@ export interface Cue {
 export interface Scene {
   /** She has no health left. */
   beaten: boolean;
+  /** She holds the daggers or the sword. */
+  armed: boolean;
   /** How far the last heavy strike was charged, 0 to 1. */
   charge: number;
   /** The shot that ends now hit a body, which has a sound of its own. */
@@ -157,28 +159,50 @@ export function cues(e: SimEvent, scene: Scene): Cue[] {
   }
 }
 
-/** What Kestrel has to say about it, and in which share of cases. */
-export function herLine(e: SimEvent, scene: Scene): { line: Line; chance: number } | null {
+/** `peak` is how many seconds from now it should be loudest. */
+export interface Shout {
+  line: Line;
+  /** Share of cases. */
+  chance: number;
+  peak?: number;
+}
+
+/** What Kestrel has to say about it. */
+export function herLine(e: SimEvent, scene: Scene): Shout | null {
   const s = C.sound;
   switch (e.type) {
     case 'jump':
       return e.air ? { line: 'leap', chance: s.leapCalls } : { line: 'jump', chance: s.jumpCalls };
+    case 'strike': {
+      // She draws her breath with the wind-up, and is loudest as the blow falls.
+      const { charge, finisher, rush, series, startup: peak } = e.strike;
+      if (series === 'heavy' && charge >= CHARGED) return null;
+      if (rush && rush !== 'knee' && rush !== 'ram') return { line: 'kick', chance: s.kickCalls, peak };
+      return finisher || rush === 'ram' ? { line: 'power', chance: s.strikeCalls, peak } : { line: 'quick', chance: s.quickCalls, peak };
+    }
     case 'swing':
-      if (e.strike.series === 'heavy') return e.strike.charge < CHARGED ? null : { line: e.strike.charge >= 1 ? 'overcast' : 'cast', chance: 1 };
-      return e.strike.finisher || e.strike.rush === 'fly' || e.strike.rush === 'wall' ? { line: 'cast', chance: s.strikeCalls } : null;
+      if (e.strike.series !== 'heavy' || e.strike.charge < CHARGED) return null;
+      return { line: e.strike.charge >= 1 ? 'overcast' : 'cast', chance: 1 };
     case 'dive':
-      return e.landed ? null : { line: 'cast', chance: s.strikeCalls };
+      return e.landed ? null : { line: scene.armed ? 'power' : 'kick', chance: scene.armed ? s.strikeCalls : s.kickCalls };
     case 'hurt':
       return { line: scene.beaten ? 'death' : e.down ? 'heavy' : 'light', chance: 1 };
+    case 'trick':
+      return e.kind === 'hop' ? null : { line: e.kind === 'mantle' ? 'climb' : 'vault', chance: s.climbCalls };
     case 'land':
-      return e.kind === 'crash' ? { line: 'heavy', chance: 1 } : null;
+      if (e.kind === 'crash') return { line: 'heavy', chance: 1 };
+      // Coming down from her own two jumps is nothing to her.
+      return e.fall > C.jump.height + C.jump.airJumpHeight + 0.2 ? { line: 'land', chance: s.landCalls } : null;
     default:
       return null;
   }
 }
 
+/** Tusk's voice has these lines. */
+type Growl = 'strain' | 'cast' | 'light' | 'heavy' | 'death';
+
 /** What the brute growls. The caster is an empty robe and the dummies are wood, so they have no voice. */
-export function bruteLine(e: SimEvent): Line | null {
+export function bruteLine(e: SimEvent): Growl | null {
   if (e.type === 'foe' && e.foe.kind === 'brute') return e.what === 'windup' ? 'strain' : e.what === 'strike' ? 'cast' : e.what === 'die' ? 'death' : null;
   if (e.type !== 'hit' || e.foe.kind !== 'brute' || e.foe.dead) return null;
   // It shrugs off light blows once its slam is under way, and the growl that warns her goes on.
