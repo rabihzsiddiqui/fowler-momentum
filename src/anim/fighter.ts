@@ -8,7 +8,7 @@ import type { View } from '../sim/view';
 import { add } from './body';
 import { Contact, type Mark } from './contact';
 import { type CastPose, CASTS } from './casts';
-import { Fusion } from './fusion';
+import { AT_ONCE, Fusion } from './fusion';
 import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, DIVE_STEPS, DROP_AIR, DROP_LAND, DROP_ONTO, DROP_ONTO_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import type { KestrelData } from './kestrel';
@@ -41,8 +41,6 @@ const RECOIL = 0.26;
 const RETURN = 0.32;
 /** From the hand to the point of what is in it (m). */
 const REACH = { daggers: 0.36, sword: 0.85, hands: 0 } as const;
-/** She needs the whole weapon at once. */
-const AT_ONCE = new Set(['strike', 'rush', 'charge', 'dive', 'guard', 'dodge']);
 /** Turn of the hips in her stance, the middle of every wind-up and follow-through. */
 const REST_TURN = -24;
 
@@ -670,6 +668,16 @@ export class Fighter {
       this.planes[k].weight = smoothstep(3, 8, this.planes[k].normal.length());
       this.planes[k].normal.normalize();
     }
+  }
+
+  /** The axis one blade turns around in the blow, in her own space. `side` 0 is her left hand. Returns how much of a cut it is, 0 for a thrust. */
+  cutOf(side: 0 | 1, out: Vector3): number {
+    const mirrored = this.swing?.mirrored ?? false;
+    const { normal, weight } = this.planes[mirrored ? 1 - side : side];
+    out.copy(normal);
+    // An axis in a mirror
+    if (mirrored) out.set(out.x, -out.y, -out.z);
+    return weight;
   }
 
   private cutting(pose: StrikePose, stage: number, out: Pair<Cut>): Pair<Cut> {

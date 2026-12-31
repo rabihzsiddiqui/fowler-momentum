@@ -219,7 +219,7 @@ Not measured yet: the frame rate on a real graphics card.
 - Both weapons are modelled after Rabih's pictures. The daggers are larger than before.
 - Every strike is drawn around the moment of the hit: that is where the picture freezes, the blade is on the target, its edge leads and her eyes are on the opponent.
 - Side attacks step 0.15 m, before it was 0.75 m each time (`travel` of the horizontals in the panel).
-- Blade light is a smooth band traced along the real path of the blade between two pictures, at any frame rate. `trails` has its length, width and brightness.
+- Blade light is one clean arc per blow (`src/render/slash.ts`). A blade in a hand never flies a clean curve, and light that copies it looks like a wobbly line. So hand and direction of the blade are smoothed on their own, by the way they go and not by time. The arc ends exactly on the blade, looks the same at every frame rate, leaves out the swing back before the cut, narrows to a point where it fades, and goes along with her when she runs. A thin line on its edge keeps it visible from the side. `trails` in the panel has it all, `smooth` 1 shows the raw way of the blade.
 
 **Bare hands: momentum**
 
@@ -466,10 +466,10 @@ What was stiff: the baked jump hardly bent her knees on the spot and then stood 
 | Her voice | Breaths on some jumps, shouts on double jumps and charged strikes, straining while she charges, cries when she is hurt |
 | Rest | Choosing a spell, putting the blades away, and the sealed gate opening |
 
-- **Made in code**: fists through the air, the ward, lock-on, Janah fusing into Janahayn, gate chimes.
+- **Made in code**: fists through the air, the ward, lock-on, gate chimes.
 - **Timing**: wind-ups and the charge are stretched to the length set in the panel, so they peak when the blow falls. The wing beat follows the `wings` sliders, and stays away when something folds the wings early.
 - **Tuning**: one volume per group under `Sound`, and how often she uses her voice.
-- **Loading**: 6.8 MB in the background after the game is on screen. Until then the moments with recordings are silent.
+- **Loading**: 7.0 MB in the background after the game is on screen. Until then the moments with recordings are silent.
 - **Credits**: the sounds are Peak Fowler's own. Rabih recorded `bolt-overcharge`, `bolt-release` and `takedown`. The `voice-` files were made by Rabih with ElevenLabs text to speech. ElevenLabs' terms apply to them, which among other things rule out training AI on them.
 
 **Made for this game**
@@ -483,11 +483,13 @@ What was stiff: the baked jump hardly bent her knees on the spot and then stood 
 | `skid`, `slide` | Boots lose their hold at the start of a slide and in a hard turn, then cloth over stone for as long as she slides |
 | `wind` | Silent at a run, there in a sprint, loudest in a long fall |
 | `flap` | The beat of her wings that throws her up |
+| `join`, `part` | Janah becomes Janahayn, "two wings", and parts again: feathers rush in, one soft, deep beat where the blades meet, and the long blade takes the air along |
 
 - **Heels**: real ones, from USC's Red Library on [archive.org](https://archive.org/details/Red_Library_Footsteps_1) (public domain, CC0). The click is a high heel, the hard tip and the weight under it are a dancer's shoes. The middle, 350 to 1300 Hz, stays well below the click: a version where it was 14 dB above sounded like an empty cardboard tube. Of three mixes Rabih chose the thinnest. Everything she walks on is hard, so there is one sound for all of it.
 - **How hard she steps**: every step is measured, from how fast that foot comes down and how fast she goes. Creeping is about a quarter as loud as a run, a sprint one and a half times. In attacks the foot alone decides: opening strikes shuffle, the finisher stamps.
 - **Nothing rings**: Rabih heard a glass on every swing of a blade. That was a bright tone on the sword and stone chips on every hit on the brute. Both are gone.
-- **Tuning**: `Sound` has a volume for blades, footsteps, footsteps in attacks, sliding and wind, how much speed and foot count in a step, and the speeds where the wind starts and is loudest.
+- **Janah and Janahayn**: this was a clang of two metal tones and a whistle up the blade, and Rabih did not like it. The beat now falls when the blades touch on screen, also when she attacks halfway and they fuse eight times as fast. Drawing a weapon had the same ring and is a click and some air now.
+- **Tuning**: `Sound` has a volume for blades, for the two weapons fusing, footsteps, footsteps in attacks, sliding and wind, how much speed and foot count in a step, and the speeds where the wind starts and is loudest.
 
 **Kestrel's new shouts**
 

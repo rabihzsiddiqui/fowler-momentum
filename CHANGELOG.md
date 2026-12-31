@@ -8,6 +8,11 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 7.30 (December 30, 2026, 9:48 PM)
+
+- The streaks of the sword and the knives are clean arcs. They used to copy every small wobble of the blade, which looked like squiggly lines. They start with the cut, narrow to a point, stay round while she runs and look the same at every frame rate
+- A new sound for the knives becoming the sword and parting again, without the metal clang
+
 ## 7.20 (December 30, 2026, 7:08 PM)
 
 - Every first jump is new: she winds up and flows out of standing, walking, running and sprinting. Button timing, height and time in the air are the same

@@ -157,7 +157,9 @@ export function cues(e: SimEvent, scene: Scene): Cue[] {
       // Her foot slips a little before it holds.
       return [{ name: 'skid', mix: 'moves', volume: 0.65 }];
     case 'style':
-      return e.arms === 'hands' ? [{ name: 'switch', mix: 'moves', volume: 1.5 }] : [];
+      // Drawn: the same click as putting them away, and the blade through the air. From one weapon to the other they fuse, which `sound.ts` times.
+      if (e.arms !== 'hands' && e.from !== 'hands') return [];
+      return [{ name: 'switch', mix: 'moves', volume: 1.5 }, ...(e.arms === 'hands' ? [] : [{ name: e.arms === 'sword' ? 'swing-sword' : 'swing', mix: 'blades', pitch: 1.15, volume: 0.8 } as const])];
     default:
       return [];
   }
