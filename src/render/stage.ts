@@ -40,6 +40,7 @@ export class Stage {
   private readonly post = new Post();
   private readonly size = { w: 1, h: 1 };
   /** Share of the full resolution. Drops when frames get slow. */
+  /** Share of the full sharpness that this machine keeps up with. */
   private quality = 1;
   /** Frame times since the last look, and the usual one before the last drop. */
   private readonly times: number[] = [];
@@ -192,6 +193,11 @@ export class Stage {
     if (this.quality <= 0.45) return;
     this.before = usual;
     this.quality = Math.max(0.45, this.quality * 0.8);
+  }
+
+  /** How much of everything small there may be on this machine, 0 to 1. */
+  get detail(): number {
+    return this.quality;
   }
 
   /** Finds out again how fast this machine is. */

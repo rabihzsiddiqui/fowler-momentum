@@ -29,6 +29,8 @@ export interface Watch {
   /** Pixels that one metre covers at a distance of one metre. */
   pixels: number;
   eye: { x: number; y: number; z: number };
+  /** Below 1 on a machine that does not keep up, and then there is less grass. */
+  detail: number;
   bodies: readonly { x: number; y: number; z: number }[];
 }
 

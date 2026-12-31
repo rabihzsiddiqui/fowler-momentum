@@ -390,6 +390,7 @@ export class Game {
     this.scenery.update(dt, real, {
       pixels: (0.5 * this.stage.renderer.domElement.height) / Math.tan((this.follow.camera.fov * DEG) / 2),
       eye: this.follow.camera.position,
+      detail: this.stage.detail,
       bodies: [view.pos, ...[...this.opponents.actors.values()].map((a) => a.position)],
     });
     this.dress();

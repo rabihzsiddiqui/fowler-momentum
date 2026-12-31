@@ -268,14 +268,14 @@ export class Grass {
   }
 
   /** `bodies` are the feet of everybody who stands in the grass, hers first. */
-  update(dt: number, eye: { x: number; y: number; z: number }, bodies: readonly { x: number; y: number; z: number }[]): void {
+  update(dt: number, eye: { x: number; y: number; z: number }, bodies: readonly { x: number; y: number; z: number }[], detail = 1): void {
     const { meadow } = C;
     shared.time.value += dt;
     shared.wind.value = meadow.wind;
     shared.tall.value = meadow.tall;
     shared.reach.value = meadow.reach;
     // Squares at one distance draw the same number of blades: as many as stand at their nearest corner.
-    this.kinds.forEach((g, i) => (g.instanceCount = Math.ceil(MOST * meadow.density * share(FROM[i], meadow.reach))));
+    this.kinds.forEach((g, i) => (g.instanceCount = Math.ceil(MOST * meadow.density * detail * share(FROM[i], meadow.reach))));
     this.petals.instanceCount = Math.ceil(FLOWERS * Math.min(1, meadow.flowers));
     _at.set(eye.x, eye.y, eye.z);
     for (const { mesh, middle, flowers } of this.squares) {

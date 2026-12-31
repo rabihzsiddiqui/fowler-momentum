@@ -46,7 +46,7 @@ export class Grounds implements Scenery {
 
   update(dt: number, real: number, watch: Watch): void {
     this.ruins.update(dt);
-    this.grass.update(real, watch.eye, watch.bodies);
+    this.grass.update(real, watch.eye, watch.bodies, watch.detail);
     this.around.update(real, watch.pixels, C.day.motes);
   }
 }
