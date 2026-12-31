@@ -390,6 +390,17 @@ describe('Her body in the second jump', () => {
     }
   });
 
+  it('leads the somersault with her head, and keeps her chin down until she is over', () => {
+    const f = flight(3);
+    const first = (channel: number, share: number) => {
+      const most = Math.max(...f.map((k) => k.keys[channel]));
+      return f.find((k) => k.full && k.keys[channel] > most * share)!.t;
+    };
+    expect(first(9, 0.4)).toBeLessThan(first(6, 0.4) - 0.01);
+    for (const k of f) if (k.turned > 60 && k.turned < 230) expect(k.keys[9]).toBeGreaterThan(30);
+    expect(Math.abs(f[f.length - 1].keys[9])).toBeLessThan(12);
+  });
+
   it('never stands still, however long she falls', () => {
     for (const held of [9, 0.1]) {
       for (const y of [1.4, 3, 9, 16]) {

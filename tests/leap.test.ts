@@ -1,4 +1,4 @@
-import { Quaternion } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { KestrelData } from '../src/anim/kestrel';
 import { Leap } from '../src/anim/leap';
@@ -6,6 +6,7 @@ import { PEAK, TOUCH } from '../src/anim/leapMoves';
 import { newChannels } from '../src/anim/poser';
 import { C } from '../src/config';
 import { TICK } from '../src/core/loop';
+import { DEG } from '../src/core/math';
 import { Her, readModel } from './her';
 import { Sim } from './sim';
 
@@ -29,10 +30,14 @@ interface Frame {
   joints: Record<string, Quaternion>;
   /** Hips over the ground she stands on, or over her feet (m). */
   hips: number;
+  /** How far hips, chest and face point down in the world (degrees). */
+  down: { hips: number; chest: number; head: number };
+  /** The bend of her back forward: lower half, upper half (degrees). */
+  back: [number, number];
 }
 
 /** What her drawn body does from just before the press until she runs or stands again. */
-function jump(how: number, { held = 9, press = 0.8, after = 1.25 } = {}): Frame[] {
+function jump(how: number, { held = 9, press = 0.8, after = 1.25, second = 0 } = {}): Frame[] {
   const sim = Sim.flat();
   sim.place(0, 0, 0);
   const her = new Her(data, sim);
@@ -40,16 +45,19 @@ function jump(how: number, { held = 9, press = 0.8, after = 1.25 } = {}): Frame[
   intent.move.set(0, 0, Math.min(1, how));
   intent.sprint = how === SPRINT;
   her.play(press, FPS);
-  const { model, sk } = her.animator;
+  const { model, sk, rotation, leap } = her.animator;
   const { b } = sk;
   const out: Frame[] = [];
   const turn = (name: number, above: number) => model.rot[above].clone().invert().multiply(model.rot[name]);
+  const down = (name: number) => -Math.asin(new Vector3(0, 0, 1).applyQuaternion(model.rot[name]).applyQuaternion(rotation).y) / DEG;
   const see = () => {
     out.push({
       t: out.length / FPS,
       state: sim.c.state,
       y: sim.c.pos.y,
       hips: model.pos[b.pelvis].y,
+      down: { hips: down(b.pelvis), chest: down(b.spine_03), head: down(b.head) },
+      back: [leap.bend[0], leap.bend[3]],
       joints: {
         hips: model.rot[b.pelvis].clone(),
         chest: turn(b.spine_03, b.pelvis),
@@ -65,7 +73,12 @@ function jump(how: number, { held = 9, press = 0.8, after = 1.25 } = {}): Frame[
   see();
   intent.jump = intent.jumpHeld = true;
   her.play(held < after ? held : after, FPS, see);
-  if (held < after) {
+  if (second) {
+    intent.jumpHeld = false;
+    her.play(1 / FPS, FPS, see);
+    intent.jump = intent.jumpHeld = true;
+    her.play(second, FPS, see);
+  } else if (held < after) {
     intent.jumpHeld = false;
     her.play(after - held, FPS, see);
   }
@@ -110,6 +123,45 @@ describe('Her jumps off the ground', { timeout: 60_000 }, () => {
           expect(speed.filter((v) => v > 30).length).toBeGreaterThan(3);
         }
       }
+    }
+  });
+
+  it('go through her back from the hips up, and never tilt her as one block', () => {
+    for (const how of ALL) {
+      const air = jump(how).filter((k) => k.state === 'air');
+      const range = (part: (k: Frame) => number) => Math.max(...air.map(part)) - Math.min(...air.map(part));
+      // Her back opens and curls again, against her hips.
+      expect(range((k) => k.down.chest - k.down.hips)).toBeGreaterThan(25);
+      // On the way her lower back is already open while the upper half is still round.
+      expect(Math.max(...air.map((k) => Math.min(-k.back[0], k.back[1])))).toBeGreaterThan(3);
+    }
+  });
+
+  it('keep her eyes on the way while her chest moves under them', () => {
+    for (const how of ALL) {
+      const f = jump(how);
+      const air = f.filter((k) => k.state === 'air');
+      const range = (part: (k: Frame) => number) => Math.max(...air.map(part)) - Math.min(...air.map(part));
+      expect(range((k) => k.down.head)).toBeLessThan(range((k) => k.down.chest) * 0.7);
+      // Never up at the sky, and at the end down to where she lands.
+      for (const k of air) expect(k.down.head).toBeGreaterThan(-15);
+      expect(air[air.length - 1].down.head).toBeGreaterThan(10);
+      // Her neck works for that, and it never jerks.
+      expect(range((k) => k.down.head - k.down.chest)).toBeGreaterThan(25);
+      for (let i = 1; i < f.length; i++) expect(Math.abs(f[i].down.head - f[i - 1].down.head)).toBeLessThan(7);
+    }
+  });
+
+  it('take her chin to her chest first in a somersault, and bring her eyes back to the way before she lands', () => {
+    for (const how of [STAND, RUN]) {
+      const f = jump(how, { held: 0.3, second: 1.6, after: 1.6 });
+      const air = f.filter((k) => k.state === 'air');
+      const landing = air.length - 1;
+      expect(f.some((k) => Math.abs(k.down.hips) > 75)).toBe(true);
+      // Ahead again well before the ground, with her body still on its way round.
+      const last = air.slice(landing - 8);
+      for (const k of last) expect(Math.abs(k.down.head - 6)).toBeLessThan(14);
+      expect(Math.max(...last.map((k) => Math.abs(k.down.chest)))).toBeGreaterThan(18);
     }
   });
 

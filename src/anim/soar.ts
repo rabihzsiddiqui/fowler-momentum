@@ -1,6 +1,7 @@
 import { C } from '../config';
 import { DEG, Spring, clamp, damp, lerp, saturate, smooth, smoothstep } from '../core/math';
 import { type Lift, timeToFall, timeToRise } from '../sim/jump';
+import { Back, type Bend, driftBend, mirrorBend, mixBend, newBend, whole } from './back';
 import { Flow } from './low';
 import { FLICK, GATHERED, GLIDE, HITCH, LANDED, LOW_TOP, SOMERSAULT, TOP } from './moves';
 import { drift, pace } from './pace';
@@ -25,8 +26,13 @@ const ROOM = 0.42;
 const GROW = [0.07, 0.16] as const;
 /** From here to here a small jump becomes a step in the air (m/s ahead). */
 const STRIDE = [1.5, 5.5] as const;
-const SMALL = new Flow(FLICK);
-const STEP = new Flow(HITCH);
+const SMALL = new Flow(whole(FLICK));
+const STEP = new Flow(whole(HITCH));
+const SMALL_BACK = new Back(FLICK);
+const STEP_BACK = new Back(HITCH);
+/** At the end of a somersault she finds the ground ahead of her again, from here to here in the turn (degrees). */
+const AHEAD_OF_HER = [6, 0, 0] as const;
+const ROUND = [270, 345] as const;
 /** What she turns around, seen from her hips: up and forward (m). */
 const [ABOVE, AHEAD] = [0.19, 0.06];
 
@@ -76,6 +82,16 @@ export class Soar {
   private asked = false;
   /** 0 to 1: how much a long fall holds the keys up. */
   private idle = 0;
+  /** Her back and where she looks in a small jump, and how much that counts now. */
+  readonly bend: Bend = newBend();
+  get small(): number {
+    return 1 - smooth(this.big);
+  }
+  /** 0 to 1: how much she looks at something. In the turn her head only goes along. */
+  get looks(): number {
+    return this.flips ? smoothstep(...ROUND, this.turned) : this.small;
+  }
+  private readonly spare = newBend();
   private readonly weight = new Weight();
   private readonly other = newChannels();
 
@@ -141,7 +157,13 @@ export class Soar {
       if (over > 0) mixChannels(keys, sampleChain(SOMERSAULT, at, CHAIN, other), over);
       drift(keys, t, idle);
     }, (_, m) => mood(this.at, m), out);
+    const { bend, spare } = this;
+    SMALL_BACK.sample(to, bend);
+    if (this.stride > 0) mixBend(bend, STEP_BACK.sample(to, spare), this.stride);
+    driftBend(bend, this.time, idle);
+    if (this.side === -1) mirrorBend(bend);
     if (this.flips) {
+      bend.set(AHEAD_OF_HER, 6);
       // The beat already gave her the swing, and in a ball she turns fastest. So it never stops dead at either end.
       const x = saturate((this.roll - this.begun) / (LANDED - this.begun));
       this.round.update(360 * (0.75 * smooth(x) + 0.25 * x + (0.25 - this.rolling) * x * x * (1 - x)), 0.012, dt);

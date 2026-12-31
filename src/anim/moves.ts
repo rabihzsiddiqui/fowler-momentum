@@ -1,3 +1,4 @@
+import type { AirKey } from './back';
 import { type Key, Move } from './poser';
 
 /**
@@ -262,79 +263,85 @@ export const GLIDE = new Move([
   },
   GIVE,
 ]);
+/** The same for the small ones. */
+const GIVING: AirKey = {
+  t: GIVE.t, pelvis: GIVE.pelvis, turn: GIVE.turn, low: [10, 0, 0], high: [16, 0, 0], look: [14, 0, 0],
+  armL: GIVE.armL, armR: GIVE.armR, legL: GIVE.legL, legR: GIVE.legR,
+};
 /** A small jump starts from closer to where she is anyway. */
-const SMALL_LOAD: Key = {
+const SMALL_LOAD: AirKey = {
   t: 0,
-  pelvis: [0, 0.93, 0], turn: [6, 0, 0], spine: [6, 0, 0], head: [-4, 0, 0],
-  armL: [10, 30, 0, 32, 0], armR: [6, 30, 0, 32, 0], legL: [30, 3, 0, 48, 34], legR: [40, 3, 0, 60, 34],
+  pelvis: [0, 0.93, 0], turn: [6, 0, 0], low: [2, 0, 0], high: [4, 0, 0], look: [8, 0, 0],
+  armL: [10, 30, 0, 34, 0], armR: [2, 30, 0, 34, 0], legL: [30, 3, 0, 48, 34], legR: [40, 3, 0, 60, 34],
 };
 /**
  * The small hop of a quick tap, on the spot. Everything in it is one long movement: she curls for the beat, and from
  * there she unrolls slowly, knee, back and arms, until she is over the top. Then she closes again for the ground.
  */
-export const FLICK: readonly Key[] = [
+export const FLICK: readonly AirKey[] = [
   SMALL_LOAD,
   {
     t: GATHERED,
-    pelvis: [0, 0.94, 0], turn: [9, -3, 0], spine: [17, -5, 0], head: [-14, 3, 0],
-    armL: [-26, 22, 0, 36, 0], armR: [-22, 24, 0, 36, 0], legL: [58, 4, 0, 84, 30], legR: [62, 4, 0, 96, 30],
+    pelvis: [0, 0.94, 0], turn: [9, -3, 0], low: [6, -2, 0], high: [14, -4, 0], look: [8, 0, 0],
+    armL: [-26, 24, 0, 36, 0], armR: [-22, 26, 0, 36, 0], legL: [58, 4, 0, 84, 30], legR: [62, 4, 0, 96, 30],
   },
   {
     t: 0.2,
-    pelvis: [0, 0.95, 0], turn: [-3, 3, -1], spine: [-5, 2, 3], head: [-6, -1, -2],
-    armL: [22, 34, 0, 26, 0], armR: [0, 36, 0, 28, 0], legL: [-6, 2, 0, 18, 58], legR: [56, 5, 0, 92, 50],
+    pelvis: [0, 0.95, 0], turn: [-2, 3, -1], low: [-13, 1, 2], high: [4, 1, 1], look: [-5, 0, -1],
+    armL: [22, 34, 0, 46, 0], armR: [-2, 36, 0, 40, 0], legL: [-6, 2, 0, 18, 58], legR: [56, 5, 0, 92, 50],
   },
   {
     t: 0.34,
-    pelvis: [0, 0.95, 0], turn: [-6, 9, -4], spine: [-17, 6, 10], head: [4, -6, -6],
-    armL: [48, 54, 0, 20, 0], armR: [-8, 56, 0, 22, 0], legL: [-31, 4, 0, 24, 62], legR: [62, 7, 0, 76, 54],
+    pelvis: [0, 0.95, 0], turn: [-4, 9, -4], low: [-14, 4, 8], high: [-7, 4, 2], look: [4, -4, -6],
+    armL: [38, 52, 0, 42, 0], armR: [-8, 54, 0, 36, 0], legL: [-31, 4, 0, 24, 62], legR: [62, 7, 0, 76, 54],
   },
   {
     t: 0.54,
-    pelvis: [0, 0.95, 0], turn: [3, 5, -2], spine: [-3, 2, 6], head: [9, -3, -3],
-    armL: [32, 51, 0, 25, 0], armR: [-12, 51, 0, 26, 0], legL: [-16, 3, 0, 32, 54], legR: [48, 5, 0, 48, 42],
+    pelvis: [0, 0.95, 0], turn: [5, 5, -2], low: [0, 1, 4], high: [4, 1, 3], look: [19, -2, -3],
+    armL: [22, 49, 0, 36, 0], armR: [-12, 49, 0, 34, 0], legL: [-16, 3, 0, 32, 54], legR: [48, 5, 0, 48, 42],
   },
   {
     t: LANDED,
-    pelvis: [0, 0.92, 0], turn: [11, 0, 0], spine: [12, 0, 0], head: [2, 0, 0],
-    armL: [6, 42, 0, 31, 0], armR: [-12, 42, 0, 31, 0], legL: [18, 4, 0, 30, 24], legR: [32, 4, 0, 30, 10],
+    pelvis: [0, 0.92, 0], turn: [11, 0, 0], low: [6, 0, 0], high: [9, 0, 1], look: [18, 0, 0],
+    armL: [4, 42, 0, 32, 0], armR: [-13, 42, 0, 32, 0], legL: [18, 4, 0, 30, 24], legR: [32, 4, 0, 30, 10],
   },
-  GIVE,
+  GIVING,
 ];
 /**
  * The same out of a run. In the first jump one leg was in front, now the other one comes through and takes its place,
  * and her arms change over with them: one more step, only that there is nothing under it.
  */
-export const HITCH: readonly Key[] = [
+export const HITCH: readonly AirKey[] = [
   SMALL_LOAD,
   {
     t: GATHERED,
-    pelvis: [0, 0.94, 0], turn: [9, 6, 0], spine: [14, -10, 0], head: [-13, 4, 0],
-    armL: [-14, 24, 0, 44, 0], armR: [14, 24, 0, 44, 0], legL: [52, 3, 0, 48, 34], legR: [34, 4, 0, 108, 40],
+    pelvis: [0, 0.94, 0], turn: [9, 6, 0], low: [4, -5, 0], high: [12, -6, 0], look: [6, 0, 0],
+    armL: [-12, 24, 0, 58, 0], armR: [12, 24, 0, 58, 0], legL: [52, 3, 0, 48, 34], legR: [34, 4, 0, 108, 40],
   },
   {
     t: 0.2,
-    pelvis: [0, 0.95, 0], turn: [2, 1, 0], spine: [-2, -1, 2], head: [-6, 0, -1],
-    armL: [40, 32, 0, 30, 0], armR: [-22, 36, 0, 32, 0], legL: [-4, 2, 0, 12, 56], legR: [84, 4, 0, 92, 42],
+    pelvis: [0, 0.95, 0], turn: [3, 1, 0], low: [-11, -1, 1], high: [6, -2, 1], look: [-3, 0, 0],
+    armL: [28, 34, 0, 58, 0], armR: [-24, 36, 0, 46, 0], legL: [-4, 2, 0, 12, 56], legR: [84, 4, 0, 92, 42],
   },
   {
     t: 0.34,
-    pelvis: [0, 0.95, 0], turn: [1, -9, -3], spine: [-16, 12, 8], head: [6, -4, -5],
-    armL: [68, 52, 0, 20, 0], armR: [-42, 56, 0, 20, 0], legL: [-46, 3, 0, 18, 64], legR: [84, 5, 0, 44, 54],
+    pelvis: [0, 0.95, 0], turn: [4, -9, -3], low: [-14, 7, 6], high: [-3, 5, 2], look: [4, -3, -5],
+    armL: [30, 50, 0, 48, 0], armR: [-38, 52, 0, 35, 0], legL: [-46, 3, 0, 18, 64], legR: [84, 5, 0, 44, 54],
   },
   {
     t: 0.54,
-    pelvis: [0, 0.94, 0], turn: [9, -5, -1], spine: [-3, 7, 4], head: [3, -2, -2],
-    armL: [44, 54, 0, 27, 0], armR: [-20, 54, 0, 28, 0], legL: [-36, 3, 0, 50, 60], legR: [62, 4, 0, 17, 44],
+    pelvis: [0, 0.94, 0], turn: [11, -5, -1], low: [-3, 4, 3], high: [6, 3, 2], look: [14, -2, -3],
+    armL: [8, 50, 0, 42, 0], armR: [-28, 50, 0, 36, 0], legL: [-36, 3, 0, 50, 60], legR: [62, 4, 0, 17, 44],
   },
   {
     t: LANDED,
-    pelvis: [0, 0.91, 0], turn: [15, 4, 0], spine: [8, -4, 0], head: [-6, 1, 0],
-    armL: [12, 42, 0, 40, 0], armR: [4, 44, 0, 40, 0], legL: [0, 3, 0, 72, 42], legR: [36, 4, 0, 16, 6],
+    pelvis: [0, 0.91, 0], turn: [15, 4, 0], low: [4, -2, 0], high: [10, -3, 1], look: [12, 0, 0],
+    armL: [-8, 41, 0, 47, 0], armR: [-6, 42, 0, 46, 0], legL: [0, 3, 0, 72, 42], legR: [36, 4, 0, 16, 6],
   },
   {
-    ...GIVE,
-    turn: [17, 8, 0], spine: [10, -10, 0], head: [-9, 3, 0],
+    ...GIVING,
+    turn: [17, 8, 0], low: [4, -5, 0], high: [10, -6, 0], look: [6, 0, 0],
+    armL: [-18, 32, 0, 57, 0], armR: [16, 32, 0, 57, 0],
     legL: [28, 3, 0, 88, 34], legR: [20, 4, 0, 36, 0],
   },
 ];
@@ -343,32 +350,35 @@ export const HITCH: readonly Key[] = [
  * behind her, one knee folds in after the other, and one after the other they reach out again. Her chest comes up last.
  */
 export const SOMERSAULT = new Move([
-  ...RISE,
+  ...RISE.slice(0, -1),
+  // Her head goes first: her chin is on its way to her chest before her back follows, and stays there until she has turned over.
+  { ...RISE[RISE.length - 1], head: [8, -2, 0] },
+  { t: 0.25, head: [28, -1, 0] },
   {
     t: 0.3,
-    pelvis: [0, 0.96, 0], turn: [-2, 5, 0], spine: [30, 4, 0], head: [20, 0, 0],
+    pelvis: [0, 0.96, 0], turn: [-2, 5, 0], spine: [30, 4, 0], head: [42, 0, 0],
     armL: [84, 46, 0, 18, 0], armR: [70, 50, 0, 22, 0], legL: [-16, 3, 0, 20, 58], legR: [28, 4, 0, 62, 56],
   },
   {
     t: 0.4,
-    pelvis: [0, 0.96, 0], turn: [6, 6, 0], spine: [50, 5, 0], head: [34, 0, 0],
+    pelvis: [0, 0.96, 0], turn: [6, 6, 0], spine: [50, 5, 0], head: [50, 0, 0],
     armL: [52, 40, 0, 44, 0], armR: [42, 44, 0, 48, 0], legL: [54, 4, 0, 78, 50], legR: [104, 5, 0, 118, 44],
   },
   {
     t: 0.5,
-    pelvis: [0, 0.96, 0], turn: [8, 4, 0], spine: [50, 3, 0], head: [30, 0, 0],
+    pelvis: [0, 0.96, 0], turn: [8, 4, 0], spine: [50, 3, 0], head: [53, 0, 0],
     armL: [38, 54, 0, 44, 0], armR: [30, 58, 0, 42, 0], legL: [108, 5, 0, 112, 42], legR: [96, 5, 0, 88, 48],
   },
   {
     t: 0.6,
-    pelvis: [0, 0.95, 0], turn: [5, 1, 0], spine: [33, 1, 0], head: [16, 0, 0],
+    pelvis: [0, 0.95, 0], turn: [5, 1, 0], spine: [33, 1, 0], head: [44, 0, 0],
     armL: [32, 78, 0, 24, 0], armR: [24, 80, 0, 22, 0], legL: [88, 5, 0, 92, 48], legR: [42, 4, 0, 32, 56],
   },
   // From here to the ground every part turns around at its own time, so she never stands still in one shape.
   { t: 0.66, legR: [24, 3, 0, 13, 50] },
   {
     t: 0.7,
-    pelvis: [0, 0.94, 0], turn: [3, 0, 0], spine: [15, 0, 0], head: [6, 0, 0],
+    pelvis: [0, 0.94, 0], turn: [3, 0, 0], spine: [15, 0, 0], head: [18, 0, 0],
     armL: [18, 74, 0, 17, 0], armR: [9, 73, 0, 18, 0], legL: [52, 4, 0, 52, 44],
   },
   { t: 0.75, spine: [10, 0, 0], legL: [40, 4, 0, 26, 28], legR: [12, 3, 0, 20, 32] },

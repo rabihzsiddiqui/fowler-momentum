@@ -15,6 +15,8 @@ const _e = new Euler(0, 0, 0, 'YXZ');
 
 /** Her neck turns no further than this against her shoulders. */
 const NECK = 68 * DEG;
+/** And no further than this up and down. */
+const NOD = [-48 * DEG, 58 * DEG] as const;
 /** Share of a turn that the neck takes, the head does the rest. */
 const SHARE = 0.4;
 /** Half-life of her eyes (s). */
@@ -31,12 +33,17 @@ export interface GazeInput {
   wish: Vector3;
   /** Where her body faces. */
   yaw: number;
+  /** Off the ground: how much of her head belongs to the jump, and where she looks in it (degrees down, left, tilted left). */
+  air: number;
+  look: ArrayLike<number>;
 }
 
 /**
- * Her head while she runs. The baked runs hold it perfectly still, whatever her shoulders do. Here it goes along
+ * Her head while she runs and jumps. The baked runs hold it perfectly still, whatever her shoulders do. Here it goes along
  * with them a little late, nods with her steps, and looks where she is going before her body turns there.
  * Her eyes are there first and stay on the way while the head moves.
+ *
+ * In a jump the key poses say where she looks, and her neck makes up for whatever her back does under it.
  *
  * All angles are in radians, to her left, seen from the way her body faces.
  */
@@ -45,6 +52,8 @@ export class Gaze {
   eyes = 0;
   /** 0 to 1: how much of the head belongs to this layer. */
   weight = 0;
+  /** The same for a jump. */
+  private air = 0;
   private readonly look = new Spring();
   private readonly sway = new Spring();
   private readonly glance = new Spring();
@@ -60,6 +69,7 @@ export class Gaze {
   private lastWish: number | null = null;
   private lastYaw: number | null = null;
   private clock = 0;
+  private readonly sight = [0, 0, 0];
   private readonly sk: Skeleton;
 
   constructor(sk: Skeleton) {
@@ -68,7 +78,7 @@ export class Gaze {
 
   reset(): void {
     for (const s of [this.look, this.sway, this.glance, this.down, this.tilt]) s.set(0);
-    this.eyes = this.weight = this.rate = this.target = this.soft = 0;
+    this.eyes = this.weight = this.air = this.rate = this.target = this.soft = 0;
     this.lastWish = this.lastYaw = null;
   }
 
@@ -97,6 +107,10 @@ export class Gaze {
   update(input: GazeInput, gait: Locomotion, dt: number): void {
     this.clock += dt;
     this.weight = dampTo(this.weight, input.on ? 1 : 0, 0.05, dt);
+    // Nothing to follow yet when a jump begins. After that her head comes a moment behind her eyes.
+    const { sight } = this;
+    for (let i = 0; i < 3; i++) sight[i] = this.air < 0.01 ? input.look[i] * DEG : dampTo(sight[i], input.look[i] * DEG, 0.035, dt);
+    this.air = dampTo(this.air, input.air, 0.045, dt);
     const aim = this.aim(input, dt);
     this.target = aim.eyes;
     // It starts softly, a moment after her eyes.
@@ -123,7 +137,8 @@ export class Gaze {
     if (w < 1e-3) {
       this.down.set(down * keep);
       this.tilt.set(tilt * keep);
-      this.eyes = this.glance.update(0, EYES, dt);
+      if (this.air > 1e-3) this.jump(pose, model, chest, 0, dt);
+      else this.eyes = this.glance.update(0, EYES, dt);
       return;
     }
     this.down.update(down * keep, cfg.steady, dt);
@@ -143,6 +158,33 @@ export class Gaze {
     this.eyes = this.glance.update(clamp(this.target - turned, -reach, reach) * w, EYES, dt);
 
     _e.set(lerp(down, this.down.x + nod, w), lerp(_e.y, turned, w), lerp(tilt, this.tilt.x, w));
+    if (this.air > 1e-3) this.jump(pose, model, chest, w, dt);
+    else this.hold(pose, model);
+  }
+
+  /** The look of a jump, over where `_e` holds her head. */
+  private jump(pose: Pose, model: ModelSpace, chest: number, running: number, dt: number): void {
+    const { b } = this.sk;
+    const [down, left, tilt] = this.sight;
+    _v.set(0, 0, 1).applyQuaternion(model.rot[b.spine_03]).applyQuaternion(_lean);
+    const bent = Math.atan2(-_v.y, Math.hypot(_v.x, _v.z));
+    // She turns her head to where she steers, as on the ground.
+    const turned = clamp(left + this.look.x, chest - NECK, chest + NECK);
+    const reach = C.head.eyes * DEG;
+    if (running < 0.5) this.eyes = this.glance.update(clamp(this.target - turned, -reach, reach) * this.air, EYES, dt);
+    _e.set(lerp(_e.x, bent + this.reach(down - bent), this.air), lerp(_e.y, turned, this.air), lerp(_e.z, tilt, this.air));
+    this.hold(pose, model);
+  }
+
+  /** How far her neck really goes, without a hard stop where it ends. */
+  private reach(nod: number): number {
+    const most = nod < 0 ? NOD[0] : NOD[1];
+    return most * Math.tanh(nod / most);
+  }
+
+  /** Neck and head to `_e`. */
+  private hold(pose: Pose, model: ModelSpace): void {
+    const { b } = this.sk;
     _head.setFromEuler(_e).premultiply(_lean.invert());
     // The neck goes a part of the way.
     _q.copy(model.rot[b.head]).invert().premultiply(_head);

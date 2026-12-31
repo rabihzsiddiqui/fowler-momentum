@@ -1,6 +1,7 @@
 import { C } from '../config';
 import { clamp, damp, lerp, saturate, smooth, smoothstep } from '../core/math';
 import { type Lift, riseLeft } from '../sim/jump';
+import { Back, type Bend, driftBend, mirrorBend, mixBend, newBend, whole } from './back';
 import { FROM_RUN, FROM_SPRINT, FROM_STAND, FROM_WALK, PEAK, QUIET, STOOD, TOUCH, WOUND } from './leapMoves';
 import { Flow } from './low';
 import { drift, pace } from './pace';
@@ -40,8 +41,12 @@ export class Leap {
   /** 1: the left foot pushes and the right knee leads. */
   side: 1 | -1 = 1;
   private stage: 'wind' | 'air' | 'ground' = 'air';
-  private readonly moves = FROM.map(([, keys]) => new Flow(keys));
-  private readonly quiet = new Move([QUIET, { ...QUIET, t: 1 }]);
+  /** Her back and where she looks. */
+  readonly bend: Bend = newBend();
+  private readonly moves = FROM.map(([, keys]) => new Flow(whole(keys)));
+  private readonly backs = FROM.map(([, keys]) => new Back(keys));
+  private readonly quiet = new Move(whole([QUIET, { ...QUIET, t: 1 }]));
+  private readonly easy = new Back([QUIET, { ...QUIET, t: 1 }]).sample(0, newBend());
   /** Speed ahead at take-off. */
   private speed = 0;
   /** Where she left the ground. */
@@ -52,6 +57,7 @@ export class Leap {
   private time = 0;
   private readonly weight = new Weight();
   private readonly other = newChannels();
+  private readonly spare = newBend();
 
   /** The feet that push, left and right. */
   get pushing(): readonly [boolean, boolean] {
@@ -136,7 +142,16 @@ export class Leap {
       else if (this.stage === 'ground') mixChannels(keys, this.moves[0].sample(STOOD, other), (1 - size) * 0.5);
       drift(keys, t, idle);
     }, (_, m) => mood(this.at, m), out);
-    if (this.side === -1) mirrorChannels(out);
+    const { bend, spare } = this;
+    this.backs[k].sample(to, bend);
+    if (more > 0) mixBend(bend, this.backs[k + 1].sample(to, spare), more);
+    if (this.stage === 'air') mixBend(bend, this.easy, (1 - size) * 0.6 * smooth(saturate(to / 0.12)));
+    else if (this.stage === 'ground') mixBend(bend, this.backs[0].sample(STOOD, spare), (1 - size) * 0.5);
+    driftBend(bend, this.time, idle);
+    if (this.side === -1) {
+      mirrorChannels(out);
+      mirrorBend(bend);
+    }
   }
 }
 

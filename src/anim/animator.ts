@@ -39,6 +39,8 @@ import { Wings } from './wings';
 type Source = 'run' | 'wind' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll' | 'wall' | 'cling' | 'strike' | 'dodge' | 'dive' | 'fuse' | 'hurt' | 'down' | 'rise';
 /** From here to here a fall is too deep for her feet (m/s). */
 const DEEP = [23, 30] as const;
+/** Where a jump says what she looks at. */
+const LEAPING: ReadonlySet<string> = new Set(['wind', 'air', 'settle']);
 /** States with a pose source of their own in the fight. */
 const FIGHT: ReadonlySet<string> = new Set(['strike', 'rush', 'dodge', 'dive', 'hurt', 'down', 'rise']);
 
@@ -442,6 +444,7 @@ export class Animator {
         this.soar.update({ gather: c.gather, vy: view.vel.y, drop: this.dropBelow(world, view.pos), lift: c.lift, full: c.full, light: c.light }, dt, keys);
         if (c.light) this.wings.small();
         this.poser.write(keys, this.scratch.copy(this.pose));
+        this.poser.bend(this.soar.bend, this.soar.small, this.scratch);
         this.pose.blend(this.scratch, C.wings.leap);
       }
     } else if (this.source === 'settle') {
@@ -515,8 +518,12 @@ export class Animator {
     this.body.drive(dt, localStep, view.speed, forward, yawRate, grounded ? c.grade() : 0, grounded, crouch, planted);
     // With somebody or something else to look at, she doesn't look where she is going.
     const { fight, intent } = c;
-    const elsewhere = c.state !== 'ground' || fight.engaged(c);
-    this.gaze.update({ on: this.source === 'run' && !fight.cast && this.rising < 0.5, wish: elsewhere ? NOWHERE : intent.move, yaw: view.yaw }, this.gait, dt);
+    const free = !fight.cast && this.rising < 0.5;
+    const jumps = LEAPING.has(this.source) && free;
+    const elsewhere = (c.state !== 'ground' && !jumps) || fight.engaged(c);
+    const { bend } = this.soar.on ? this.soar : this.leap;
+    const air = !jumps ? 0 : this.soar.on ? this.soar.looks : this.leap.on ? this.upright(view) * C.jump.flow : 0;
+    this.gaze.update({ on: this.source === 'run' && free, wish: elsewhere ? NOWHERE : intent.move, yaw: view.yaw, air, look: bend.subarray(6) }, this.gait, dt);
     // In a jump her arms go their own quiet way.
     this.striding += ((this.source === 'run' ? 1 - this.rising : 0) - this.striding) * damp(C.blend.stride, dt);
     this.body.apply(this.pose, this.gait, this.striding, this.soar.on ? 0.2 : this.leap.on ? lerp(1, 0.25, C.jump.flow) : 1, this.gaze.weight * this.gait.run);
@@ -686,8 +693,14 @@ export class Animator {
     const flight = { vy: view.vel.y, drop: this.dropBelow(world, view.pos), lift: c.lift, y: view.pos.y };
     this.leap.update(flight, this.wound(view), dt, keys);
     this.poser.write(keys, this.scratch.copy(this.pose));
+    this.poser.bend(this.leap.bend, 1, this.scratch);
     // Falling this fast there is no landing on her feet any more, and the baked fall takes over.
-    this.pose.blend(this.scratch, C.jump.flow * (1 - smoothstep(...DEEP, -view.vel.y)));
+    this.pose.blend(this.scratch, C.jump.flow * this.upright(view));
+  }
+
+  /** 1 as long as a fall leaves her a landing on her feet. */
+  private upright(view: View): number {
+    return 1 - smoothstep(...DEEP, -view.vel.y);
   }
 
   /** Standing still she joins or parts her blades with her whole body. It never holds her back: one step, and only her arms go on. */

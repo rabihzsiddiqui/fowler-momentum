@@ -4,7 +4,7 @@ import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import { ANKLE } from './locomotion';
 import type { ModelSpace, Pose, Side, Skeleton } from './skeleton';
 
-type V3 = readonly [number, number, number];
+export type V3 = readonly [number, number, number];
 type V4 = readonly [number, number, number, number];
 type V5 = readonly [number, number, number, number, number];
 
@@ -387,6 +387,16 @@ export class Poser {
     this.arm('r', ch, 17, out);
     this.leg('l', ch, 22, out);
     this.leg('r', ch, 27, out);
+  }
+
+  /** Bends her back in two halves, over what `write` made of it. The joint in the middle belongs to both. */
+  bend(bend: Float32Array, weight: number, out: Pose): void {
+    if (weight <= 0) return;
+    const { b } = this.sk;
+    const [l0, l1, l2, h0, h1, h2] = bend;
+    for (const [bone, l, h] of [[b.spine_01, 0.6, 0], [b.spine_02, 0.4, 0.33], [b.spine_03, 0, 0.67]] as const) {
+      out.rot[bone].slerp(bodyTurn(l0 * l + h0 * h, l1 * l + h1 * h, l2 * l + h2 * h, _u), weight);
+    }
   }
 
   /** Only the arms, for a pose whose body comes from somewhere else. */
