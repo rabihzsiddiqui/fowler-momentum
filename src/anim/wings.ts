@@ -79,6 +79,11 @@ const HANG = -74;
 const CLOSED = [HANG, HANG, HANG, 40, 8, 0.75, 0] as const;
 /** The beat is this far down after a third of its time. It starts hard and runs out. */
 const PUNCH = 0.62;
+/** The small wings of a small jump: their size, and how much sooner they are a cape again. */
+const SMALL = 0.42;
+const SOON = 0.62;
+/** They only reach out all the way in the beat, so that they can still stay small when the button comes up early. */
+const FIRST = 0.62;
 /** How far the wings sink while she shoots up between them (°). */
 const SINK = 10;
 /** How the arm of an open wing is bent: up from the shoulder, then level, then down a little. */
@@ -190,6 +195,11 @@ export class Wings {
   private readonly from = new Float64Array(CLOSED);
   /** How far every feather was when that began. */
   private readonly held: Float32Array;
+  /** Only a small jump, and how far they are on their way to that size. */
+  private light = false;
+  private less = 0;
+  /** How far they reach out, 1 is all the way. */
+  private span = 1;
   /** She jumped again while the wings were out. */
   private again = false;
   /** How far the front edge of a wing is at its shoulder, elbow, wrist and tip, and how far it was at the start. */
@@ -217,8 +227,14 @@ export class Wings {
     this.again = this.state !== 'closed';
     this.keep();
     this.state = 'flap';
-    this.time = 0;
+    this.time = this.less = 0;
+    this.light = false;
     if (!this.again) for (const j of this.joints) j.room = 1;
+  }
+
+  /** It is only a small jump: small wings, one short flick, and back. */
+  small(): void {
+    if (this.state === 'flap' && this.time < C.wings.open + C.wings.beat) this.light = true;
   }
 
   /** Something else needs her now: the wings turn back at once. */
@@ -248,18 +264,20 @@ export class Wings {
 
   /** How far something is from the cape to the wing, when its turn comes at `order` and it began at `held`. Her back goes first, both ways. */
   morph(order: number, held: number): number {
-    const { open, fold, quick } = C.wings;
+    const { open, quick } = C.wings;
     const turn = (t: number, all: number) => smooth(saturate((t / Math.max(1e-3, all) - order * WAIT) / (1 - WAIT)));
     if (this.state === 'closed') return 0;
     if (this.state === 'fold') return held * (1 - turn(this.time, quick));
-    const [, , , down] = this.beats();
-    if (this.time > down) return 1 - turn(this.time - down, fold);
+    const [, , , down, end] = this.beats();
+    if (this.time > down) return 1 - turn(this.time - down, end - down);
     return lerp(held, 1, turn(this.time, open * LATE));
   }
 
   /** Seconds since the start at which the wings are open, down, begin to fold, and are gone. */
   private beats(): [number, number, number, number, number] {
-    const { open, beat, hold, fold } = C.wings;
+    const { open, beat } = C.wings;
+    const hold = this.light ? 0.01 : C.wings.hold;
+    const fold = C.wings.fold * (this.light ? SOON : 1);
     return [0, open, open + beat, open + beat + hold, open + beat + hold + fold];
   }
 
@@ -303,9 +321,13 @@ export class Wings {
       } else {
         this.evaluate(this.time, this.shape);
         this.evaluate(Math.max(0, this.time - LATELY), this.shapeBefore);
-        // The first ones come off while the beat is fastest.
-        const off = lerp(T[1], T[2], 0.45);
-        if (this.state === 'flap' && was < off && this.time >= off) fresh = Math.min(LOOSE, Math.round(C.wings.loose));
+        // They come off at the end of the beat. A small one costs her one or two.
+        const off = T[2];
+        if (this.state === 'flap' && was < off && this.time >= off) fresh = Math.min(LOOSE, Math.round(C.wings.loose * (this.light ? 0.2 : 1)));
+        if (this.state === 'flap') {
+          if (this.light) this.less += (1 - this.less) * damp(0.03, dt);
+          this.span = lerp(lerp(FIRST, 1, smoothstep(T[1] * 0.5, lerp(T[1], T[2], 0.65), this.time)), SMALL, this.less);
+        }
       }
     }
     const { shape } = this;
@@ -333,7 +355,7 @@ export class Wings {
     const place = (p: Vector3, v: Vector3) => v.set(p.x * side, p.y, p.z).sub(this.heart).applyQuaternion(chest).add(model.pos[this.chest]);
     place(SPINE, out[0]);
     place(BLADE, out[1]);
-    const long = C.wings.size * s[STRETCH] * this.joints[k].room;
+    const long = C.wings.size * s[STRETCH] * this.joints[k].room * this.span;
     const sweep = s[SWEEP] * DEG;
     for (let i = 0; i < 3; i++) {
       const raise = s[RAISE + i] * DEG;
@@ -346,7 +368,7 @@ export class Wings {
   private fit(k: 0 | 1, { position, rotation }: { position: Vector3; rotation: Quaternion }, world: CollisionWorld, dt: number): void {
     const j = this.joints[k];
     const [, shoulder, , wrist, tip] = j.now;
-    const reach = (BONES[0] + BONES[1] + BONES[2] + BEYOND) * C.wings.size * this.shape[STRETCH];
+    const reach = (BONES[0] + BONES[1] + BONES[2] + BEYOND) * C.wings.size * this.shape[STRETCH] * this.span;
     _v.copy(shoulder).applyQuaternion(rotation).add(position);
     _w.addVectors(wrist, tip).multiplyScalar(0.5).sub(shoulder).applyQuaternion(rotation).normalize();
     const room = world.raycast(_v, _w, reach, _hit) ? clamp((_hit.distance - 0.04) / reach, TIGHT, 1) : 1;
@@ -405,7 +427,7 @@ export class Wings {
       _way.addScaledVector(_face, clamp(against * 0.028 * outer, -0.4, 0.4)).normalize();
       _face.crossVectors(_out, _way).multiplyScalar(side).normalize();
       _across.crossVectors(_way, _face);
-      const size = C.wings.size * room;
+      const size = C.wings.size * room * this.span;
       _root.addScaledVector(_face, (0.012 + row * 0.013 - (at + 1) * 0.004) * size);
       // The small ones start at the front of the arm and wrap around it.
       if (row > 1) _root.addScaledVector(_way, -0.02 * (row - 1) * size);

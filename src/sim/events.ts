@@ -8,8 +8,10 @@ import type { TrickKind } from './trick';
 export type SimEvent =
   /** `wall` is the side of the wall she kicked off from: 1 left, -1 right, 0 none. `wings` for the second jump: they open now, and `beat` follows. */
   | { type: 'jump'; air: boolean; speed: number; wall: number; wings: boolean }
-  /** The beat of her wings that throws her up, `C.wings.open` after the press. */
-  | { type: 'beat'; speed: number }
+  /** The beat of her wings that throws her up, `C.wings.open` after the press. `light` when the button is already up again. */
+  | { type: 'beat'; speed: number; light: boolean }
+  /** The button is still down: this second jump goes all the way up. */
+  | { type: 'full' }
   | { type: 'wall'; run: boolean; side: 1 | -1; speed: number }
   | { type: 'land'; impact: number; fall: number; kind: LandingKind }
   | { type: 'pivot' }

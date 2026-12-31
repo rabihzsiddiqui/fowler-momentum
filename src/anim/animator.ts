@@ -174,6 +174,8 @@ export class Animator {
       this.ragdoll.stop();
     }
     this.source = source;
+    // Out of a somersault she has a longer way to go.
+    const far = 1 + 1.3 * this.soar.over;
     // Physics lays her down a little deeper than her outline allows. She comes out of that bit by bit.
     if (source === 'rise') this.lying = 0;
     if (source !== 'air') {
@@ -181,7 +183,7 @@ export class Animator {
       this.soar.stop();
       this.wings.fold();
     }
-    this.blend.transition(halflife);
+    this.blend.transition(halflife * far);
   }
 
   private onEvent(e: SimEvent, c: Character, view: View, dt: number): void {
@@ -370,7 +372,8 @@ export class Animator {
       this.leap(view);
       if (this.soar.on) {
         const { keys } = this;
-        this.soar.update({ gather: c.gather, vy: view.vel.y, drop: this.dropBelow(world, view.pos), lift: c.lift, full: c.full }, dt, keys);
+        this.soar.update({ gather: c.gather, vy: view.vel.y, drop: this.dropBelow(world, view.pos), lift: c.lift, full: c.full, light: c.light }, dt, keys);
+        if (c.light) this.wings.small();
         this.poser.write(keys, this.scratch.copy(this.pose));
         this.pose.blend(this.scratch, C.wings.leap);
       }

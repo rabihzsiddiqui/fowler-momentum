@@ -2,7 +2,7 @@ import { Group, type PerspectiveCamera, Vector3 } from 'three';
 import { type StrikingBone, isLimb, strikingBone } from '../anim/strikes/stance';
 import type { Animator } from '../anim/animator';
 import { C } from '../config';
-import { DEG, clamp, damp, smoothstep } from '../core/math';
+import { DEG, clamp, damp, lerp, smoothstep } from '../core/math';
 import { RayHit } from '../physics/colliders';
 import type { Battle } from '../sim/combat/battle';
 import type { Foe, FoeKind } from '../sim/combat/foe';
@@ -18,7 +18,7 @@ import { Sparks } from './sparks';
 import { Joining } from './joining';
 import type { Shimmer } from './shimmer';
 import { FLYING, LANDED, SpellLights } from './spellLight';
-import { Flashes, HeldOrb, LIGHT, LockMark, Shocks, Spells, Ward } from './spells';
+import { Flashes, HeldOrb, LIGHT, LockMark, type Shock, Shocks, Spells, Ward } from './spells';
 
 const FIRE = 0xff5a1f;
 const DUST = 0x5d6379;
@@ -57,6 +57,8 @@ export class Effects {
   private readonly top = new Vector3();
   private marked: Foe | null = null;
   private clock = 0;
+  /** The ring of the last beat of her wings. */
+  private ring: Shock | null = null;
 
   constructor(
     private readonly battle: Battle,
@@ -159,7 +161,7 @@ export class Effects {
         }
         return;
       case 'beat':
-        return this.gust(view);
+        return this.gust(view, e.light ? 0.5 : 1);
       case 'land':
         if (e.impact > 8 || e.kind === 'hard' || e.kind === 'crash') this.puff(view.pos, Math.round(clamp(e.impact * 1.1, 6, 22)), 0.8 + e.impact * 0.1);
         return;
@@ -209,12 +211,12 @@ export class Effects {
   }
 
   /** The air that her wings throw down when they lift her: a ring below her, vapour that shoots out, and dust off a floor that is near. */
-  private gust(view: View): void {
-    const much = C.impact.gust;
+  private gust(view: View, share: number): void {
+    const much = C.impact.gust * share;
     if (much <= 0) return;
     const { pos, vel } = view;
     _a.copy(pos).setY(pos.y + 0.12);
-    this.shocks.add(_a, BLUE, 2.3 * much, 0.32);
+    this.ring = this.shocks.add(_a, BLUE, 2.3 * much, 0.32);
     this.lights.flash(_b.copy(pos).setY(pos.y + 0.5), BLUE, { strength: 13 * much, reach: 8, seconds: 0.26 });
     for (let i = 0; i < 22 * much; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -325,6 +327,8 @@ export class Effects {
     const { fight } = player;
     const eye = camera.position;
     this.clock += dt;
+    // The button came up after the beat: a small jump has a small ring.
+    if (this.ring && player.light) this.ring.size = Math.min(this.ring.size, lerp(this.ring.size, 1.15 * C.impact.gust, damp(0.02, dt)));
 
     this.trails.update(player, view, this.weapons(), eye, dt);
 
@@ -386,6 +390,7 @@ export class Effects {
     this.lights.update(camera, real);
     this.flashes.update(real);
     this.shocks.update(real);
+    if (this.ring && this.ring.age >= this.ring.life) this.ring = null;
     const scale = height / (2 * Math.tan((camera.fov * DEG) / 2));
     this.sparks.update(real, scale);
     this.dust.update(real, scale);

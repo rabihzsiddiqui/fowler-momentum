@@ -89,13 +89,37 @@ describe('Her wings', () => {
   it('keep the size of every feather while they fold', () => {
     const first: number[] = [];
     flap(120, (w, t) => {
-      if (!w.out || t < C.wings.open) return;
+      if (!w.out || t < C.wings.open + C.wings.beat) return;
       w.quills.forEach((_, i) => {
         const long = Math.hypot(w.places[i * 16 + 4], w.places[i * 16 + 5], w.places[i * 16 + 6]);
         first[i] ??= long;
         expect(long).toBeCloseTo(first[i], 5);
       });
     });
+  });
+
+  it('stay small for a small jump, and are a cape again sooner', () => {
+    const sizes = (tap: number) => {
+      const seen: { t: number; long: number }[] = [];
+      flap(120, (w, t) => {
+        if (t >= tap) w.small();
+        if (w.out) seen.push({ t, long: Math.hypot(w.places[4], w.places[5], w.places[6]) });
+      });
+      return seen;
+    };
+    const big = sizes(9);
+    const most = Math.max(...big.map((s) => s.long));
+    for (const tap of [0.05, 0.09, 0.13]) {
+      const seen = sizes(tap);
+      expect(seen[seen.length - 1].t).toBeLessThan(big[big.length - 1].t * 0.75);
+      const down = seen.filter((s) => s.t > C.wings.open + C.wings.beat).map((s) => s.long);
+      expect(Math.max(...down)).toBeLessThan(most * 0.55);
+      // Small, but not shrinking away.
+      expect(Math.min(...down)).toBeGreaterThan(Math.max(...down) * 0.85);
+      if (tap <= C.wings.open) expect(Math.max(...seen.map((s) => s.long))).toBeLessThan(most * 0.8);
+    }
+    // Later than that it is too late, and nothing changes any more.
+    expect(sizes(C.wings.open + C.wings.beat + 0.02)).toEqual(big);
   });
 
   it('look the same at every frame rate', () => {
@@ -278,6 +302,16 @@ describe('The second jump', () => {
     expect(top(0.02)).toBeLessThan(C.jump.airJumpHeight * 0.65);
     expect(top(0.02)).toBeGreaterThan(0.5);
     expect(top(C.jump.fullPress + 0.02)).toBeCloseTo(top(0.4), 2);
+    // Pressing again right away doesn't turn a small one into a full one.
+    const s = falling(12, 0);
+    s.c.intent.jump = s.c.intent.jumpHeld = true;
+    s.step(0.05);
+    s.c.intent.jumpHeld = false;
+    s.step(0.03);
+    s.c.intent.jumpHeld = true;
+    s.step(0.5);
+    expect([s.c.full, s.c.light]).toEqual([false, true]);
+    expect(s.log.find((e) => e.type === 'beat')).toMatchObject({ light: true });
   });
 
   it('turns her to where the stick points, at the beat', () => {
@@ -326,7 +360,7 @@ describe('Her body in the second jump', () => {
       const drop = c.pos.y - (t >= step.at ? step.up : 0);
       if (c.state !== 'air' || (drop <= 0 && c.vel.y < 0)) return;
       const keys = newChannels();
-      soar.update({ gather: c.gather, vy: c.vel.y, drop: Math.max(0, drop), lift: c.lift, full: c.full }, TICK, keys);
+      soar.update({ gather: c.gather, vy: c.vel.y, drop: Math.max(0, drop), lift: c.lift, full: c.full, light: c.light }, TICK, keys);
       out.push({ t, at: soar.at, vy: c.gather > 0 ? 1 : c.vel.y, turned: soar.turned, full: c.full, keys: [...keys] });
     });
     return out;
@@ -358,15 +392,16 @@ describe('Her body in the second jump', () => {
     }
   });
 
-  it('brings her arms down in one wide circle, without flapping them', () => {
+  it('swings her arms once in a small hop, low, and never flaps them', () => {
     for (const y of [1.4, 3, 9, 16]) {
-      const f = flight(y, 0.1);
+      const f = flight(y, 0.09);
       for (const arm of [12, 17]) {
-        // Up with the beat, and from there only down: in front of her, and out to the side.
+        // A little up with the beat, and from there only down: in front of her, and out to the side.
+        expect(Math.max(...f.map((k) => k.keys[arm]))).toBeLessThan(50);
         for (const c of [arm, arm + 1]) {
           const seen = f.map((k) => k.keys[c]);
           const from = seen.indexOf(Math.max(...seen));
-          expect(f[from].t).toBeLessThan(0.32);
+          expect(f[from].t).toBeLessThan(0.4);
           let low = seen[from];
           for (const x of seen.slice(from)) {
             expect(x).toBeLessThan(low + 7);
@@ -380,18 +415,33 @@ describe('Her body in the second jump', () => {
   it('turns over once when the button is held, and not after a quick tap', () => {
     for (const y of [0.6, 1.4, 3, 9]) {
       const f = flight(y);
-      expect(f[f.length - 1].turned).toBe(360);
+      expect(f[f.length - 1].turned).toBeGreaterThan(358);
       for (let i = 1; i < f.length; i++) expect(f[i].turned).toBeGreaterThanOrEqual(f[i - 1].turned);
       // It begins when the wings are down and goes on while they turn back into the cape.
       const { open, beat, hold, fold } = C.wings;
       expect(f.find((k) => k.turned > 20)!.t).toBeGreaterThan(open + beat);
       expect(f.find((k) => k.turned > 60)!.t).toBeLessThan(open + beat + hold + fold * 0.2);
-      expect(f.find((k) => k.turned > 330)!.t).toBeLessThan(open + beat + hold + fold + 0.05);
-      expect(f[f.length - 1].t).toBeGreaterThan(f.find((k) => k.turned === 360)!.t + 0.03);
+      expect(f.find((k) => k.turned > 270)!.t).toBeLessThan(open + beat + hold + fold);
       for (const held of [0.03, 0.1, 0.17]) expect(Math.max(...flight(y, held).map((k) => k.turned))).toBe(0);
     }
     // Held long enough, it stays a full one when she lets go before the turn is over.
-    expect(flight(1.4, C.jump.fullPress + 0.02).pop()!.turned).toBe(360);
+    expect(flight(1.4, C.jump.fullPress + 0.02).pop()!.turned).toBeGreaterThan(358);
+  });
+
+  it('eases into the turn and out of it, and her body rolls through it part by part', () => {
+    const f = flight(1.4);
+    const speed = f.slice(1).map((k, i) => (k.turned - f[i].turned) / TICK);
+    const most = Math.max(...speed);
+    expect(most).toBeLessThan(950);
+    // No jerk: the speed never changes by more than a small part of itself from one tick to the next.
+    for (let i = 1; i < speed.length; i++) expect(Math.abs(speed[i] - speed[i - 1])).toBeLessThan(most * 0.12);
+    const at = (turned: number) => f.find((k) => k.turned >= turned)!.keys;
+    // Head first and legs behind her, then in a ball, then one leg after the other reaches out while her back is still round.
+    expect(at(50)[6]).toBeGreaterThan(8);
+    expect(Math.min(at(50)[22], at(50)[27])).toBeLessThan(30);
+    expect(Math.min(at(160)[22], at(160)[27])).toBeGreaterThan(60);
+    expect(Math.abs(at(270)[22] - at(270)[27])).toBeGreaterThan(20);
+    expect(at(270)[6]).toBeGreaterThan(at(345)[6] + 10);
   });
 
   it('is on her feet again when a step comes up below her', () => {
@@ -408,7 +458,7 @@ describe('Her body in the second jump', () => {
       const soar = new Soar();
       soar.start();
       const { lift } = falling(1, 0).c;
-      for (let t = 0; t < 0.3; t += TICK) soar.update({ gather: Math.max(0, C.wings.open - t), vy, drop, lift, full: t > C.jump.fullPress }, TICK, newChannels());
+      for (let t = 0; t < 0.3; t += TICK) soar.update({ gather: Math.max(0, C.wings.open - t), vy, drop, lift, full: t > C.jump.fullPress, light: false }, TICK, newChannels());
       return soar.flips;
     };
     // Her head just hit a ceiling, and the ground is right below her.

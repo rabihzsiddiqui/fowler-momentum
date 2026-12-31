@@ -68,7 +68,7 @@ export class Stirring {
         if (!e.air) grid.burst(view.pos, { radius: 1.3, speed: 2.4, clear: 0.35 });
         return;
       case 'beat':
-        return grid.burst(view.pos, { radius: 2.2, speed: 6, clear: 0.7 });
+        return grid.burst(view.pos, e.light ? { radius: 1.4, speed: 3, clear: 0.4 } : { radius: 2.2, speed: 6, clear: 0.7 });
       case 'land':
         return grid.burst(view.pos, { radius: 1.4 + Math.min(1, e.impact * 0.05), speed: 2 + Math.min(4, e.impact * 0.22), clear: 0.55 });
       case 'dodge':
