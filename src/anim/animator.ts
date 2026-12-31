@@ -431,7 +431,8 @@ export class Animator {
     const crouch = c.state === 'squat' ? C.blend.crouch : 0;
     this.body.drive(dt, localStep, view.speed, yawRate, grounded ? c.grade() : 0, grounded, crouch, this.gait.fast, planted);
     this.body.apply(this.pose, this.gait, this.source === 'run' ? 1 : 0);
-    this.brace(this.source === 'air' ? -view.vel.y : 0, dt);
+    // Her second jump looks after its own arms.
+    this.brace(this.source === 'air' && !this.soar.on ? -view.vel.y : 0, dt);
     this.model.solve(this.pose);
 
     this.rest(c, dt);
@@ -743,7 +744,7 @@ export class Animator {
 
   private readonly flail = new Spring();
   private flailClock = 0;
-  /** Long drops: arms come up and out for balance. They come down again once she has something to hold on to. */
+  /** Long drops: arms float up and out and drift a little, they never flap. They come down again once she has something to hold on to. */
   private brace(falling: number, dt: number): void {
     const w = this.flail.update(smoothstep(C.fall.from, Math.max(C.fall.full, C.fall.from + 0.1), falling), falling > 0 ? 0.12 : 0.05, dt);
     if (w < 0.01) return;
@@ -751,10 +752,10 @@ export class Animator {
     const { b } = this.sk;
     const wave = Math.sin(this.flailClock * TAU * C.fall.rate) * C.fall.arms;
     const up = C.fall.arms;
-    add(this.pose, b.upperarm_l, Z, (up + 0.17 * wave) * w);
-    add(this.pose, b.upperarm_r, Z, -(up - 0.17 * wave) * w);
-    add(this.pose, b.upperarm_l, X, 0.26 * wave * w);
-    add(this.pose, b.upperarm_r, X, -0.26 * wave * w);
+    add(this.pose, b.upperarm_l, Z, (up + 0.08 * wave) * w);
+    add(this.pose, b.upperarm_r, Z, -(up + 0.05 * wave) * w);
+    add(this.pose, b.upperarm_l, X, 0.12 * wave * w);
+    add(this.pose, b.upperarm_r, X, 0.08 * wave * w);
     add(this.pose, b.spine_02, X, 0.17 * up * w);
     add(this.pose, b.head, X, 0.21 * up * w);
   }

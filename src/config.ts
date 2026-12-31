@@ -297,8 +297,8 @@ const schema = {
   fall: {
     from: [9, 0, 30, 0.5, 'Arms come up from this fall speed (m/s)'],
     full: [24, 5, 40, 0.5, 'All the way up at (m/s)'],
-    arms: [0.95, 0, 2, 0.05, 'How far the arms come up'],
-    rate: [1.3, 0, 4, 0.1, 'Arm waves per second'],
+    arms: [0.6, 0, 2, 0.05, 'How far the arms come up'],
+    rate: [0.4, 0, 4, 0.1, 'Arms drift, times per second'],
   },
   cloth: {
     turnLag: [0.85, 0, 2, 0.05, 'Trails behind turns'],
