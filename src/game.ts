@@ -219,6 +219,7 @@ export class Game {
   goTo(at: Vector3, yaw: number): void {
     this.player.spawn.copy(at);
     this.player.spawnYaw = yaw;
+    this.input.rest();
     this.player.respawn();
     this.battle.fill(this.map.arena);
     this.input.yaw = yaw;

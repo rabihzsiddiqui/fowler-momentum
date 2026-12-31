@@ -85,12 +85,12 @@ export const guard: State = {
   },
 };
 
-/** Side hops and backflips while locked on. Unlocked, crouch rolls instead. Returns true once she is on her way. */
+/** Side hops and backflips while locked on. Unlocked, crouch rolls instead if she is fast enough. Returns true once she is on her way. */
 export function tryDodge(c: Character): boolean {
   const f = c.fight;
   const { target } = f;
   if (!target) {
-    if (c.crouchBuffer <= 0) return false;
+    if (c.crouchBuffer <= 0 || !c.canRoll) return false;
     f.dropCombo();
     c.go('roll');
     return true;

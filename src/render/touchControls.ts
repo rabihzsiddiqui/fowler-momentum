@@ -5,6 +5,7 @@ import { pageSize, spotOf } from '../core/screen';
 import type { Tool } from '../core/touch';
 import type { Character } from '../sim/character';
 import { SPELLS } from '../sim/combat/shots';
+import { stateOf } from './hud/spellState';
 import { ORDER, drawWeapon } from './hud/weapons';
 import { svg } from './svg';
 import { Selector } from './spellFlick';
@@ -51,8 +52,11 @@ const el = (tag: string, name: string, parent: Element) => {
   return e;
 };
 
-/** Pixels of the page for each pixel in the table above. Short pages get smaller buttons, or they would cover her in a fight. */
-const unitOf = (width: number, height: number) => C.touch.size * clamp(Math.min(height / 390, width / 844), 0.68, 1.15);
+/**
+ * Pixels of the page for each pixel in the table above, for a page this wide and with this much height that is clear of notch and
+ * home bar. Short pages get smaller buttons, or they would cover her in a fight. Larger than the height allows they would run into the weapons.
+ */
+const unitOf = (width: number, height: number) => Math.min(C.touch.size * clamp(Math.min(height / 390, width / 844), 0.68, 1.15), height / 390);
 
 /** Draws one button and returns its picture. */
 function picture(look: Look, parent: HTMLElement): SVGElement {
@@ -78,7 +82,9 @@ export class TouchControls {
   private readonly tools = new Map<number, Tool>();
   /** Seconds the gate button has been held, or -1. */
   private waiting = -1;
-  private unit = 0;
+  private unit = 1;
+  /** Height of the page without what the phone keeps for itself, 0 while the buttons are away. */
+  private clear = 0;
   private readonly drawn = new Map<string, string>();
 
   constructor(
@@ -94,6 +100,7 @@ export class TouchControls {
       <linearGradient id="steel" x2=".3" y2="1"><stop stop-color="#f4f7ff"/><stop offset="1" stop-color="#8391b4"/></linearGradient>
     </svg>`;
     parent.append(layer);
+    new ResizeObserver(([e]) => (this.clear = e.contentRect.height)).observe(el('div', 'clear', layer));
 
     this.stick = el('div', 'stick', layer);
     this.place(this.stick, STICK);
@@ -197,7 +204,7 @@ export class TouchControls {
       }
       const on = (at?.dataset.does ?? null) as Button | null;
       const { width, height } = pageSize();
-      input.touch.down(e.pointerId, x, y, { on, left: x < width * LEFT, ring: STICK.size * RADIUS * unitOf(width, height), width, height });
+      input.touch.down(e.pointerId, x, y, { on, left: x < width * LEFT, ring: STICK.size * RADIUS * this.unit, width, height });
       if (!on) return;
       const n = (this.presses.get(on) ?? 0) + 1;
       this.presses.set(on, n);
@@ -248,11 +255,8 @@ export class TouchControls {
     this.set('hold', this.waiting < 0 ? '0' : Math.min(1, this.waiting / C.pad.hold).toFixed(2), () => this.gate.style.setProperty('--held', this.drawn.get('hold')!));
 
     const { width, height } = pageSize();
-    const unit = unitOf(width, height);
-    if (Math.abs(unit - this.unit) > 1e-3) {
-      this.unit = unit;
-      this.layer.style.setProperty('--u', `${unit.toFixed(3)}px`);
-    }
+    this.unit = unitOf(width, this.clear || height);
+    this.set('unit', this.unit.toFixed(3), () => this.layer.style.setProperty('--u', `${this.drawn.get('unit')}px`));
     this.set('solid', String(C.touch.solid), () => this.layer.style.setProperty('--solid', String(C.touch.solid)));
     this.set('names', String(C.touch.names), () => this.layer.classList.toggle('named', C.touch.names));
 
@@ -280,10 +284,11 @@ export class TouchControls {
     this.set('fight', String(armed && near), () => this.layer.classList.toggle('fight', armed && near));
     this.set('near', String(near), () => this.layer.classList.toggle('near', near));
     this.set('locked', String(locked), () => this.layer.classList.toggle('locked', locked));
-    const { aiming, spell, cast } = fight;
+    const { spell, charge, over, ready, waits } = stateOf(fight, false);
     const { aims } = this.input;
     this.set('aim', String(aims), () => this.buttons.get('aim')!.classList.toggle('raised', aims));
-    this.set('gold', String(aiming.over >= 1), () => this.layer.classList.toggle('golden', aiming.over >= 1));
+    this.set('gold', String(over >= 1), () => this.layer.classList.toggle('golden', over >= 1));
+    this.set('waits', String(waits), () => this.layer.classList.toggle('waits', waits));
     this.sign('strike', fight.arms);
     // One shows what she fires, the other what a tap brings.
     const after = SPELLS[(SPELLS.indexOf(spell) + 1) % SPELLS.length];
@@ -292,13 +297,12 @@ export class TouchControls {
       this.set(`tint ${button}`, shown, () => this.buttons.get(button)!.style.setProperty('--tint', SPELL_TINTS[shown]));
     }
     this.selector.update(touch.choice, spell);
-    if (locked && armed && !aiming.on) this.sign('slide', 'hop', 'Dodge');
+    if (locked && armed && !fight.aiming.on) this.sign('slide', 'hop', 'Dodge');
     else this.sign('slide', 'slide');
     for (const arms of ORDER) this.set(`arms ${arms}`, String(fight.arms === arms), () => this.buttons.get(arms)!.classList.toggle('current', fight.arms === arms));
     this.fill('strike', player.state === 'charge' ? fight.charge : 0);
-    // A bolt charges, the other two take a moment until the next one.
-    const waits = spell !== 'bolt' && aiming.on && aiming.cooldown > 0 ? 1 - aiming.cooldown / aiming.pause : cast ? Math.min(1, cast.time / C.cast.time) % 1 : 0;
-    this.fill('fire', aiming.charge > 0 ? aiming.charge : waits);
+    // How far the bolt is charged, or how soon the next spell is ready. With nothing to wait for it is empty.
+    this.fill('fire', charge > 0 ? charge : ready < 1 ? ready : 0);
   }
 
   /** How far the ring around a button is filled, 0 to 1. */

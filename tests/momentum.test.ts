@@ -182,7 +182,7 @@ describe('attacks out of a movement', () => {
 
   it('rolls into a handspring', () => {
     const { s, d, c } = runner(6);
-    s.move(0);
+    s.move(0).step(0.3);
     c.intent.crouch = true;
     s.step(0.05);
     expect(c.state).toBe('roll');

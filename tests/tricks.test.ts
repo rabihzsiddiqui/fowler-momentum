@@ -179,16 +179,33 @@ describe('one button for rolls and slides', () => {
     const { s } = press(0.06);
     let least = 99;
     s.c.intent.crouch = true;
-    s.step(C.roll.time * 0.95, (c) => (least = Math.min(least, c.speed)));
+    s.step(C.roll.time * 0.98, (c) => (least = Math.min(least, c.speed)));
     expect(s.c.state).toBe('roll');
-    expect(least).toBeGreaterThan(C.sprint.speed * C.roll.carry * 0.95);
+    // The ground brakes her on her back, and she is up to speed again once she is on her feet.
+    expect(least).toBeGreaterThan(C.sprint.speed * C.roll.carry * (1 - C.roll.dip));
+    expect(s.c.speed).toBeGreaterThan(C.sprint.speed * C.roll.carry * 0.98);
   });
 
-  it('rolls at once when she stands, held or not', () => {
+  it('does nothing when she stands or walks, held or not', () => {
+    for (const stick of [0, 0.25, 0.55]) {
+      for (const held of [false, true]) {
+        const s = Sim.flat().place(0, 0, 0);
+        s.c.intent.move.set(0, 0, stick);
+        s.step(0.6);
+        expect(s.c.speed).toBeLessThan(C.roll.minSpeed);
+        s.c.intent.crouch = true;
+        s.c.intent.crouchHeld = held;
+        s.step(0.6, (c) => expect(c.state, `stick ${stick}`).toBe('ground'));
+      }
+    }
+  });
+
+  it('rolls when she starts to run right after the tap', () => {
     const s = Sim.flat().place(0, 0, 0);
-    s.c.intent.crouch = s.c.intent.crouchHeld = true;
-    s.step(TICK * 2);
-    expect(s.c.state).toBe('roll');
+    s.c.intent.crouch = true;
+    s.step(TICK).move(0);
+    s.until((c) => c.state === 'roll', 0.3);
+    expect(s.c.rolling).toBeGreaterThanOrEqual(C.roll.minSpeed);
   });
 
   it('slides out of a small drop when the button is held', () => {

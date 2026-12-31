@@ -1,16 +1,17 @@
 import type { Device } from '../../core/actions';
-import { SPELLS, type SpellKind } from '../../sim/combat/shots';
+import { SPELLS } from '../../sim/combat/shots';
 import { n, svg } from '../svg';
 import { SIGNS, SPELL_NAMES } from '../touchArt';
 import { type Marks, Tab } from './marks';
+import { type SpellState, lineOf } from './spellState';
 
 const SOCKET = 23;
 const RING = 2 * Math.PI * SOCKET;
 
 /** Between two keys that are side by side. */
 const STEP = 72;
-/** From the middle of the D-pad to the spell on each of its arms. */
-const REACH = 59;
+/** From the middle of the D-pad to the spell on each of its arms. The chosen one, which is larger, keeps clear of it too. */
+const REACH = 53;
 
 /**
  * Where the spells are: in the order of bolt, ember, ray, exactly as the fingers find them. 1 2 3 lie in a
@@ -18,12 +19,12 @@ const REACH = 59;
  */
 export const PLACES = {
   keys: { box: '-108 -62 216 118', at: [[-STEP, 0], [0, 0], [STEP, 0]] },
-  pad: { box: '-98 -104 196 150', at: [[-REACH, 0], [0, -REACH], [REACH, 0]] },
+  pad: { box: '-76 -76 152 102', at: [[-REACH, 0], [0, -REACH], [REACH, 0]] },
 } as const;
 
 /** One arm of the D-pad, pointing up, and the arrow on it. */
-const ARM = 'M-8-7.500V-24Q-8-27-5-27H5Q8-27 8-24V-7.500L0 0Z';
-const ARROW = 'M0-22L4.500-15H-4.500Z';
+const ARM = 'M-6.500-6V-18.500Q-6.500-21-4-21H4Q6.500-21 6.500-18.500V-6L0 0Z';
+const ARROW = 'M0-17.500L3.700-11.500H-3.700Z';
 /** The turn of the arms for left, up, right and down. The last one changes the weapon, so no spell sits there. */
 const ARMS = [-90, 0, 90, 180];
 
@@ -32,9 +33,11 @@ export class SpellSelect {
   private readonly el = document.createElement('div');
   private readonly image: SVGSVGElement;
   private readonly spots: { place: SVGGElement; root: SVGGElement; ring: SVGElement; tab: Tab }[];
+  /** Fills with gold on top of the ring of the bolt once that is full. */
+  private readonly gilding: SVGElement;
   private readonly arms: SVGGElement[];
-  private readonly key: Tab;
-  private readonly how = document.createElement('i');
+  /** Up to two keys below the name, and what they do. */
+  private readonly hints: { el: HTMLElement; key: Tab; text: HTMLElement }[];
   private marks: Marks | null = null;
   private readonly name = document.createElement('strong');
   private drawn = '';
@@ -56,19 +59,34 @@ export class SpellSelect {
     this.spots = SPELLS.map((spell) => {
       const place = svg('g', {}, this.image);
       const root = svg('g', { class: `socket ${spell}` }, place);
+      // Its light on what is around it, and the ring that flies off as one leaves her hand.
+      const light = svg('radialGradient', { id: `light-${spell}` }, root);
+      for (const [offset, opacity] of [[0.5, 0.85], [0.72, 0.32], [1, 0]]) svg('stop', { offset, 'stop-opacity': opacity }, light);
+      svg('circle', { class: 'halo', r: SOCKET * 1.65, fill: `url(#light-${spell})` }, root);
+      svg('circle', { class: 'burst', r: SOCKET + 3 }, root);
       svg('circle', { class: 'plate', r: SOCKET + 3.5 }, root);
       svg('circle', { class: 'well', r: SOCKET }, root);
+      svg('circle', { class: 'track', r: SOCKET }, root);
       const ring = svg('circle', { class: 'ring', r: SOCKET, 'stroke-dasharray': n(RING), transform: 'rotate(-90)' }, root);
       svg('path', { class: 'glyph', d: SIGNS[spell], 'fill-rule': 'evenodd' }, root);
       return { place, root, ring, tab: new Tab(root, 0, -31) };
     });
 
+    const { root } = this.spots[SPELLS.indexOf('bolt')];
+    this.gilding = svg('circle', { class: 'ring gilding', r: SOCKET, 'stroke-dasharray': n(RING), transform: 'rotate(-90)' }, root);
+    root.insertBefore(this.gilding, root.querySelector('.glyph'));
+
     const label = document.createElement('div');
-    const how = document.createElement('span');
-    const key = svg('svg', { viewBox: '-11 -11 22 22', class: 'cast' }, how);
-    this.key = new Tab(key, 0, 0);
-    how.append(this.how);
-    label.append(this.name, how);
+    const line = document.createElement('span');
+    this.hints = [0, 1].map(() => {
+      const el = document.createElement('b');
+      const key = new Tab(svg('svg', { viewBox: '-11 -11 22 22', class: 'cast' }, el), 0, 0);
+      const text = document.createElement('i');
+      el.append(text);
+      line.append(el);
+      return { el, key, text };
+    });
+    label.append(this.name, line);
     this.el.append(label);
   }
 
@@ -86,32 +104,46 @@ export class SpellSelect {
     this.drawn = '';
   }
 
-  /** A spell leaves her hand. */
-  flash(): void {
-    this.el.classList.remove('flash');
+  /** A spell leaves her hand. The more is in it, the further its light flies. */
+  flash(charge: number, gold: boolean): void {
+    const { classList, style } = this.el;
+    classList.remove('flash');
     void this.el.offsetWidth;
-    this.el.classList.add('flash');
+    style.setProperty('--far', n(gold ? 1 : 0.4 + 0.4 * charge));
+    classList.toggle('golden', gold);
+    classList.add('flash');
   }
 
-  /**
-   * `ready` runs from 0 to 1 while she cannot cast the next one yet, or while a bolt charges. `spent`: she used up the one
-   * cast of this jump. While she aims, the line below the name says how to fire.
-   */
-  update(spell: SpellKind, ready: number, spent: boolean, aiming: boolean): void {
-    const now = `${spell} ${ready.toFixed(2)} ${spent} ${aiming}`;
+  update(state: SpellState): void {
+    const { spell, ready, spent, aiming, charge, over, waits } = state;
+    const now = `${spell} ${ready.toFixed(2)} ${charge.toFixed(2)} ${over.toFixed(2)} ${spent} ${aiming} ${waits}`;
     if (now === this.drawn || !this.marks) return;
     this.drawn = now;
-    this.key.show(aiming ? this.marks.fire : this.marks.cast);
-    this.how.textContent = !aiming ? 'Cast, hold to aim' : spell === 'bolt' ? 'Fire, hold to charge' : 'Fire';
-    this.el.classList.toggle('aiming', aiming);
+    const { marks, el } = this;
+    const line = lineOf(state);
+    this.hints.forEach((hint, i) => {
+      const what = line[i];
+      hint.el.hidden = !what;
+      if (!what) return;
+      hint.key.show(marks[what.key]);
+      hint.text.textContent = what.text;
+    });
     const chosen = SPELLS.indexOf(spell);
+    const full = charge > 0 ? charge : ready;
     this.spots.forEach(({ root, ring }, i) => {
       root.classList.toggle('current', i === chosen);
-      ring.setAttribute('stroke-dashoffset', n(i === chosen ? RING * (1 - ready) : 0));
+      ring.setAttribute('stroke-dashoffset', n(i === chosen ? RING * (1 - full) : 0));
     });
+    this.gilding.setAttribute('stroke-dashoffset', n(RING * (1 - over)));
+    this.gilding.style.display = over > 0 ? '' : 'none';
     this.arms.forEach((arm, i) => arm.classList.toggle('lit', i === chosen));
-    this.el.classList.toggle('spent', spent);
-    this.el.dataset.spell = spell;
+    el.style.setProperty('--charge', n(charge));
+    el.classList.toggle('aiming', aiming);
+    el.classList.toggle('charging', charge > 0);
+    el.classList.toggle('gold', over >= 1);
+    el.classList.toggle('waits', waits);
+    el.classList.toggle('spent', spent);
+    el.dataset.spell = spell;
     this.name.textContent = SPELL_NAMES[spell];
   }
 }

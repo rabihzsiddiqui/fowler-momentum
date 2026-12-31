@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { C, resetConfig } from '../src/config';
 import type { Action } from '../src/core/actions';
@@ -426,6 +427,68 @@ describe('thumbs in her hands', () => {
     tap('aim');
     input.rest();
     play(s, 0.1);
+    expect(s.c.fight.aiming.on).toBe(false);
+  });
+
+  it('goes on charging under the same thumb after a hit, and when Fire goes down while her hands are busy', () => {
+    for (const aims of [false, true]) {
+      const { s, t, tap, play } = phone();
+      if (aims) tap('aim');
+      play(s, 0.2);
+      t.down(9, 700, 200, button('fire'));
+      play(s, 0.5);
+      s.c.fight.struck(s.c, { damage: 5, knock: 3, from: new Vector3(0, 0, 3), at: new Vector3(0, 1, 0) });
+      play(s, DT * 2);
+      expect([s.c.state, s.c.fight.aiming.charge], `aims ${aims}`).toEqual(['hurt', 0]);
+      play(s, 2.5);
+      expect(s.c.fight.aiming.charge, `aims ${aims}`).toBe(1);
+      t.up(9);
+      play(s, 0.1);
+      expect(s.all('fire').at(-1), `aims ${aims}`).toMatchObject({ charge: 1, gold: true, aimed: aims });
+    }
+    const { s, t, tap, play } = phone();
+    tap('strike');
+    tap('aim');
+    t.down(9, 700, 200, button('fire'));
+    play(s, 2.5);
+    expect(s.c.fight.aiming.on).toBe(true);
+    expect(s.c.fight.aiming.charge).toBe(1);
+  });
+
+  it('fires nothing with a Strike that was already held when she starts to aim', () => {
+    for (const spell of ['bolt', 'ember'] as const) {
+      const { s, t, play } = phone();
+      s.c.fight.style = 'light';
+      s.c.fight.spell = spell;
+      t.down(9, 700, 300, button('strike'));
+      play(s, 0.5);
+      for (const wait of [1.5, 0.6]) {
+        t.down(8, 700, 200, button('aim'));
+        play(s, 0.05);
+        t.up(8);
+        play(s, wait);
+        expect(s.c.fight.aiming.charge).toBe(0);
+      }
+      t.up(9);
+      play(s, 0.3);
+      expect(s.all('fire')).toHaveLength(0);
+    }
+  });
+
+  it('does not raise her hand again where she comes back', () => {
+    const { input, s, tap, play } = phone();
+    tap('aim');
+    play(s, 0.3);
+    const back = s.all('respawn').length;
+    const aims = s.all('aim').length;
+    s.c.pos.y = -31;
+    for (let i = 0; i < 6; i++) {
+      play(s, DT);
+      // As the game does it, after the ticks of a frame.
+      if (s.all('respawn').length > back) input.rest();
+    }
+    expect(s.all('respawn')).toHaveLength(back + 1);
+    expect(s.all('aim')).toHaveLength(aims);
     expect(s.c.fight.aiming.on).toBe(false);
   });
 });

@@ -83,6 +83,8 @@ export class FollowCamera {
   /** Share of the arm that fits between the walls. */
   private room = 1;
   private arm = 5;
+  /** How long it would be without anything in its way. */
+  private want = 5;
   /** Room above her, up to the height it normally looks at. */
   private head = 1;
   /** 0 to 1: under something low. */
@@ -123,7 +125,7 @@ export class FollowCamera {
   snap(pos: Vector3): void {
     this.follow.copy(pos);
     this.ahead.set(0, 0, 0);
-    this.arm = C.camera.distance;
+    this.arm = this.want = C.camera.distance;
     this.lock.set(0);
     this.aim.set(0);
     this.between.set(0, 0, 0);
@@ -231,8 +233,9 @@ export class FollowCamera {
       _dir.multiplyScalar(1 / lead);
       if (world.sphereCast(_focus, _dir, 0.26, lead, _hit)) _pivot.copy(_focus).addScaledVector(_dir, _hit.distance);
     }
-    // The point it looks at slides towards the target, but never through a wall.
-    _dir.copy(this.between).multiplyScalar(lock * this.room);
+    // The point it looks at slides towards the target, but never through a wall. It is back with her as soon as the camera has come in to
+    // aim, or that would end up in front of her.
+    _dir.copy(this.between).multiplyScalar(lock * this.room * (1 - aim));
     const slide = _dir.length();
     if (slide > 1e-3) {
       _dir.multiplyScalar(1 / slide);
@@ -247,8 +250,11 @@ export class FollowCamera {
     const soon = Math.min(arm, this.foresee(subject.vel, input.yaw, pitch, girth, want, world, dt));
     // With a wall at her back it looks at her instead of the middle, so she stays in the picture.
     this.room = dampTo(this.room, clamp((arm / want) * 1.6 - 0.6, 0, 1), 0.12, dt);
-    // In at once when something is in the way, out slowly afterwards.
-    this.arm = Math.min(arm, soon < this.arm ? Math.max(soon, this.arm - cfg.comeIn * 1.2 * dt) : dampTo(this.arm, soon, 0.16, dt));
+    // In at once when something is in the way, out slowly afterwards. When it goes further away on purpose, as after an aim, it keeps up with
+    // that, because the point it looks at moves off her at the same time.
+    const grown = Math.min(this.arm + Math.max(0, want - this.want), Math.max(soon, this.arm));
+    this.want = want;
+    this.arm = Math.min(arm, soon < this.arm ? Math.max(soon, this.arm - cfg.comeIn * 1.2 * dt) : dampTo(grown, soon, 0.16, dt));
 
     this.pivot.subVectors(_pivot, subject.pos);
     const cam = this.camera;

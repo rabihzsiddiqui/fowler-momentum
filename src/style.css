@@ -305,6 +305,13 @@ body:has(.lil-gui.lil-root:not(.lil-closed)) .readout {
   overflow: visible;
   pointer-events: none;
 }
+/* As high as the page is between the notch and the home bar. */
+#touch .clear {
+  position: absolute;
+  top: var(--top);
+  bottom: var(--bottom);
+  width: 0;
+}
 #touch .paints {
   width: 0;
   height: 0;
@@ -421,6 +428,10 @@ body:has(.lil-gui.lil-root:not(.lil-closed)) .readout {
 #touch.golden .fire .ring {
   stroke: #ffc23d;
 }
+/* That hand is busy with a roll or a slide, so the charge does not grow. */
+#touch.waits .fire .ring {
+  opacity: 0.45;
+}
 
 /* The three spells around the thumb that holds the spell button. */
 .selector {
@@ -475,7 +486,9 @@ body:has(.lil-gui.lil-root:not(.lil-closed)) .readout {
   fill: #fff;
   font-size: 18px;
 }
-#touch.choosing .button {
+#touch.choosing .button:not(.guard, .lock),
+#touch.choosing.fight .guard,
+#touch.choosing.near .lock {
   opacity: 0.3;
 }
 

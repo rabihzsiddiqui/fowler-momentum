@@ -49,6 +49,8 @@ export class Aiming {
   cooldown = 0;
   /** The whole of it, to show how much is left. */
   pause = 1;
+  /** A bolt that she charges without aiming does not grow right now, because she needs that hand. */
+  waits = false;
   /** What the crosshair is on. */
   foe: Foe | null = null;
   /** Who a bolt that she charges without aiming would fly to. */
@@ -60,6 +62,8 @@ export class Aiming {
   private queued = false;
   /** The attack button is still down from aiming. It must not start a heavy strike then. */
   stale = false;
+  /** She aims with the button that does nothing else. There only the fire button fires. */
+  private alone = false;
   /** The fire button is still down from a quick cast. It does nothing here until it was up. */
   private old = false;
   /** Seconds since that button went down. */
@@ -74,7 +78,7 @@ export class Aiming {
   }
 
   private lower(): void {
-    this.on = this.queued = false;
+    this.on = this.queued = this.waits = false;
     this.charge = this.over = this.time = 0;
     this.foe = this.prey = null;
   }
@@ -102,12 +106,13 @@ export class Aiming {
     const both = carried || intent.attack || intent.fire || (intent.aimHeld && casts) || (intent.fireHeld && this.fired < C.aim.hold && c.fight.cast?.released === false);
     this.on = free && this.pressed > 0 && (was || this.pressed >= C.aim.hold || both);
     if (this.on !== was) c.events.push({ type: 'aim', on: this.on });
-    if (!intent.fireHeld) this.old = false;
+    // Next to a button that only aims, the one that fires means it at any time, also while her hands are busy.
+    if (!intent.fireHeld || intent.aimHeld) this.old = false;
     else if (!was && !both) this.old = true;
     if (!this.on) {
       if (was) {
-        // A press that comes with the end of it is a strike.
-        this.stale = intent.attackHeld && !intent.attack;
+        // A press that comes with the end of it is a strike. So is one that never fired.
+        this.stale = intent.attackHeld && !intent.attack && !this.alone;
         // A bolt that she still holds on to stays with her.
         const { charge, over } = this;
         this.lower();
@@ -116,11 +121,13 @@ export class Aiming {
       return this.carry(c, free, casts, dt);
     }
     this.prey = null;
+    this.waits = false;
+    this.alone = intent.aimHeld;
     // The button that has charged it on the way goes on doing so.
     if (carried) this.old = false;
     this.time += dt;
     this.sight(c);
-    this.fire(c, intent.attack || intent.fire || (!was && both && !carried), intent.attackHeld || (intent.fireHeld && !this.old), dt);
+    this.fire(c, intent.attack || intent.fire || (!was && both && !carried), (intent.attackHeld && !intent.aimHeld) || (intent.fireHeld && !this.old), dt);
   }
 
   private holding(c: Character): boolean {
@@ -134,10 +141,12 @@ export class Aiming {
   private carry(c: Character, free: boolean, casts: boolean, dt: number): void {
     const { fight } = c;
     this.prey = null;
+    this.waits = false;
     if (fight.spell !== 'bolt' || !(free || KEEPS.has(c.state))) {
       this.charge = this.over = 0;
       return;
     }
+    this.waits = !free && this.charge > 0;
     const holds = this.holding(c);
     if (holds && free && !casts && this.cooldown <= 0) this.build(c, dt);
     if (!holds && this.charge < LEAST) this.charge = this.over = 0;
