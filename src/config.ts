@@ -228,6 +228,8 @@ const schema = {
     dead: [0.14, 0, 0.6, 0.01, 'Stick: does nothing closer to the middle than'],
     sprint: [1.35, 1, 2.5, 0.05, 'Sprints when pushed past (x the ring)'],
     tap: [0.5, 0, 0.8, 0.01, 'A tap on jump counts as held for (s)'],
+    open: [0.22, 0.08, 0.6, 0.01, 'Hold the spell button this long to see all three (s)'],
+    flick: [22, 6, 80, 1, 'Spell button: a flick counts after (pixels)'],
     linger: [0.22, 0, 0.8, 0.01, 'A slide goes on after the thumb left for (s)'],
     align: [0.8, 0, 6, 0.1, 'Camera swings behind her, half-life (s), 0 is off'],
     wait: [0.35, 0, 6, 0.05, 'Camera swings behind her after the thumb left for (s)'],

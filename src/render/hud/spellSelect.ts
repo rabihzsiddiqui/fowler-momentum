@@ -1,10 +1,9 @@
 import type { Device } from '../../core/actions';
 import { SPELLS, type SpellKind } from '../../sim/combat/shots';
 import { n, svg } from '../svg';
-import { SIGNS } from '../touchArt';
+import { SIGNS, SPELL_NAMES } from '../touchArt';
 import { type Marks, Tab } from './marks';
 
-const NAMES: Readonly<Record<SpellKind, string>> = { bolt: 'Bolt', ember: 'Ember', ray: 'Ray' };
 const SOCKET = 23;
 const RING = 2 * Math.PI * SOCKET;
 
@@ -113,6 +112,6 @@ export class SpellSelect {
     this.arms.forEach((arm, i) => arm.classList.toggle('lit', i === chosen));
     this.el.classList.toggle('spent', spent);
     this.el.dataset.spell = spell;
-    this.name.textContent = NAMES[spell];
+    this.name.textContent = SPELL_NAMES[spell];
   }
 }

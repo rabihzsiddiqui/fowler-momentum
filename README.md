@@ -40,11 +40,11 @@ npm run build    # type check and production build in dist/
 | Side hop or backflip while locked | C | B or LB | Dodge |
 | Diving strike | Attack in the air | X | Strike |
 | Momentum attacks | Bare hands: strike while running, sprinting, turning, sliding, rolling, jumping or running along a wall. Knives and sword: strike while rolling, sliding or running along a wall | X | Strike |
-| Choose bolt, ember or ray | 1, 2, 3, or the mouse wheel | D-pad left, up, right | |
-| Cast the chosen spell quickly | Tap E or V | Tap LT, RT or Y | Tap Bolt, Ember or Ray |
-| Aim it | Hold E | Hold LT | Hold Bolt, Ember or Ray, then let go. Tap the lit one to stop |
-| Fire while aiming. A bolt charges while it is held | Left click, F or V | RT or X | Fire, where Strike was |
-| Charge a bolt without aiming, on the run or in the air | Hold V | Hold RT | |
+| Choose bolt, ember or ray | 1, 2, 3, or the mouse wheel | D-pad left, up, right | Tap Spell for the next one. Or hold it and flick left, up or right |
+| Cast the chosen spell quickly | Tap E or V | Tap LT, RT or Y | Tap Fire |
+| Aim it | Hold E | Hold LT | Tap Aim, tap it again to stop. Strike, Guard and Slide stop it too |
+| Fire while aiming. A bolt charges while it is held | Left click, F or V | RT or X | Fire. Dragging from it moves the crosshair |
+| Charge a bolt without aiming, on the run or in the air | Hold V | Hold RT | Hold Fire |
 | Tuning panel | ` | | Sliders, top left |
 | Hide or show the list of controls | H | | |
 
@@ -394,7 +394,7 @@ The gilding, type and spells of Peak Fowler, laid out for a game seen from behin
 - **Spells**, bottom left, laid out like the inputs: on the keyboard 1, 2 and 3 in a row, on a controller around a D-pad. 1, 2, 3, the mouse wheel and the D-pad only choose, E casts. While she aims, the line under the name says how to fire. The ring fills until the next cast is ready, and the spells dim when the one cast of a jump is used up.
 - **Weapons**, bottom right. Unarmed, Janah, Janahayn, drawn after Rabih's pictures. Janah and Janahayn are linked twice, because the sword is the two knives fused. A light crosses between them when she switches.
 - Every key or button is printed next to what it does, for keyboard, Xbox, PlayStation and Nintendo controllers.
-- **Phone:** the three weapons are buttons at the top right, one tap each. The three spell buttons stay as they were.
+- **Phone:** the three weapons are buttons at the top right, one tap each. The spells are under "Fire, Aim and Spell on the phone".
 - The list of controls is on the left for 25 s at the start, then H brings it back.
 - The numbers for tuning now show while the tuning panel is open. `View and time` can keep them on while playing, and can hide the HUD. Size and timing are under `HUD`.
 - The typefaces are Grenze and Grenze Gotisch (SIL Open Font License, `src/fonts/LICENSE.txt`).
@@ -557,7 +557,6 @@ Rabih asked for the bolt to charge while she runs around without aiming, and for
 - **Into the aim and out of it.** LT while she charges raises her hand to aim with the charge in it. Letting go of LT first keeps it too.
 - **How she looks** (`bear` in `src/anim/fighter.ts`). The left arm and hand are the ones from the aim, with that shoulder ahead, on top of whatever her legs and hips do. The other arm swings on with what it holds. With the two knives the left one is gone until the hand is free. The chest goes along with the throw and takes its kick.
 - **Rumble** (`src/core/rumble.ts`). A blue charge heaves about a quarter softer than before. Past full it climbs, gold comes with a jolt and shakes on without a pause, two to four times as strong as blue at its fullest, with a quick flutter. The release starts with both motors at full power and dies away over half a second, which a controller gets in ten steps because it only knows on and off. A blue one has a smaller burst. Sliders: `chargeRumble`, `goldRumble` and `burstRumble` under `pad`.
-- On the phone, holding a spell button aims, so there she charges only while aiming.
 - Checked with a simulated controller, with the strength it was told at every moment. Not yet felt on a real one.
 
 ### Targeting and the triggers
@@ -571,5 +570,17 @@ Rabih asked for a mark over whoever she would target, which turns into the lock-
 - **Quick casts** use the same light, flight, blast and sound as the aimed ones (`src/render/aim/herSpells.ts`), so they are as fast, the ember bursts as wide, and the ray is there at once. The damage is still their own: 7, 13 and 10. The old look is left only for what casters throw.
 - **Controller.** RT shoots what she aims, and without aiming it is a quick cast like a tap on LT, or charges a bolt while it is held. It never strikes. Both triggers at once aim and fire, whichever comes first. Y still casts. LB is a second button for roll and slide again, so the thumb can stay on the right stick. With nobody near, the click on the right stick turns the camera to where she looks.
 - **Bare hands** can lock on now. She keeps running freely there instead of circling, because her run is the attack.
-- Keyboard and phone keep their buttons, and everything else is the same there.
+- The keyboard keeps its buttons.
 - The new rules are in `tests/aim.test.ts`, `tests/pad.test.ts`, `tests/fight.test.ts` and `tests/camera.test.ts`. In the browser, with a simulated controller, the crosshair was 0 to 2 pixels off a target she ran past. Not yet tried with a real one.
+
+### Fire, Aim and Spell on the phone
+
+Rabih asked for phone controls that fit the way she casts now: a button to aim, one to fire, and one for the spells, where a tap goes to the next one, and holding it opens a selector to flick in. Until then each spell had its own button, and that one button had to choose, cast and aim.
+
+- **Fire** wears the spell she has. A press casts it, quickly or at the crosshair, and holding it charges a bolt, aiming or not, as RT does. The ring fills with the charge and turns to gold. A thumb that holds it can drag to aim.
+- **Aim** starts with a tap and ends with the next one, so the thumb is free to look and to fire. It answers at once, because it has no quick cast to wait for (`aimHeld` in `src/sim/intent.ts`). A strike, a guard, a slide or a roll ends it as well.
+- **Spell** shows what a tap brings, inside the two chasing blades from Peak Fowler. Held for 0.22 s it opens the three spells around the thumb, left, up and right as on the D-pad (`src/render/spellFlick.ts`). A flick picks one when the thumb leaves the glass, also before anything has opened. The middle, or down, keeps the one she has. This is the only button that does not turn the camera.
+- **Strike** stays Strike while she aims. It got a shape of its own, a red stone between two blades, because Fire took over the round one that Peak Fowler casts with. The lock button has the mark that appears over a target.
+- Guard and the lock button moved to the left of Strike.
+- New sliders under `touch`: `open` and `flick`.
+- The rules are in `tests/touch.test.ts`. Pressed in a browser with simulated fingers on phones held sideways and upright. Not yet tried on a real one.

@@ -40,7 +40,7 @@ export class Aiming {
   on = false;
   /** Seconds since she raised her hand. */
   time = 0;
-  /** Seconds the cast button has been down. */
+  /** Seconds the cast button has been down. The button that only aims counts as held from the start. */
   pressed = 0;
   /** 0 to 1, and how far she has gone past that. At 1 the bolt is gold. */
   charge = 0;
@@ -93,20 +93,21 @@ export class Aiming {
   tick(c: Character, free: boolean, casts: boolean, dt: number): void {
     const { intent } = c;
     const was = this.on;
-    this.pressed = intent.castHeld ? this.pressed + dt : 0;
+    this.pressed = intent.aimHeld ? Math.max(C.aim.hold, this.pressed + dt) : intent.castHeld ? this.pressed + dt : 0;
     this.cooldown = Math.max(0, this.cooldown - dt);
     if (!intent.attackHeld) this.stale = false;
     // Both buttons say it clearly, whichever of them came first, so nobody has to wait.
     this.fired = intent.fire ? 0 : this.fired + dt;
     const carried = this.carries;
-    const both = carried || intent.attack || intent.fire || (intent.fireHeld && this.fired < C.aim.hold && c.fight.cast?.released === false);
+    const both = carried || intent.attack || intent.fire || (intent.aimHeld && casts) || (intent.fireHeld && this.fired < C.aim.hold && c.fight.cast?.released === false);
     this.on = free && this.pressed > 0 && (was || this.pressed >= C.aim.hold || both);
     if (this.on !== was) c.events.push({ type: 'aim', on: this.on });
     if (!intent.fireHeld) this.old = false;
     else if (!was && !both) this.old = true;
     if (!this.on) {
       if (was) {
-        this.stale = intent.attackHeld;
+        // A press that comes with the end of it is a strike.
+        this.stale = intent.attackHeld && !intent.attack;
         // A bolt that she still holds on to stays with her.
         const { charge, over } = this;
         this.lower();

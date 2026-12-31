@@ -114,10 +114,99 @@ describe('the right thumb', () => {
   });
 });
 
+describe('the spell button', () => {
+  /** Lands on it, moves by this much in two steps, and stays for this long. */
+  const press = (t: Touch, dx = 0, dy = 0, seconds = 0.06) => {
+    t.down(5, 700, 200, button('spell'));
+    t.move(5, 700 + dx / 2, 200 + dy / 2);
+    t.move(5, 700 + dx, 200 + dy);
+    for (let at = 0; at < seconds - 1e-6; at += DT) t.next(DT);
+  };
+  const ASKS = ['nextSpell', 'lastSpell', 'bolt', 'ember', 'ray'] as const;
+  const asked = (t: Touch) => ASKS.filter((a) => t.hit(a));
+
+  it('brings the next spell with a tap, when the thumb leaves', () => {
+    const t = new Touch();
+    press(t, 4, -5);
+    expect(t.choice).toMatchObject({ open: false, at: -1 });
+    expect(asked(t)).toEqual([]);
+    t.up(5);
+    expect(asked(t)).toEqual(['nextSpell']);
+    expect(t.choice).toBe(null);
+    t.next(DT);
+    expect(asked(t)).toEqual([]);
+  });
+
+  it.each([
+    [-40, 0, 'bolt'], [-30, 14, 'bolt'], [-30, -26, 'bolt'], [0, -40, 'ember'], [-22, -30, 'ember'], [22, -30, 'ember'], [40, 0, 'ray'], [30, 14, 'ray'], [30, -26, 'ray'],
+  ] as const)('picks with a flick by %i, %i: %s', (dx, dy, spell) => {
+    // So fast that no picture lies between down and up, and slowly out of the open selector.
+    for (const seconds of [0, 0.06, 0.6]) {
+      const t = new Touch();
+      press(t, 0, 0, seconds);
+      t.move(5, 700 + dx, 200 + dy);
+      expect(t.choice!.open).toBe(true);
+      t.up(5);
+      expect(asked(t)).toEqual([spell]);
+    }
+  });
+
+  it('opens after a hold and changes nothing when the thumb stays in the middle, comes back to it or goes down', () => {
+    const t = new Touch();
+    press(t, 0, 0, C.touch.open + 0.05);
+    expect(t.choice).toMatchObject({ open: true, at: -1 });
+    t.up(5);
+    expect(asked(t)).toEqual([]);
+    press(t, -40, 0);
+    expect(t.choice!.at).toBe(0);
+    // It does not flicker at the edge.
+    t.move(5, 700 - C.touch.flick + 3, 200);
+    expect(t.choice!.at).toBe(0);
+    t.move(5, 698, 200);
+    expect(t.choice!.at).toBe(-1);
+    t.up(5);
+    expect(asked(t)).toEqual([]);
+    press(t, 3, 50);
+    t.up(5);
+    expect(asked(t)).toEqual([]);
+  });
+
+  it('changes its mind while the thumb is down', () => {
+    const t = new Touch();
+    press(t, -40, 0, 0.4);
+    t.move(5, 740, 205);
+    t.up(5);
+    expect(asked(t)).toEqual(['ray']);
+  });
+
+  it('keeps the camera still, and picks nothing when the phone takes the finger away', () => {
+    const t = new Touch();
+    press(t, -60, -10);
+    expect(t.drag()).toEqual({ x: 0, y: 0 });
+    t.up(5, true);
+    expect([asked(t), t.choice]).toEqual([[], null]);
+    press(t);
+    t.release();
+    expect([asked(t), t.choice, t.count]).toEqual([[], null, 0]);
+  });
+
+  it('belongs to one finger', () => {
+    const t = new Touch();
+    press(t, -40, 0);
+    t.down(6, 702, 202, button('spell'));
+    t.move(6, 760, 202);
+    t.up(6);
+    expect([asked(t), t.choice!.at]).toEqual([[], 0]);
+    t.up(5);
+    expect(asked(t)).toEqual(['bolt']);
+  });
+});
+
 describe('thumbs in her hands', () => {
   /** Two thumbs on a phone. */
   function phone() {
     const { input, play } = hands();
+    input.device = 'touch';
     const s = Sim.flat().place(0, 0, 0);
     const t = input.touch;
     const tap = (on: Action, seconds = 0.06) => {
@@ -201,5 +290,142 @@ describe('thumbs in her hands', () => {
     t.up(2);
     play(s, 0.5);
     expect(input.lookIdle).toBeGreaterThan(0.4);
+  });
+
+  it('aims with a tap, at once, until the next one', () => {
+    const { input, s, tap, play } = phone();
+    tap('aim', DT);
+    expect(s.c.fight.aiming.on).toBe(true);
+    expect(input.aims).toBe(true);
+    play(s, 1);
+    expect(s.c.fight.aiming.on).toBe(true);
+    tap('aim');
+    expect([s.c.fight.aiming.on, input.aims]).toEqual([false, false]);
+    play(s, 0.5);
+    // The button only aims. It never throws anything.
+    expect([...s.all('cast'), ...s.all('fire')]).toHaveLength(0);
+  });
+
+  it('aims for as long after a thumb that stayed on the button, and turns the camera with it', () => {
+    const { input, s, t, play } = phone();
+    t.down(9, 700, 200, button('aim'));
+    play(s, 0.5);
+    t.move(9, 720, 200);
+    t.move(9, 760, 200);
+    play(s, DT);
+    expect(input.yaw).toBeLessThan(-0.05);
+    t.up(9);
+    play(s, 0.3);
+    expect(s.c.fight.aiming.on).toBe(true);
+  });
+
+  it('fires with its own button: quickly without aiming, and what the crosshair is on while she aims', () => {
+    const { s, tap, play } = phone();
+    tap('fire');
+    play(s, 0.5);
+    expect(s.all('shot').map((e) => e.shot.magic!.aimed)).toEqual([false]);
+    tap('aim');
+    play(s, 0.2);
+    tap('fire');
+    play(s, 0.2);
+    expect(s.all('fire').map((e) => [e.spell, e.aimed])).toEqual([['bolt', false], ['bolt', true]]);
+    expect(s.all('strike')).toHaveLength(0);
+  });
+
+  it('charges a bolt while Fire is held, on the run and while she aims, also when the thumb turns the camera from it', () => {
+    for (const aims of [false, true]) {
+      const { input, s, t, tap, play } = phone();
+      if (aims) tap('aim');
+      push(t, 1);
+      play(s, 0.3);
+      t.down(9, 700, 200, button('fire'));
+      play(s, 0.5);
+      expect(s.c.fight.aiming.charge, `aims ${aims}`).toBeGreaterThan(0.1);
+      t.move(9, 720, 200);
+      t.move(9, 740, 200);
+      play(s, 1.5);
+      expect(input.yaw).toBeLessThan(-0.02);
+      t.up(9);
+      play(s, 0.1);
+      const shots = s.all('fire');
+      expect(shots.at(-1), `aims ${aims}`).toMatchObject({ spell: 'bolt', charge: 1, gold: true, aimed: aims });
+    }
+  });
+
+  it('does not swallow a quick cast that has just begun when she starts to aim', () => {
+    const { s, tap, play } = phone();
+    tap('fire', DT);
+    play(s, DT);
+    tap('aim', DT);
+    play(s, 0.6);
+    expect(s.all('shot')).toHaveLength(1);
+    expect(s.c.fight.aiming.on).toBe(true);
+  });
+
+  it('goes to the next spell and picks one, with and without aiming, and casts none of them', () => {
+    const { s, t, tap, play } = phone();
+    const { fight } = s.c;
+    const pick = (dx: number, dy: number) => {
+      t.down(9, 700, 200, button('spell'));
+      play(s, 0.4);
+      t.move(9, 700 + dx, 200 + dy);
+      play(s, DT);
+      t.up(9);
+      play(s, DT * 2);
+      return fight.spell;
+    };
+    for (const aims of [false, true]) {
+      if (aims) tap('aim');
+      const seen = [0, 1, 2].map(() => {
+        tap('spell');
+        play(s, 0.1);
+        return fight.spell;
+      });
+      expect(seen).toEqual(['ember', 'ray', 'bolt']);
+      expect([pick(40, 0), pick(0, -40), pick(-40, 0), pick(0, 0)]).toEqual(['ray', 'ember', 'bolt', 'bolt']);
+      expect(fight.aiming.on).toBe(aims);
+    }
+    expect([...s.all('cast'), ...s.all('fire')]).toHaveLength(0);
+  });
+
+  it.each(['strike', 'guard', 'slide'] as const)('lowers her hand for %s, and does that at once', (action) => {
+    const { input, s, t, tap, play } = phone();
+    tap('aim');
+    play(s, 0.3);
+    t.down(9, 700, 200, button(action));
+    play(s, 0.1);
+    expect([input.aims, s.c.fight.aiming.on]).toEqual([false, false]);
+    if (action === 'strike') expect(s.all('strike')).toHaveLength(1);
+    if (action === 'guard') expect(s.c.state).toBe('guard');
+    t.up(9);
+    play(s, 1.5);
+    expect(s.c.fight.aiming.on).toBe(false);
+    expect(s.all('fire')).toHaveLength(0);
+  });
+
+  it('winds up for a heavy strike out of the aim, and charges no bolt with that button', () => {
+    const { s, t, tap, play } = phone();
+    tap('aim');
+    play(s, 0.3);
+    t.down(9, 700, 200, button('strike'));
+    play(s, 1.2);
+    expect(s.c.state).toBe('charge');
+    expect(s.c.fight.aiming.charge).toBe(0);
+  });
+
+  it('stops aiming when the player goes on with keys or a controller, and after a fall', () => {
+    const { input, s, tap, play } = phone();
+    tap('aim');
+    play(s, 0.3);
+    input.device = 'pad';
+    play(s, 0.1);
+    expect(s.c.fight.aiming.on).toBe(false);
+    input.device = 'touch';
+    play(s, 0.1);
+    expect(s.c.fight.aiming.on).toBe(false);
+    tap('aim');
+    input.rest();
+    play(s, 0.1);
+    expect(s.c.fight.aiming.on).toBe(false);
   });
 });

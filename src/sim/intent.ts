@@ -19,6 +19,8 @@ export class Intent {
   cast = false;
   /** Held on, she aims by hand. */
   castHeld = false;
+  /** She aims for as long as this is on, at once. For a button that does nothing else. */
+  aimHeld = false;
   /** Chooses this spell: 1 bolt, 2 ember, 3 ray, 0 none. */
   spell = 0;
   /** Turns to the next spell, 1, or the one before, -1. */

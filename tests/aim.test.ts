@@ -1,7 +1,6 @@
 import { Vector3 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { C, resetConfig } from '../src/config';
-import type { Action } from '../src/core/actions';
 import { TICK } from '../src/core/loop';
 import type { SpellKind } from '../src/sim/combat/shots';
 import { SPELLS } from '../src/sim/combat/shots';
@@ -482,41 +481,6 @@ describe('the buttons for it', () => {
     pad.let(10);
     play(0.8);
     expect(s.c.sprinting).toBe(true);
-  });
-
-  it('casts with a tap on a spell of the phone and goes on aiming after a hold', () => {
-    const h = hands();
-    const s = Sim.flat().place(0, 0, 0);
-    const down = (id: number, on: Action) => h.input.touch.down(id, 700, 300, { on, left: false, ring: 60, width: 844, height: 390 });
-    const tap = (on: Action) => {
-      down(2, on);
-      h.play(s, 0.05);
-      h.input.touch.up(2);
-      h.play(s, 0.1);
-    };
-    tap('ember');
-    h.play(s, 0.5);
-    expect(s.all('shot').map((e) => [e.shot.kind, e.shot.magic!.aimed])).toEqual([['ember', false]]);
-    down(1, 'bolt');
-    h.play(s, 0.4);
-    h.input.touch.up(1);
-    h.play(s, 0.3);
-    expect(s.c.fight.aiming.on).toBe(true);
-    tap('strike');
-    expect(s.all('fire').map((e) => e.spell)).toEqual(['ember', 'bolt']);
-    // Another one only changes the spell.
-    tap('ray');
-    expect([s.c.fight.aiming.on, s.c.fight.spell]).toEqual([true, 'ray']);
-    h.play(s, 0.2);
-    tap('strike');
-    expect(s.all('fire').map((e) => e.spell)).toEqual(['ember', 'bolt', 'ray']);
-    // The lit one ends it, and casts nothing. Even when the thumb stays on it.
-    down(1, 'ray');
-    h.play(s, 0.5);
-    h.input.touch.up(1);
-    h.play(s, 0.3);
-    expect(s.c.fight.aiming.on).toBe(false);
-    expect(s.all('cast')).toHaveLength(2);
   });
 });
 

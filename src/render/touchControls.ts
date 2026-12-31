@@ -7,7 +7,8 @@ import type { Character } from '../sim/character';
 import { SPELLS } from '../sim/combat/shots';
 import { ORDER, drawWeapon } from './hud/weapons';
 import { svg } from './svg';
-import { type Art, type Button, KNOB, LOOKS, type Look, NAMES, RING, SIGNS } from './touchArt';
+import { Selector } from './spellFlick';
+import { type Art, type Button, KNOB, LOOKS, type Look, NAMES, RING, SIGNS, SPELL_TINTS } from './touchArt';
 
 /** The middle of a button counted from the lower right corner, and its size, on a phone 390 pixels high. */
 interface Spot {
@@ -16,16 +17,17 @@ interface Spot {
   size: number;
 }
 
-// Jump, strike and slide touch each other, so the thumb gets from one to the next without looking.
+// Jump, strike and slide touch each other, so the thumb gets from one to the next without looking. What her left hand
+// does is above them, and guard and lock stand to the left, because they come and go.
 const SPOTS: Readonly<Record<Button, Spot>> = {
   jump: { x: 82, y: 84, size: 104 },
   strike: { x: 176, y: 150, size: 86 },
   slide: { x: 200, y: 54, size: 76 },
-  guard: { x: 74, y: 204, size: 62 },
-  lock: { x: 152, y: 238, size: 56 },
-  bolt: { x: 290, y: 46, size: 50 },
-  ember: { x: 286, y: 110, size: 50 },
-  ray: { x: 262, y: 170, size: 50 },
+  fire: { x: 66, y: 194, size: 82 },
+  aim: { x: 60, y: 274, size: 58 },
+  spell: { x: 152, y: 236, size: 62 },
+  guard: { x: 262, y: 108, size: 60 },
+  lock: { x: 252, y: 182, size: 56 },
   hands: { x: 174, y: -38, size: 60 },
   daggers: { x: 107, y: -38, size: 60 },
   sword: { x: 40, y: -38, size: 60 },
@@ -69,7 +71,7 @@ export class TouchControls {
   private readonly knob: HTMLElement;
   private readonly buttons = new Map<Button, HTMLElement>();
   private readonly signs = new Map<Button, SVGElement>();
-  private readonly charge: SVGElement;
+  private readonly selector: Selector;
   private readonly gate: HTMLElement;
   private readonly presses = new Map<Button, number>();
   /** Fingers on the small buttons. */
@@ -89,6 +91,7 @@ export class TouchControls {
     layer.innerHTML = `<svg class="paints" aria-hidden="true">
       <linearGradient id="gold" x2=".4" y2="1"><stop stop-color="#fff0bf"/><stop offset=".45" stop-color="#d3a24f"/><stop offset="1" stop-color="#7a4c1c"/></linearGradient>
       <linearGradient id="plume" x2="0" y2="1"><stop stop-color="#dfe9ff"/><stop offset="1" stop-color="#5a7fee"/></linearGradient>
+      <linearGradient id="steel" x2=".3" y2="1"><stop stop-color="#f4f7ff"/><stop offset="1" stop-color="#8391b4"/></linearGradient>
     </svg>`;
     parent.append(layer);
 
@@ -110,7 +113,7 @@ export class TouchControls {
         svg('path', { class: 'track', d: look.ring }, image);
         svg('path', { class: 'ring', d: look.ring, pathLength: '1' }, image);
       }
-      this.signs.set(name, svg('path', { class: 'sign', 'fill-rule': 'evenodd', transform: `scale(${name === 'jump' ? 1.9 : 1.85})` }, image));
+      this.signs.set(name, svg('path', { class: 'sign', 'fill-rule': 'evenodd', transform: `scale(${name === 'jump' ? 1.9 : name === 'spell' ? 1.6 : 1.85})` }, image));
       el('span', 'name', button);
       this.buttons.set(name, button);
       if (name in SIGNS) this.sign(name, name as keyof typeof SIGNS);
@@ -120,7 +123,9 @@ export class TouchControls {
       image.querySelector('.sign')!.remove();
       drawWeapon(arms, svg('g', { transform: 'scale(1.35)' }, image));
     }
-    this.charge = this.buttons.get('strike')!.querySelector<SVGElement>('.ring')!;
+    // Last, because it opens over the other buttons.
+    this.selector = new Selector(layer);
+    this.place(this.selector.el, SPOTS.spell);
 
     const tools = el('div', 'tools', layer);
     for (const tool of TOOLS) {
@@ -207,7 +212,7 @@ export class TouchControls {
       if (e.pointerType === 'mouse') return;
       // Touches are kept from the browser, so nobody else gives the game the keyboard of a tablet.
       if (done && ours(e) && !document.hasFocus()) document.querySelector<HTMLElement>('#view')?.focus({ preventScroll: true });
-      input.touch.up(e.pointerId);
+      input.touch.up(e.pointerId, !done);
       const tool = this.tools.get(e.pointerId);
       if (!tool) return;
       this.tools.delete(e.pointerId);
@@ -275,21 +280,34 @@ export class TouchControls {
     this.set('fight', String(armed && near), () => this.layer.classList.toggle('fight', armed && near));
     this.set('near', String(near), () => this.layer.classList.toggle('near', near));
     this.set('locked', String(locked), () => this.layer.classList.toggle('locked', locked));
-    const { aiming, spell } = fight;
-    this.set('aiming', String(aiming.on), () => this.layer.classList.toggle('aiming', aiming.on));
+    const { aiming, spell, cast } = fight;
+    const { aims } = this.input;
+    this.set('aim', String(aims), () => this.buttons.get('aim')!.classList.toggle('raised', aims));
     this.set('gold', String(aiming.over >= 1), () => this.layer.classList.toggle('golden', aiming.over >= 1));
-    for (const s of SPELLS) this.set(`raised ${s}`, String(aiming.on && spell === s), () => this.buttons.get(s)!.classList.toggle('raised', aiming.on && spell === s));
-    // The large button fires while she aims, and the lit one of the three puts her hand down.
-    if (aiming.on) this.sign('strike', spell, 'Fire');
-    else this.sign('strike', fight.arms);
+    this.sign('strike', fight.arms);
+    // One shows what she fires, the other what a tap brings.
+    const after = SPELLS[(SPELLS.indexOf(spell) + 1) % SPELLS.length];
+    for (const [button, shown] of [['fire', spell], ['spell', after]] as const) {
+      this.sign(button, shown);
+      this.set(`tint ${button}`, shown, () => this.buttons.get(button)!.style.setProperty('--tint', SPELL_TINTS[shown]));
+    }
+    this.selector.update(touch.choice, spell);
     if (locked && armed && !aiming.on) this.sign('slide', 'hop', 'Dodge');
     else this.sign('slide', 'slide');
     for (const arms of ORDER) this.set(`arms ${arms}`, String(fight.arms === arms), () => this.buttons.get(arms)!.classList.toggle('current', fight.arms === arms));
-    const wound = player.state === 'charge' ? fight.charge : !aiming.on ? 0 : spell === 'bolt' ? aiming.charge : aiming.cooldown > 0 ? 1 - aiming.cooldown / aiming.pause : 0;
-    this.set('charge', wound.toFixed(2), () => {
-      this.charge.style.strokeDasharray = `${wound.toFixed(3)} 2`;
+    this.fill('strike', player.state === 'charge' ? fight.charge : 0);
+    // A bolt charges, the other two take a moment until the next one.
+    const waits = spell !== 'bolt' && aiming.on && aiming.cooldown > 0 ? 1 - aiming.cooldown / aiming.pause : cast ? Math.min(1, cast.time / C.cast.time) % 1 : 0;
+    this.fill('fire', aiming.charge > 0 ? aiming.charge : waits);
+  }
+
+  /** How far the ring around a button is filled, 0 to 1. */
+  private fill(button: Button, share: number): void {
+    this.set(`ring ${button}`, share.toFixed(2), () => {
+      const { style } = this.buttons.get(button)!.querySelector<SVGElement>('.ring')!;
+      style.strokeDasharray = `${share.toFixed(3)} 2`;
       // Some browsers draw a dot for an empty dash.
-      this.charge.style.visibility = wound > 0.01 ? 'visible' : 'hidden';
+      style.visibility = share > 0.01 ? 'visible' : 'hidden';
     });
   }
 }

@@ -337,6 +337,9 @@ body:has(.lil-gui.lil-root:not(.lil-closed)) .readout {
 #touch .plume {
   fill: url(#plume);
 }
+#touch .steel {
+  fill: url(#steel);
+}
 #touch .dark {
   fill: rgb(11 12 28 / 80%);
 }
@@ -382,17 +385,77 @@ body:has(.lil-gui.lil-root:not(.lil-closed)) .readout {
   --lit: 1;
 }
 
-/* She aims: the spell in her hand is lit, and a tap on it ends it. */
+/* She aims, and the next tap ends it. */
 #touch .button.raised {
   --lit: 1;
 }
 #touch .button.raised svg {
   opacity: 1;
-  scale: 1.14;
-  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--tint) 60%, white));
+  scale: 1.1;
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--tint) 30%, white));
 }
-#touch.golden .ring {
+#touch .fire .ring {
+  stroke: color-mix(in srgb, var(--tint) 35%, white);
+}
+#touch.golden .fire .ring {
   stroke: #ffc23d;
+}
+
+/* The three spells around the thumb that holds the spell button. */
+.selector {
+  position: absolute;
+  right: calc(var(--x) * var(--u) + var(--right));
+  bottom: calc(var(--y) * var(--u) + var(--bottom));
+  width: calc(276 * var(--u));
+  height: calc(276 * var(--u));
+  translate: 50% 50%;
+  scale: 0.55;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s 0.06s, scale 0.16s 0.06s;
+}
+.selector.open {
+  scale: 1;
+  opacity: 1;
+  transition: opacity 0.06s, scale 0.12s cubic-bezier(0.2, 1.4, 0.5, 1);
+}
+#touch .veil {
+  fill: rgb(8 9 24 / 62%);
+  stroke: rgb(211 167 95 / 55%);
+}
+#touch .arm {
+  fill: #7a6644;
+}
+#touch .arm.lit {
+  fill: #ffe3a8;
+}
+.selector .gem {
+  scale: 0.9;
+  transition: scale 0.1s;
+}
+.selector .spot:not(.picked) {
+  opacity: 0.82;
+}
+.selector .picked .gem {
+  --lit: 1;
+  scale: 1.22;
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--tint) 45%, white));
+}
+.selector .word {
+  fill: #c9d2e6;
+  font-size: 16px;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.selector .current .word {
+  fill: #ffdf9e;
+}
+.selector .picked .word {
+  fill: #fff;
+  font-size: 18px;
+}
+#touch.choosing .button {
+  opacity: 0.3;
 }
 
 /* It waits in the corner as a hint, then stays wherever the thumb last was. */
