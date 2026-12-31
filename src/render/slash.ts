@@ -62,6 +62,8 @@ export class Stroke {
   over = false;
   /** How much more it is rounded off than a cut. A flourish has no line of its own to keep to. */
   loose = 1;
+  /** The first mark that counts for the row being drawn. */
+  private near = 0;
   /** 0 to 1 since then. */
   private closed = 0;
 
@@ -117,12 +119,13 @@ export class Stroke {
       light += w * m.light;
       wide += w * m.wide;
     };
-    for (let i = 0; i < n; i++) {
-      const m = marks[i];
-      const share = 0.5 * ((i > 0 ? m.way - marks[i - 1].way : 0) + (i < n - 1 ? marks[i + 1].way - m.way : 0)) + 1e-6;
-      if (Math.abs(m.way - way) < reach) take(m, share, m.way - way, null);
-      const ahead = 2 * last.way - m.way - way;
-      if (i < n - 1 && ahead < reach) take(m, share, ahead, last);
+    const share = (i: number) => 0.5 * ((i > 0 ? marks[i].way - marks[i - 1].way : 0) + (i < n - 1 ? marks[i + 1].way - marks[i].way : 0)) + 1e-6;
+    while (this.near < n - 1 && marks[this.near].way < way - reach) this.near++;
+    for (let i = this.near; i < n && marks[i].way < way + reach; i++) take(marks[i], share(i), marks[i].way - way, null);
+    for (let i = n - 2; i >= 0; i--) {
+      const ahead = 2 * last.way - marks[i].way - way;
+      if (ahead >= reach) break;
+      take(marks[i], share(i), ahead, last);
     }
     const k = 1 / Math.max(sum, 1e-12);
     const { carry } = C.trails;
@@ -141,10 +144,11 @@ export class Stroke {
     if (marks.length < 2) return 0;
     const [first, last] = [marks[0], marks[marks.length - 1]];
     const all = last.way - first.way;
-    if (all < 0.02) return 0;
+    if (all < 0.02 || !marks.some((m) => m.light > 0.01)) return 0;
     // At the very beginning there is not enough of an arc to lean on.
     const sigma = Math.max(1e-3, Math.min(C.trails.smooth * this.loose * DEG, all / 3));
     let n = 0;
+    this.near = 0;
     // The rows stay at the same places of the way, whatever comes and goes at its ends.
     for (let way = Math.ceil(first.way / STEP) * STEP; ; way += STEP) {
       const end = way > last.way - 0.35 * STEP;

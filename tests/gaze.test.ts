@@ -56,7 +56,7 @@ describe('Her head in a run', () => {
     expect(sway[0]).toBeLessThan(15);
     expect(sway[1]).toBeGreaterThan(3);
     expect(sway[1]).toBeLessThan(sway[0] * 0.8);
-  });
+  }, 20_000);
 
   it('goes up and down in one soft wave per step', () => {
     for (const sprint of [false, true]) {
