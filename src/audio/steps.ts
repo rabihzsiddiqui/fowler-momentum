@@ -30,7 +30,7 @@ export class Footfalls {
   }
 }
 
-/** One step at a speed (m/s): soft when she only shifts her weight, hard and a little deeper in a sprint. */
+/** One step in heels at a speed (m/s): soft when she only shifts her weight, hard and a little deeper in a sprint. */
 export function step(speed: number): Cue {
   const fast = saturate((speed - C.run.speed) / Math.max(0.1, C.sprint.speed - C.run.speed));
   const volume = lerp(0.35, 1, saturate(speed / C.run.speed)) + 0.45 * fast;
