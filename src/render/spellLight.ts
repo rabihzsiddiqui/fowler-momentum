@@ -1,4 +1,4 @@
-import { type Camera, Color, Frustum, Line3, Matrix4, ShaderChunk, ShaderLib, Sphere, Vector3 } from 'three';
+import { type Camera, Color, type ColorRepresentation, Frustum, Line3, Matrix4, ShaderChunk, ShaderLib, Sphere, Vector3 } from 'three';
 import { C } from '../config';
 import { BLUR, freeAround } from '../level/solid';
 import type { CollisionWorld } from '../physics/world';
@@ -108,14 +108,14 @@ export class SpellLights {
   }
 
   /** Lights a place for this one frame. `much` scales the light. */
-  shine(at: Vector3, color: number, { strength, reach, soft }: Shine, much = 1): void {
+  shine(at: Vector3, color: ColorRepresentation, { strength, reach, soft }: Shine, much = 1): void {
     if (much <= 0.01 || C.shading.spells <= 0) return;
     const place = at.clone();
     this.steady.push({ from: place, to: place, color: new Color(color), strength: strength * much, reach, soft });
   }
 
   /** Lights a place, or everything between two, and fades. */
-  flash(from: Vector3, color: number, { strength, reach, seconds, soft }: Flash, to: Vector3 = from): void {
+  flash(from: Vector3, color: ColorRepresentation, { strength, reach, seconds, soft }: Flash, to: Vector3 = from): void {
     if (C.shading.spells <= 0) return;
     this.flashes.push({ from: from.clone(), to: to.clone(), color: new Color(color), strength, reach, soft, seconds, age: 0, on: null });
   }

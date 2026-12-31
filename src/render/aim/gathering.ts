@@ -131,9 +131,9 @@ export class Gathering {
 
   /**
    * `charge` and `over` are how much light there is, `held` how far it is in their hands instead of on its way out of them, and
-   * `from` the thing that marks its place.
+   * `from` its place in the world.
    */
-  update({ charge, over, held, from, drift, dt }: { charge: number; over: number; held: number; from: THREE.Object3D; drift: THREE.Vector3; dt: number }): void {
+  update({ charge, over, held, from, drift, dt }: { charge: number; over: number; held: number; from: THREE.Vector3; drift: THREE.Vector3; dt: number }): void {
     const strength = THREE.MathUtils.smoothstep(charge, 0.08, 0.45) * held;
     this.group.visible = strength > 0.001;
     const stage = charge < 1 ? 0 : over < 1 ? 1 : 2;
@@ -149,7 +149,7 @@ export class Gathering {
     this.flow.value = strength * (0.55 + 0.45 * charge) * (1 + pulse);
     this.drag.value.copy(drift).negate();
     const across = THREE.MathUtils.lerp(THREE.MathUtils.lerp(BALL.least, BALL.most, charge), BALL.gold, gold);
-    const { x, y, z } = this.group.worldToLocal(from.getWorldPosition(PLACE));
+    const { x, y, z } = this.group.worldToLocal(PLACE.copy(from));
     this.middle.value.set(x, y, z, across * strength * (1 + pulse * 0.45 + Math.sin(this.clock.value * 23) * 0.03 * charge));
     this.light = strength * (0.25 + 0.75 * charge + 0.4 * gold + pulse * 0.8);
   }

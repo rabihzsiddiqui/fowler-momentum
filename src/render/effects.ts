@@ -10,6 +10,7 @@ import type { Shot } from '../sim/combat/shots';
 import { diveReach } from '../sim/combat/strikes';
 import type { SimEvent } from '../sim/events';
 import type { View } from '../sim/view';
+import { AimedSpells } from './aim/aimedSpells';
 import type { Weapon } from './weapon';
 import type { Opponents } from './opponents';
 import { BLUE, GOLD, PALE } from './colors';
@@ -53,6 +54,8 @@ export class Effects {
   /** What all of it throws on the stone and on everybody around. */
   readonly lights: SpellLights;
   private readonly joining: Joining;
+  /** The spells she aims, which look as they do in Peak Fowler. */
+  private readonly aimed: AimedSpells;
   private readonly orbs = new Map<Foe, HeldOrb>();
   private readonly top = new Vector3();
   private marked: Foe | null = null;
@@ -77,7 +80,8 @@ export class Effects {
     this.trails = new Trails(animator);
     this.lights = new SpellLights(battle.world);
     this.joining = new Joining(daggers, sword, this.sparks, this.flashes, this.lights);
-    this.object.add(this.dust.object, this.sparks.object, this.spells.object, this.ward.object, this.mark.object, this.flashes.object, this.shocks.object, this.trails.object);
+    this.aimed = new AimedSpells(battle, animator, this.lights, this.sparks, this.flashes, shimmer);
+    this.object.add(this.aimed.object, this.dust.object, this.sparks.object, this.spells.object, this.ward.object, this.mark.object, this.flashes.object, this.shocks.object, this.trails.object);
   }
 
   private bone(name: StrikingBone, out: Vector3): Vector3 {
@@ -97,9 +101,11 @@ export class Effects {
       case 'hit':
         return this.hit(e);
       case 'shot':
-        return this.shot(e.shot);
+        return e.shot.aimed ? this.aimed.launch(e.shot) : this.shot(e.shot);
       case 'burst':
-        return this.burst(e.shot);
+        return e.shot.aimed ? this.aimed.land(e.shot) : this.burst(e.shot);
+      case 'ray':
+        return this.aimed.strike(e.from, e.to, e.foe !== null, e.wall);
       case 'lock':
         if (e.on) this.mark.acquire();
         return;
@@ -199,6 +205,7 @@ export class Effects {
         this.sparks.clear();
         this.dust.clear();
         this.spells.clear();
+        this.aimed.clear();
         this.lights.clear();
         this.shimmer.clear();
         this.trails.clear();
@@ -364,6 +371,7 @@ export class Effects {
       this.lights.shine(at, LIGHT[kind].halo, FLYING[kind], burns ? 0.85 + 0.15 * Math.sin(this.clock * 31) : 1);
       if (burns) this.shimmer.warm(at, 0.7, 0.03);
     }
+    this.aimed.update(view, camera, alpha, dt);
     if (player.state === 'charge') for (const d of this.weapons()) if (d) this.lights.shine(d.tip, BLUE, { strength: 16, reach: 7, soft: 1 }, fight.charge);
     if (player.state === 'guard') this.lights.shine(_a.copy(view.pos).setY(view.pos.y + 1), BLUE, { strength: 7, reach: 5, soft: 1.2 });
 

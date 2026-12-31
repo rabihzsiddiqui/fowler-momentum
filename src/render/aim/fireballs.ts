@@ -204,7 +204,7 @@ export class Fireballs {
   private clock = 0;
 
   /** `fall` is how fast it speeds up on the way down, and `joins` how many metres it takes to drift onto its true path. */
-  constructor(private fall: number, private joins: number) {
+  constructor(public fall: number, private joins: number) {
     const shape = ballShape();
     const row = (name: string, size: number) => {
       const attribute = new THREE.InstancedBufferAttribute(new Float32Array(MOST * size), size).setUsage(THREE.DynamicDrawUsage);
@@ -268,6 +268,7 @@ export class Fireballs {
     geometry.instanceCount = count;
     for (const attribute of Object.values(this.rows)) attribute.needsUpdate = true;
     material.uniforms.clock!.value = this.clock;
+    material.uniforms.fall!.value = this.fall;
   }
 
   /** Forgets everything from the last game. */
