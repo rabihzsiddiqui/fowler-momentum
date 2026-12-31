@@ -8,6 +8,12 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 7.40 (December 30, 2026, 9:52 PM)
+
+- Her back bends in parts in every jump, it used to tilt as one block with her neck and head
+- Her head keeps looking where she goes, and her arms are calmer in jumps out of a run
+- In the somersault her head leads: chin down as she tucks, through the flip, then eyes forward again
+
 ## 7.30 (December 30, 2026, 9:48 PM)
 
 - The streaks of the sword and the knives are clean arcs. They used to copy every small wobble of the blade, which looked like squiggly lines. They start with the cut, narrow to a point, stay round while she runs and look the same at every frame rate
