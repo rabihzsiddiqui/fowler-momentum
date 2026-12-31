@@ -1,4 +1,4 @@
-// Builds the sounds that Peak Fowler has no match for: node tools/bake-sounds.mjs, or only some: node tools/bake-sounds.mjs step wind
+// Builds the sounds that Peak Fowler has no match for: node tools/bake-sounds.mjs, or only some: node tools/bake-sounds.mjs swing wind
 // The workshop is Peak Fowler's own (its tools/bake-sounds.mjs), so these sit next to its recordings. Each is layered from filtered
 // noise and dull thuds. Nothing in here rings: bare tones on things that happen all the time sound like a glass being tapped.
 import { writeFileSync } from 'node:fs';
@@ -69,12 +69,6 @@ function thud(seconds, from, to, drop) {
     return Math.tanh(1.6 * Math.sin(phase * 2 * Math.PI)) * shape(t);
   });
 }
-
-/** One knock of something hard. It dies away so fast that no note is left of it, only whether it is big or small. */
-const tap = (seconds, pitch, decay) => {
-  const shape = swell(0.0004, decay);
-  return make(seconds, (t) => Math.sin(2 * Math.PI * pitch * t) * shape(t));
-};
 
 /** Blends the end of a sound into what comes before its last `hold` seconds, so that those can repeat. */
 function seamless(sound, hold, blend) {
@@ -195,21 +189,6 @@ const SOUNDS = [
       [air(0.38, 'band', pass(340 * root, 1150 * root, 380), 0.6, swell(0.11, 0.24)), 1.1],
       [air(0.32, 'band', pass(1100 * root, 3000 * root, 1300), 0.5, swell(0.115, 0.15)), 0.32],
       [air(0.36, 'low', slide(300 * root, 130), 0.6, swell(0.08, 0.26)), 1.3]);
-  }],
-  // A slim heel on stone: a dry knock with a click on top of it, then the sole comes down. Close to a public domain recording of high
-  // heels on tiles, where most of the knock lies between 250 and 1000 Hz and is gone after a few hundredths of a second.
-  ['step', 8, -51, () => {
-    const root = between(0.92, 1.08), sole = between(0.036, 0.054);
-    return echo(mix(0.4,
-      [tap(0.07, 410 * root, 0.05), 1],
-      [tap(0.06, 690 * root * between(0.96, 1.04), 0.042), 1.15],
-      [tap(0.05, 1130 * root * between(0.95, 1.05), 0.03), 0.95],
-      [tap(0.04, 1820 * root * between(0.94, 1.06), 0.018), 0.65],
-      [air(0.01, 'band', slide(2700 * root, 1700), 1.3, swell(0.0004, 0.009)), between(0.9, 1.2)],
-      [air(0.03, 'band', slide(640 * root, 420), 0.9, swell(0.0008, 0.028)), 0.9],
-      // Leather, softer and wider than the heel.
-      [air(0.022, 'band', slide(1900 * root, 1100), 0.9, swell(0.0012, 0.02)), between(0.4, 0.6), sole],
-      [air(0.035, 'band', slide(560, 330), 0.8, swell(0.0015, 0.032)), between(0.5, 0.75), sole]), 0.32, 0.45);
   }],
   // Boots that lose their hold: a rough scrape that catches and gives way.
   ['skid', 3, -46, () => {

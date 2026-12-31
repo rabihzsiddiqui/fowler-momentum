@@ -69,8 +69,8 @@ Sound starts with the first click, touch, key or controller button, because brow
 | `tests/hands.ts` | A controller and two thumbs for tests |
 | `tests/bot.ts` | Runs a whole lap with the inputs a player has |
 | `assets` | Kestrel and the README that describes her |
-| `assets/sounds` | Recordings from Peak Fowler, and those that `tools` makes in the same style |
-| `tools` | `bake-sounds.mjs` builds the sounds of this game's own, `cut-voice.mjs` cuts Kestrel's shouts out of Rabih's recordings |
+| `assets/sounds` | Recordings from Peak Fowler, and those that the scripts in `tools` make |
+| `tools` | `bake-sounds.mjs` builds the sounds of this game's own, `cut-steps.mjs` cuts her heels out of public domain recordings, `cut-voice.mjs` cuts Kestrel's shouts out of Rabih's |
 
 Each drawn frame goes through these steps in `src/anim/animator.ts`:
 
@@ -403,17 +403,17 @@ How it is built:
 
 **Made for this game**
 
-`node tools/bake-sounds.mjs` builds them, with Peak Fowler's own workshop: filtered noise and dull thuds, each saved at a set loudness.
+`node tools/bake-sounds.mjs` builds all but the steps, with Peak Fowler's own workshop: filtered noise and dull thuds, each saved at a set loudness. `node tools/cut-steps.mjs <folder with the recordings>` cuts the steps.
 
 | Sound | When |
 |---|---|
 | `swing`, `swing-sword` | Janah and Janahayn through the air. Plain wind, deeper and longer for finishers and heavies |
-| `step` | A slim heel on stone: a dry knock, then the sole. It follows her real foot contacts, on walls too, and is harder in a sprint. Landings have both heels in them, and no step right after |
+| `step` | A slim heel on stone: a sharp click, then the sole. It follows her real foot contacts, on walls too, and is harder in a sprint. Landings have both heels in them, and no step right after |
 | `skid`, `slide` | Boots lose their hold at the start of a slide and in a hard turn, then cloth over stone for as long as she slides |
 | `wind` | Silent at a run, there in a sprint, loudest in a long fall |
 | `flap` | The beat of her wings that throws her up |
 
-- **Heels**: the knock is built to match a public domain recording of high heels on tiles (USC's Red Library on archive.org), measured band by band. Everything she walks on is hard, so there is one sound for all of it.
+- **Heels**: real ones, from USC's Red Library on [archive.org](https://archive.org/details/Red_Library_Footsteps_1) (public domain, CC0). The click is a high heel, the hard tip and the weight under it are a dancer's shoes. The middle, 350 to 1300 Hz, stays 5 to 9 dB below the click: a version where it was 14 dB above sounded like an empty cardboard tube. Everything she walks on is hard, so there is one sound for all of it.
 - **Nothing rings**: Rabih heard a glass on every swing of a blade. That was a bright tone on the sword and stone chips on every hit on the brute. Both are gone.
 - **Tuning**: `Sound` has a volume for blades, footsteps, sliding and wind, and the speeds where the wind starts and is loudest.
 

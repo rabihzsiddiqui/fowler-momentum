@@ -1,5 +1,5 @@
 /**
- * The recordings in `assets/sounds`. Most come from Peak Fowler, `tools/bake-sounds.mjs` made the rest in the same style.
+ * The recordings in `assets/sounds`. Most come from Peak Fowler, the scripts in `tools` made the rest.
  * A number at the end of a name marks one of several takes.
  * They are files of their own that arrive in the background, so nobody waits for them to get into the game.
  */
