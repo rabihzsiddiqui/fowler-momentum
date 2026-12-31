@@ -127,6 +127,8 @@ class Grounded {
 /** Height of the lowest point of her body in a pose. */
 type Lowest = (keys: Float32Array) => number;
 
+const rollTime = () => Math.max(0.05, C.roll.time);
+
 /** Slides and rolls. There are two of each, and they take turns. */
 export class Low {
   private readonly slides = [new Grounded(HIP_SLIDE), new Grounded(SIDE_SLIDE)];
@@ -141,7 +143,12 @@ export class Low {
   private since = 9;
   private lean = 0;
 
-  constructor(private readonly lowest: Lowest) {}
+  /** All of them are worked out here, so the first slide of a run doesn't cost a picture. */
+  constructor(private readonly lowest: Lowest) {
+    const keys = newChannels();
+    for (const move of [...this.slides, this.up]) move.sample(0, 1, lowest, keys);
+    for (const move of this.rolls) move.sample(0, rollTime(), lowest, keys);
+  }
 
   start(kind: LowKind): void {
     this.kind = kind;
@@ -159,7 +166,7 @@ export class Low {
   /** `turning` is how fast her way bends to the left (rad/s). */
   update(speed: number, turning: number, dt: number, out: Float32Array): void {
     this.time += dt;
-    if (this.kind === 'roll') this.rolls[this.which].sample(this.time, Math.max(0.05, C.roll.time), this.lowest, out);
+    if (this.kind === 'roll') this.rolls[this.which].sample(this.time, rollTime(), this.lowest, out);
     else {
       this.slides[this.which].sample(this.time, 1, this.lowest, out);
       this.lean += (clamp(turning * speed * 1.1, -1, 1) * C.low.lean - this.lean) * damp(0.12, dt);
@@ -191,7 +198,7 @@ export class Low {
     let long = Math.max(0.02, C.low.rise);
     if (this.kind === 'roll') {
       // The rest of the same curve, so nobody can see where the roll ends.
-      const unit = Math.max(0.05, C.roll.time);
+      const unit = rollTime();
       this.time += dt;
       this.rolls[this.which].sample(this.time, unit, this.lowest, out);
       long = 0.5 * unit;

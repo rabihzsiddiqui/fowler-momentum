@@ -8,6 +8,13 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 6.94 (December 30, 2026, 5:48 PM)
+
+- Both slides are redrawn as one calm, long line: on the hip with a hand on the stone, and side on with one leg reaching ahead
+- Both rolls go around on one smooth curve. Her hips no longer bounce when hand, shoulder and hip take turns on the ground
+- Getting up from a slide takes its time, and her blades stay out of the stone in slides and rolls
+- Second jump: held, it flows into the landing. Tapped, her back bends and follows through
+
 ## 6.93 (December 30, 2026, 5:28 PM)
 
 - Two new slides that take turns: on the hip with one leg out in front, and on both knees leaning far back

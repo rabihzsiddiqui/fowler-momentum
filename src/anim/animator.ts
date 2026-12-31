@@ -660,6 +660,11 @@ export class Animator {
       (this.prone ? RISE_FRONT : RISE_BACK).sample(view.time / C.kestrel.rise, this.keys);
     }
     this.poser.write(this.keys, out);
+    if ((this.source === 'slide' || this.source === 'roll') && c.fight.arms !== 'hands') {
+      // Her blades lie along the ground instead of standing in it.
+      this.model.solve(out);
+      this.poser.aimBlades(this.keys, out, this.model, this.fighter.grips);
+    }
     if (this.side === 1) this.pose.copy(out);
     else this.pose.mirrorFrom(out, this.sk);
   }

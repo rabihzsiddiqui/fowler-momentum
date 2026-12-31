@@ -284,8 +284,10 @@ Each attack was looked at again picture by picture by somebody who had not drawn
 
 **Slides and rolls**
 
-- Two of each that take turns (`src/anim/low.ts`, keys in `src/anim/lowMoves.ts`): a shoulder roll and a dive roll, a slide on the hip and one on both knees.
-- They run on the springs of the fight, and the sliders under `low` set how much she leans into a curve and moves in a long slide, how high the dive goes and how long getting up reaches into the run.
+- Two of each that take turns (`src/anim/low.ts`, keys in `src/anim/lowMoves.ts`): a shoulder roll and a dive roll, a slide on the hip and one side on with a leg reaching ahead.
+- They are curves through the key poses whose speed and acceleration never jump. The keys of a strike rest at every turning point, which is right for a blow and makes a roll look like a row of held poses.
+- How high her hips are is worked out once while the game loads, from the lowest point of her outline at each moment, and then rounded off. Taken picture by picture, that height threw her hips up and down by up to 40 cm as hand, shoulder and hip took turns on the ground.
+- The sliders under `low`: how much she leans into a curve, how much she moves in a long slide, how high the dive goes, how much the way of her hips is rounded off, and how long getting up reaches into the run.
 - She gets up over one foot and takes the first step with the other. The cape is back behind her as soon as she sits up. Before, one half of it could hang in front of her after a roll.
 
 ### Graphics like Peak Fowler
