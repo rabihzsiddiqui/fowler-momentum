@@ -8,6 +8,10 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 10.20 (December 31, 2026, 3:27 PM)
+
+- New phone buttons: Fire (hold it to charge a bolt, aiming or not), Aim (tap on, tap off) and Spell (tap for the next one, hold and flick to pick). They replace Bolt, Ember and Ray
+
 ## 10.10 (December 31, 2026, 3:20 PM)
 
 - She goes over low walls and fences, and onto low blocks, at full speed and without the judder
