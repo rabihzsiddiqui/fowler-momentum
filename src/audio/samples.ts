@@ -19,6 +19,8 @@ export const SOUNDS = [
   'jump', 'land', 'ram', 'bird', 'flap', 'step', 'skid', 'slide', 'wind',
   // Choices and the sealed gate
   'switch', 'start',
+  // Janah and Janahayn
+  'join', 'part',
   // Her voice
   'voice-jump', 'voice-vault', 'voice-climb', 'voice-leap', 'voice-land', 'voice-quick', 'voice-kick', 'voice-power', 'voice-strain', 'voice-cast', 'voice-overcast', 'voice-light', 'voice-heavy', 'voice-death',
 ] as const;

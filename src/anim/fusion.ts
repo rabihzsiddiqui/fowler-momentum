@@ -1,5 +1,6 @@
 import { C } from '../config';
 import { smoothstep } from '../core/math';
+import type { StateId } from '../sim/character';
 import type { Arms } from '../sim/combat/strikes';
 
 /** Where the two daggers meet and become one, on the way from 0 to 1. */
@@ -8,6 +9,11 @@ export const MEET = 0.5;
 export const SETTLED = 1.5;
 /** Key time at which the sword parts. That is sooner than its way back would be, so that she can throw her arms open. */
 const PART = 0.4;
+/** What she does in these states needs the weapon now, and it changes this many times as fast. */
+export const AT_ONCE: ReadonlySet<StateId> = new Set<StateId>(['strike', 'rush', 'charge', 'dive', 'guard', 'dodge']);
+export const HURRY = 8;
+/** Seconds from the switch until the two daggers touch, or the sword parts. */
+export const touch = (joins: boolean) => Math.max(0.05, C.weapons.fuse) * (joins ? MEET : PART);
 
 /** The two daggers become the sword, and the sword parts into the two daggers again. */
 export class Fusion {
@@ -31,7 +37,7 @@ export class Fusion {
       this.joins = goal === 1;
       this.time = this.joins ? this.at : this.at > MEET ? ((1 - this.at) / (1 - MEET)) * PART : 1 - (this.at / MEET) * (1 - PART);
     }
-    this.time = Math.min(SETTLED, this.time + (dt / Math.max(0.05, C.weapons.fuse)) * (hurry ? 8 : 1));
+    this.time = Math.min(SETTLED, this.time + (dt / Math.max(0.05, C.weapons.fuse)) * (hurry ? HURRY : 1));
     if (this.at !== goal) {
       const t = Math.min(1, this.time);
       this.at = this.joins ? t : t < PART ? 1 - (t / PART) * (1 - MEET) : MEET * (1 - (t - PART) / (1 - PART));

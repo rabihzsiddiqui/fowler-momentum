@@ -85,6 +85,14 @@ describe('what plays when', () => {
     C.wings.open += 0.1;
     expect(beat().delay! - before).toBeCloseTo(0.1, 5);
   });
+
+  it('draws a blade with a click and air, and leaves daggers and sword becoming one to the recording of it', () => {
+    const style = (arms: 'hands' | 'daggers' | 'sword', from: 'hands' | 'daggers' | 'sword') => names({ type: 'style', arms, from });
+    expect(style('daggers', 'hands')).toEqual(['switch', 'swing']);
+    expect(style('sword', 'hands')).toEqual(['switch', 'swing-sword']);
+    expect(style('hands', 'sword')).toEqual(['switch']);
+    expect(style('sword', 'daggers')).toEqual([]);
+  });
 });
 
 describe('how she moves', () => {

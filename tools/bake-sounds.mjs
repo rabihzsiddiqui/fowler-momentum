@@ -169,6 +169,10 @@ function save(name, sound, target) {
 const LOOPS = new Set(['slide', 'wind']);
 /** Cuts a loop of `hold` seconds out of a sound that is `blend` longer. */
 const loop = (sound, hold, blend) => seamless(sound, hold, blend).slice(Math.round(blend * RATE));
+/** Louder and louder up to `at`, then gone within `off` seconds. Above 1, `bend` keeps it low for longer. */
+const gather = (at, off, bend) => (t) => (t < at ? (t / at) ** bend : 10 ** ((-3 * (t - at)) / off));
+/** Feathers sliding over each other: a flutter of `from` beats a second that gets to `to` after `seconds`. */
+const flutter = (from, to, seconds) => (t) => 0.625 - 0.375 * Math.cos(2 * Math.PI * (from * t + ((to - from) * t * t) / (2 * seconds)));
 /** Up to the middle and back down, as something that comes past does. */
 const pass = (low, high, back) => (u) => (u < 0.45 ? low * (high / low) ** (u / 0.45) : high * (back / high) ** ((u - 0.45) / 0.55));
 
@@ -189,6 +193,30 @@ const SOUNDS = [
       [air(0.38, 'band', pass(340 * root, 1150 * root, 380), 0.6, swell(0.11, 0.24)), 1.1],
       [air(0.32, 'band', pass(1100 * root, 3000 * root, 1300), 0.5, swell(0.115, 0.15)), 0.32],
       [air(0.36, 'low', slide(300 * root, 130), 0.6, swell(0.08, 0.26)), 1.3]);
+  }],
+  // Janah becomes Janahayn, "two wings": feathers rush in from both sides, one soft, deep beat where the blades meet, and the long blade
+  // takes the air along. No metal in it, because a clang is what Rabih did not like. `TOUCH` in src/audio/sound.ts is when they meet.
+  ['join', 2, -43, () => {
+    const root = between(0.95, 1.05), meet = 0.36, near = flutter(9, 26, meet), far = flutter(7, 23, meet), rush = gather(meet, 0.1, 1.7);
+    return echo(mix(1.1,
+      [air(0.5, 'band', slide(480 * root, 1700 * root), 0.6, (t) => rush(t) * near(t)), 1.1],
+      [air(0.5, 'band', slide(900 * root, 3000 * root), 0.55, (t) => rush(t) * far(t)), 0.4],
+      [air(0.5, 'low', slide(200, 420), 0.6, rush), 0.9],
+      [thud(0.3, 105 * root, 46, 0.035), 1.25, meet - 0.004],
+      [air(0.24, 'low', slide(900 * root, 170), 0.65, swell(0.006, 0.2)), 2.2, meet - 0.004],
+      [air(0.42, 'band', pass(420 * root, 1250 * root, 420), 0.6, swell(0.17, 0.26)), 0.95, meet + 0.1],
+      [air(0.36, 'band', pass(1200 * root, 3000 * root, 1300), 0.5, swell(0.18, 0.16)), 0.2, meet + 0.1]), 0.16, 0.45);
+  }],
+  // And back: a short breath, a lighter beat, and the feathers scatter to both sides.
+  ['part', 2, -48, () => {
+    const root = between(0.95, 1.05), meet = 0.2, feathers = flutter(24, 8, 0.45), breath = gather(meet, 0.06, 1.6);
+    return echo(mix(0.95,
+      [air(0.3, 'low', slide(260, 620), 0.6, breath), 0.9],
+      [air(0.3, 'band', slide(600 * root, 1500 * root), 0.6, breath), 0.5],
+      [thud(0.18, 130 * root, 62, 0.025), 0.8, meet - 0.004],
+      [air(0.18, 'low', slide(1100 * root, 260), 0.65, swell(0.005, 0.15)), 1.7, meet - 0.004],
+      [air(0.5, 'band', slide(2100 * root, 620 * root), 0.6, (t) => swell(0.02, 0.45)(t) * feathers(t)), 1.1, meet],
+      [air(0.5, 'band', slide(3400 * root, 1300 * root), 0.55, (t) => swell(0.03, 0.4)(t) * feathers(t + 0.02)), 0.35, meet + 0.01]), 0.16, 0.4);
   }],
   // Boots that lose their hold: a rough scrape that catches and gives way.
   ['skid', 3, -46, () => {
