@@ -8,6 +8,11 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 7.50 (December 31, 2026, 12:04 AM)
+
+- Three jumps of their own: a simple one off both feet when she stands, a bound out of her stride in a run, and a long leap that leans forward in a sprint. Pose and lean follow her real speed, in the air too
+- Her arms swing in a jump as they do in her run, and her neck stays calm
+
 ## 7.40 (December 30, 2026, 9:52 PM)
 
 - Her back bends in parts in every jump, it used to tilt as one block with her neck and head

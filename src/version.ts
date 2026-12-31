@@ -1,2 +1,2 @@
 /** Shown in the corner of the game. The rule for raising it, and what came with each version, is in CHANGELOG.md. */
-export const VERSION = '7.40';
+export const VERSION = '7.50';
