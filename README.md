@@ -402,7 +402,8 @@ The rendering look of Peak Fowler, brought over to the citadel. Nothing she can 
 The gilding, type and spells of Peak Fowler, laid out for a game seen from behind.
 
 - **Health**, top left. A straight gilded bar next to Peak Fowler's silhouette of Kestrel. What a blow took stays pale for a moment. Below 30% the gem turns red and the bar pulses.
-- **Spells**, bottom left, laid out like the inputs: on the keyboard 1, 2 and 3 in a row, on a controller around a D-pad. 1, 2, 3, the mouse wheel and the D-pad only choose, E casts. While she aims, the line under the name says how to fire. The ring fills until the next cast is ready, and the spells dim when the one cast of a jump is used up.
+- **Spells**, bottom left, laid out like the inputs: on the keyboard 1, 2 and 3 in a row, on a controller around a D-pad, smaller there and with a gap all round. 1, 2, 3, the mouse wheel and the D-pad only choose, E casts. The ring empties as a spell leaves her hand and fills until the next one is ready, and the spells dim when the one cast of a jump is used up.
+- **The bolt in the HUD** follows the one in her hand (`src/render/hud/spellState.ts`), aiming or not. The ring fills and glows with the charge, gold runs over it past full, and then all of it turns to gold. A ring of light flies off as it leaves, further the more was in it. During a roll or a slide the charge fades, because it waits. The line under the name says which button does what, or `Charging`, `On hold` and `Gold, let go`.
 - **Weapons**, bottom right. Unarmed, Janah, Janahayn, drawn after Rabih's pictures. Janah and Janahayn are linked twice, because the sword is the two knives fused. A light crosses between them when she switches.
 - Every key or button is printed next to what it does, for keyboard, Xbox, PlayStation and Nintendo controllers.
 - **Phone:** the three weapons are buttons at the top right, one tap each. The three spell buttons stay as they were.
