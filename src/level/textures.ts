@@ -51,16 +51,14 @@ function inWorker(kind: ReliefKind): Promise<Relief> {
   });
 }
 
-/** All surfaces of the citadel, made on the spot and all at the same time. */
-export async function loadSkins(): Promise<Skins> {
+/** All surfaces of the maps, made on the spot and all at the same time. `progress` hears how much of it is done, 0 to 1. */
+export async function loadSkins(progress: (share: number) => void): Promise<Skins> {
   const kinds = Object.keys(RELIEFS) as ReliefKind[];
+  let done = 0;
   const made = await Promise.all(kinds.map(async (kind) => {
-    try {
-      return await inWorker(kind);
-    } catch {
-      // Some pages may not start workers. The page then does the work itself.
-      return relief(kind);
-    }
+    const skin = await inWorker(kind).catch(() => relief(kind)); // Some pages may not start workers. The page then does the work itself.
+    progress(++done / kinds.length);
+    return skin;
   }));
   return Object.fromEntries(kinds.map((kind, i) => [kind, upload(kind, made[i])])) as Skins;
 }

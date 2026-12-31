@@ -31,7 +31,7 @@ const SPOTS: Readonly<Record<Button, Spot>> = {
   sword: { x: 40, y: -38, size: 60 },
 };
 /** Small ones at the top left, for things that are not done on the run. */
-const TOOLS: readonly Tool[] = ['gate', 'tuning', 'full'];
+const TOOLS: readonly Tool[] = ['menu', 'gate', 'full'];
 /** Size of the stick, and the radius of its ring as a share of that. */
 const STICK = { x: 108, y: 96, size: 116 };
 const RADIUS = 47 / 100;
@@ -82,7 +82,7 @@ export class TouchControls {
   constructor(
     parent: HTMLElement,
     private readonly input: Input,
-    private readonly does: { gate(): void; lap(): void; tuning(): void },
+    private readonly does: { gate(): void; lap(): void; menu(): void },
   ) {
     const { layer } = this;
     layer.id = 'touch';
@@ -164,8 +164,8 @@ export class TouchControls {
 
   private listen(): void {
     const { input, layer } = this;
-    // The tuning panel handles its own fingers.
-    const ours = (e: Event) => !(e.target instanceof Element && e.target.closest('.lil-gui'));
+    // The tuning panel and the menus handle their own fingers.
+    const ours = (e: Event) => !(e.target instanceof Element && e.target.closest('.lil-gui, .pause-menu, #loading'));
     addEventListener('pointerdown', (e) => {
       if (!ours(e)) return;
       if (e.pointerType === 'mouse') {
@@ -179,7 +179,7 @@ export class TouchControls {
       input.device = 'touch';
       if (document.pointerLockElement) {
         // While the mouse is captured, every finger is said to be where the mouse was.
-        document.exitPointerLock();
+        input.loosen();
         return;
       }
       const { x, y } = spotOf(e);
@@ -214,7 +214,7 @@ export class TouchControls {
       if (tool === 'gate') {
         if (done && this.waiting >= 0) this.does.gate();
         this.waiting = -1;
-      } else if (done && tool === 'tuning') this.does.tuning();
+      } else if (done && tool === 'menu') this.does.menu();
       else if (done) fill();
     };
     addEventListener('pointerup', (e) => lift(e, true));
@@ -295,10 +295,10 @@ export class TouchControls {
 }
 
 /** Safari on an iPad leaves fullscreen when a finger flicks down, and no page can prevent it. */
-const canFill = () => document.fullscreenEnabled === true && !('GestureEvent' in window && navigator.maxTouchPoints > 1);
+export const canFill = () => document.fullscreenEnabled === true && !('GestureEvent' in window && navigator.maxTouchPoints > 1);
 
 /** Into fullscreen and back. In there a phone may also be told to stay sideways. */
-function fill(): void {
+export function fill(): void {
   if (document.fullscreenElement) {
     void document.exitFullscreen().catch(() => {});
     return;

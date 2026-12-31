@@ -1,4 +1,3 @@
-import type { Device } from '../../core/actions';
 import { SPELLS, type SpellKind } from '../../sim/combat/shots';
 import { n, svg } from '../svg';
 import { SIGNS } from '../touchArt';
@@ -91,8 +90,8 @@ export class SpellSelect {
     this.el.append(label);
   }
 
-  arrange(device: Device, marks: Marks): void {
-    const layout = device === 'pad' ? 'pad' : 'keys';
+  arrange(marks: Marks): void {
+    const layout = marks.cross ? 'pad' : 'keys';
     const { box, at } = PLACES[layout];
     this.el.dataset.layout = layout;
     this.image.setAttribute('viewBox', box);

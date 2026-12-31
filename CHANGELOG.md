@@ -8,6 +8,15 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 10.00 (December 31, 2026, 3:11 PM)
+
+- Pause menu: Esc, a tap on Menu on the controller, or the pause button on a phone. Last gate, new lap and the choice of the map are in it
+- Every key and controller button can be changed, two places for each action
+- Graphics: Low, Medium and High, or each part alone, with the change showing next to the menu
+- Settings for volume, voices, camera, HUD and full screen
+- A loading screen, also between the maps. Enter starts the game
+- On the controller, holding Menu goes to the last gate. New lap moved into the menu
+
 ## 9.11 (December 31, 2026, 2:57 PM)
 
 - Fixed: aiming at somebody she was already targeting sent the camera past her for half a second. She stays in the picture on the way in and out

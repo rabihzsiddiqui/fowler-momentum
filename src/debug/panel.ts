@@ -1,8 +1,8 @@
 import GUI, { type Controller } from 'lil-gui';
-import { C, applyChanges, changed, entries, resetConfig } from '../config';
+import { C, changed, entries, resetConfig } from '../config';
+import { saveTuning } from '../tuning';
 import { followFingers } from './sideways';
 
-const STORE = 'kestrel.tuning';
 const TITLES: Record<string, string> = {
   pad: 'Controller',
   touch: 'Phone and tablet',
@@ -43,21 +43,15 @@ export class DebugPanel {
   private readonly chosen = { map: '' };
 
   constructor(hooks: PanelHooks) {
-    this.gui = new GUI({ title: 'Tuning  ( ` )', width: 330 }).close();
+    this.gui = new GUI({ title: 'Tuning', width: 330 }).close();
     // Buttons and switches give the keyboard back to the game. Only text fields keep it.
     this.gui.domElement.addEventListener('click', () => {
       const e = document.activeElement;
       if (e instanceof HTMLElement && this.gui.domElement.contains(e) && !(e instanceof HTMLInputElement && /text|number/.test(e.type))) e.blur();
     });
     followFingers(this.gui);
-    try {
-      applyChanges(JSON.parse(localStorage.getItem(STORE) ?? '{}'));
-    } catch {
-      /* no saved tuning */
-    }
-
     this.chosen.map = hooks.maps.now;
-    this.map = this.gui.add(this.chosen, 'map', hooks.maps.names).name('Map  ( M )').onFinishChange((name: string) => hooks.maps.go(name));
+    this.map = this.gui.add(this.chosen, 'map', hooks.maps.names).name('Map').onFinishChange((name: string) => hooks.maps.go(name));
     this.places = this.gui.addFolder('Go to').close();
 
     const view = this.gui.addFolder('View and time').close();
@@ -76,7 +70,7 @@ export class DebugPanel {
         folders.set(e.group, folder);
       }
       const ctl = typeof e.initial === 'boolean' ? folder.add(live[e.group], e.key) : folder.add(live[e.group], e.key, e.min, e.max, e.step);
-      ctl.name(e.label).onChange(() => this.save());
+      ctl.name(e.label).onChange(saveTuning);
     }
 
     const file = this.gui.addFolder('Save').close();
@@ -85,20 +79,17 @@ export class DebugPanel {
       {
         reset: () => {
           resetConfig();
-          this.save();
-          this.gui.controllersRecursive().forEach((c) => c.updateDisplay());
+          saveTuning();
+          this.refresh();
         },
       },
       'reset',
     ).name('Back to defaults');
   }
 
-  private save(): void {
-    try {
-      localStorage.setItem(STORE, JSON.stringify(changed()));
-    } catch {
-      /* storage can be blocked, the sliders still work */
-    }
+  /** The menu changes some of these values as well. */
+  private refresh(): void {
+    this.gui.controllersRecursive().forEach((c) => c.updateDisplay());
   }
 
   /** Another map, with places of its own to go to. */
@@ -114,8 +105,7 @@ export class DebugPanel {
   }
 
   toggle(): void {
+    this.refresh();
     this.gui.open(this.gui._closed);
-    // An open panel needs the mouse.
-    if (!this.gui._closed) document.exitPointerLock?.();
   }
 }

@@ -48,6 +48,8 @@ export class Stage {
   private before = 0;
   /** Fewer pixels do not help here, for example on a screen that only shows 30 frames. */
   private useless = false;
+  /** The shadows as they are set up now, see `look.shadows`. */
+  private shadows = 2;
   private ratio = 1;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -125,14 +127,32 @@ export class Stage {
     this.scene.environment = this.heaven.metal;
   }
 
+  /** Real pixels for each pixel of the page. */
+  private get sharpness(): number {
+    return Math.min(devicePixelRatio, C.look.sharpness) * C.look.scale * this.quality;
+  }
+
   resize(w: number, h: number): void {
     this.size.w = w;
     this.size.h = h;
-    this.ratio = Math.min(devicePixelRatio, C.look.sharpness) * this.quality;
+    this.ratio = this.sharpness;
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(w, h, false);
     const { width, height } = this.renderer.domElement;
     this.post.resize(Math.max(2, width), Math.max(2, height));
+  }
+
+  /** The moving shadows as the player wants them. What stands still has its own, which stay. */
+  private castShadows(level: number): void {
+    if (level === this.shadows) return;
+    this.shadows = level;
+    const { beam } = this;
+    beam.castShadow = level > 0;
+    const size = level > 1 ? 2048 : 1024;
+    if (beam.shadow.mapSize.x === size) return;
+    beam.shadow.mapSize.set(size, size);
+    beam.shadow.map?.dispose();
+    beam.shadow.map = null;
   }
 
   /** Keeps the shadow box around her, snapped to whole texels so shadows do not shimmer. */
@@ -218,8 +238,10 @@ export class Stage {
     const look = mood.day ? C.day : C.look;
     const mist = mood.day ? 0 : C.mist.amount;
     this.pace(raw);
-    if (Math.abs(this.ratio - Math.min(devicePixelRatio, C.look.sharpness) * this.quality) > 1e-3) this.resize(this.size.w, this.size.h);
-    this.renderer.toneMappingExposure = look.exposure;
+    if (Math.abs(this.ratio - this.sharpness) > 1e-3) this.resize(this.size.w, this.size.h);
+    this.post.smooth(C.look.smooth);
+    this.castShadows(C.look.shadows);
+    this.renderer.toneMappingExposure = look.exposure * C.look.brightness;
     this.beam.intensity = mood.day ? C.day.sun : C.look.moon;
     this.ambient.intensity = look.sky;
     this.scene.environmentIntensity = look.shine;
@@ -239,6 +261,6 @@ export class Stage {
     this.heaven.sky.update(dt);
     this.renderer.info.reset();
     this.shimmer.update(camera, this.lamps, dt);
-    this.post.render(this.renderer, this.scene, camera, this.shimmer, look);
+    this.post.render(this.renderer, this.scene, camera, this.shimmer, C.look.glow ? look : { ...look, bloom: 0 });
   }
 }

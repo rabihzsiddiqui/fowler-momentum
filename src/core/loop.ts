@@ -7,6 +7,8 @@ export class FixedLoop {
   private readonly tick: (dt: number) => void;
   private readonly frame: (dt: number, alpha: number, real: number, raw: number) => void;
   timeScale = 1;
+  /** The game stands still, but goes on being drawn. */
+  paused = false;
   /** Seconds left in which the game only crawls. A heavy hit asks for this. */
   hold = 0;
   /** Speed of time during a hold. */
@@ -22,6 +24,7 @@ export class FixedLoop {
   }
 
   advance(realDt: number): void {
+    if (this.paused) return this.frame(0, this.bank / TICK, 0, realDt);
     const real = Math.min(realDt, MAX_FRAME) * this.timeScale;
     const held = Math.min(this.hold, real);
     this.hold -= held;

@@ -179,6 +179,7 @@ const schema = {
     height: [1.42, 0.5, 3, 0.02, 'Pivot height (m)'],
     shoulder: [0.0, -1.5, 1.5, 0.05, 'Shoulder offset (m)'],
     sensitivity: [0.0021, 0.0003, 0.01, 0.0001, 'Mouse sensitivity'],
+    invert: [false, 'Mouse up looks down'],
     raw: [true, 'Read the mouse directly (after the next Esc and click)'],
     spikes: [2.5, 0, 10, 0.1, 'Holds back mouse jumps this many times faster than before, 0 is off'],
     followXZ: [0.045, 0, 0.4, 0.005, 'Follow half-life, flat (s)'],
@@ -210,17 +211,19 @@ const schema = {
     dead: [0.18, 0, 0.5, 0.01, 'Left stick: does nothing closer to the middle than'],
     deadLook: [0.2, 0, 0.5, 0.01, 'Right stick: does nothing closer to the middle than'],
     edge: [0.92, 0.5, 1, 0.01, 'Sticks are all the way out at'],
+    speed: [1, 0.3, 2.5, 0.05, 'Camera speed, times the two below'],
     turn: [190, 40, 500, 5, 'Camera turns by (°/s)'],
     tilt: [120, 20, 400, 5, 'Camera tilts by (°/s)'],
     curve: [1.7, 1, 4, 0.05, 'Finer close to the middle (power)'],
     boost: [0.45, 0, 2, 0.05, 'Turns this much faster when held at the edge'],
     invert: [false, 'Stick up looks down'],
+    swap: [false, 'Left stick looks, right stick moves'],
     lockLook: [0.35, 0, 1, 0.05, 'Camera speed while locked on'],
     flick: [0.6, 0.2, 1, 0.01, 'Right stick changes the target from'],
     trigger: [0.3, 0.02, 0.95, 0.01, 'Triggers count from'],
     linger: [0.22, 0, 0.8, 0.01, 'A slide goes on after the thumb left for (s)'],
     letGo: [0.15, 0, 0.6, 0.01, 'A clicked sprint ends when the stick rests for (s)'],
-    hold: [0.6, 0.2, 2, 0.05, 'Menu starts a new lap when held for (s)'],
+    hold: [0.6, 0.2, 2, 0.05, 'Menu goes to the last gate when held for (s)'],
     align: [0.8, 0, 6, 0.1, 'Swings behind her, half-life (s), 0 is off'],
     wait: [0.6, 0, 6, 0.1, 'Swings behind her after the stick rested for (s)'],
     rumble: [0.8, 0, 1, 0.05, 'Rumble'],
@@ -244,6 +247,8 @@ const schema = {
     buzz: [0.6, 0, 1, 0.05, 'Vibration, where the phone allows it'],
   },
   hud: {
+    show: [true, 'Show it'],
+    fps: [true, 'Show the frames per second'],
     size: [1, 0.6, 1.6, 0.05, 'Size'],
     ghost: [0.45, 0, 2, 0.05, 'Lost health stays pale for (s)'],
     low: [0.3, 0, 1, 0.05, 'Warns below this share of her health'],
@@ -942,7 +947,12 @@ const schema = {
     fogDepth: [210, 20, 900, 5, 'Haze depth (m)'],
     motes: [0.8, 0, 3, 0.05, 'Floating lights'],
     sharpness: [2, 0.5, 2, 0.05, 'Most pixels per screen point'],
+    scale: [1, 0.3, 1, 0.05, 'Share of the full resolution'],
     steady: [true, 'Lower the resolution when frames get slow'],
+    smooth: [true, 'Smooth edges'],
+    shadows: [2, 0, 2, 1, 'Her shadow and those around her (0 off, 1 soft, 2 sharp)'],
+    glow: [true, 'Bright things glow'],
+    brightness: [1, 0.5, 1.6, 0.05, 'Brightness'],
   },
   day: {
     exposure: [1, 0.2, 4, 0.01, 'Exposure'],
@@ -966,6 +976,8 @@ const schema = {
   },
   sound: {
     volume: [0.5, 0, 1, 0.01, 'Volume'],
+    effects: [1, 0, 1.5, 0.05, 'Everything but voices'],
+    voices: [1, 0, 1.5, 0.05, 'All voices'],
     voice: [1, 0, 2, 0.05, "Kestrel's voice"],
     spells: [1, 0, 2, 0.05, 'Spells and charging'],
     blades: [1, 0, 2, 0.05, 'Knives and sword through the air'],
@@ -1045,8 +1057,9 @@ const schema = {
  * computer's. A group that does not exist is left out.
  */
 const HANDHELD: Record<string, Record<string, number | boolean>> = {
-  look: { sharpness: 1.6 },
-  shading: { full: false },
+  look: { scale: 0.8, shadows: 1 },
+  shading: { full: false, shimmer: 0 },
+  mist: { stir: false },
   meadow: { density: 0.4, reach: 50, flowers: 0.6 },
 };
 let handheld = false;
