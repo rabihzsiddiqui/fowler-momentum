@@ -379,6 +379,11 @@ export class Animator {
       this.gait.phase = this.wallRun.phase;
       this.gait.run = 1;
     } else this.gait.advance(dt, grounded ? forward : 0, grounded ? left : 0);
+    if (this.source === 'settle') {
+      this.settleTime += dt;
+      // Before the pose is taken: a switch has to see the pose it goes to, or she is thrown past it.
+      if (view.speed > 0.8 || this.settleTime > this.data.clips.Jump.duration - 0.25) this.use('run', view.speed > 0.8 ? 0.07 : 0.14);
+    }
     if (this.source === 'air') {
       const was = this.air.time;
       this.air.evaluate(this.pose, view.vel.y, this.dropBelow(world, view.pos), c.lift, dt);
@@ -393,9 +398,7 @@ export class Animator {
         this.pose.blend(this.scratch, C.wings.leap);
       }
     } else if (this.source === 'settle') {
-      this.settleTime += dt;
       this.data.clips.Jump.sample(this.settleTime, this.pose);
-      if (view.speed > 0.8 || this.settleTime > this.data.clips.Jump.duration - 0.25) this.use('run', view.speed > 0.8 ? 0.07 : 0.14);
     } else if (this.source === 'run' || this.source === 'wall') {
       this.gait.evaluate(this.pose, this.source === 'run' ? this.fighter.stance(c) : null);
       if (wall) this.wallRun.write(this.pose, this.poser, view);
