@@ -1,0 +1,205 @@
+import * as THREE from 'three';
+import type { Shimmer } from '../shimmer';
+import { HOT, noise, TONGUES } from './fire';
+
+/*
+ * The fire in a hand. It burns upwards along a line that the air bends: hot gas leaves the hand and goes its own way, so
+ * the flame streams back when you run, trails behind a turn, is pressed down as you jump, stretches as you fall and leaps
+ * up as you land. What happens at the hand reaches the tip a moment later, and that is what makes it whip.
+ *
+ * All of one flame is a single thing to draw: its glow, its tongues and the embers that rise from it.
+ */
+
+/** Points along the flame, from its foot to its tip. */
+const NODES = 10;
+const EMBERS = 7;
+/** How far a metre a second bends the flame, against how fast it rises. */
+const BEND = 0.14;
+/** The furthest it bends, and the least and the most that it still rises, all against how it burns in still air. */
+const MOST = 1.35, LEAST = 0.3, TALLEST = 1.65;
+/** The air around the hand gets carried along: how much of the way, and how soon it follows. */
+const CARRIED = 0.4, FOLLOWS = 6;
+/** How soon each point does what the one below it did. */
+const WHIP = 62;
+
+const VERTEX = /* glsl */ `
+#define NODES ${NODES}
+uniform vec3 spine[NODES];
+uniform vec2 size;
+uniform float clock, nearer;
+attribute vec4 part; // what it belongs to, and three things about it
+varying vec2 at;
+flat varying float kind;
+varying float fade;
+varying vec3 leap;
+void main() {
+  kind = part.x;
+  at = position.xy;
+  fade = 1.0;
+  leap = vec3(0.9 + 0.1 * sin(clock * 6.1), 0.9 + 0.1 * sin(clock * 7.3 + 2.0), 0.88 + 0.12 * sin(clock * 8.1 + 4.0));
+  vec4 foot = viewMatrix * vec4(modelMatrix[3].xyz, 1.0), seen = foot;
+  if (kind < 0.5) {
+    seen.xyz += mat3(viewMatrix) * spine[3];
+    seen.xy += position.xy * (size.x * 0.75 + size.y * 0.22);
+    // Drawn nearer, so that the hand doesn't cut it off.
+    seen.xyz *= 1.0 - 0.1 / max(0.2, -seen.z);
+  } else if (kind < 1.5) {
+    int i = int(part.y + 0.5);
+    vec3 along = mat3(viewMatrix) * (spine[min(i + 1, NODES - 1)] - spine[max(i - 1, 0)]);
+    seen.xyz += mat3(viewMatrix) * spine[i];
+    seen.xyz += normalize(cross(seen.xyz, along) + vec3(1e-5, 0.0, 0.0)) * position.x * size.x * 0.5;
+  } else {
+    // Embers go up along the flame and on past its tip.
+    float age = fract(clock * (0.55 + 0.3 * part.z) + part.y), high = 1.5 * age * (NODES_F - 1.0), i = min(floor(high), NODES_F - 2.0);
+    vec3 low = spine[int(i)], along = mat3(viewMatrix) * (spine[int(i) + 1] - low);
+    float wave = sin(clock * 3.1 + part.z * 40.0 + age * 7.0);
+    seen.xyz += mat3(viewMatrix) * low + along * (high - i);
+    seen.x += (part.w * 0.3 + wave * 0.16) * size.x * (0.6 + age);
+    fade = smoothstep(0.0, 0.15, age) * (1.0 - age * age);
+    vec2 way = normalize(along.xy + vec2(0.0, 1e-4));
+    seen.xy += (vec2(way.y, -way.x) * position.x + way * position.y * 2.6) * (0.001 + size.x * 0.004) * (0.6 + part.z) * (1.0 - 0.5 * age);
+  }
+  if (kind > 0.5) seen.xyz *= 1.0 - nearer / max(0.5, -seen.z);
+  gl_Position = projectionMatrix * seen;
+}`.replaceAll('NODES_F', `${NODES}.0`);
+
+const FRAGMENT = /* glsl */ `
+uniform float clock, heat, torn, lit;
+varying vec2 at;
+flat varying float kind;
+varying float fade;
+varying vec3 leap;
+${HOT}
+${TONGUES}
+void main() {
+  if (kind < 0.5) {
+    // It takes a little of the blue away from what is behind it, or stone at night would look pink.
+    float near = max(0.0, 1.0 - dot(at, at)), much = near * near * lit;
+    gl_FragColor = vec4(vec3(0.36, 0.12, 0.022) * much, 0.2 * much);
+    return;
+  }
+  if (kind == 2.0) {
+    gl_FragColor = vec4(hot(0.38 + 0.4 * fade) * max(0.0, 1.0 - dot(at, at)) * fade * 1.4, 1.0);
+    #include <colorspace_fragment>
+    gl_FragColor.a = 0.0;
+    return;
+  }
+  float back, front;
+  tongues(at, clock, leap, torn, 1.0, back, front);
+  float behind = smoothstep(0.0, 0.09, back), before = smoothstep(0.0, 0.1, front);
+  vec3 color = mix(hot(back * 0.75 + 0.14 + heat * 0.08 - at.y * at.y * 0.28), hot(front * 0.62 + 0.46 + heat * 0.16 - at.y * 0.55), before);
+  gl_FragColor = vec4(color, 1.0);
+  #include <colorspace_fragment>
+  // It covers what is behind it, or every joint in the stone would show through.
+  float cover = max(behind, before) * (0.96 - 0.2 * at.y) * lit;
+  gl_FragColor = vec4(gl_FragColor.rgb * cover, cover);
+}`;
+
+/** The shape that all flames share. */
+let shape: THREE.BufferGeometry | undefined;
+function flameShape(): THREE.BufferGeometry {
+  if (shape) return shape;
+  const position: number[] = [], part: number[] = [], index: number[] = [];
+  const square = (kind: number, a = 0, b = 0, c = 0) => {
+    const from = position.length / 3;
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) position.push(x!, y!, 0), part.push(kind, a, b, c);
+    index.push(from, from + 1, from + 2, from, from + 2, from + 3);
+  };
+  /** A band of fire with so many points along it. */
+  const band = (kind: number, points: number, about: (i: number) => number) => {
+    const first = position.length / 3;
+    for (let i = 0; i < points; i++) {
+      for (const side of [-1, 1]) position.push(side, i / (points - 1), 0), part.push(kind, about(i), 0, 0);
+      const at = first + i * 2;
+      if (i) index.push(at - 2, at - 1, at + 1, at - 2, at + 1, at);
+    }
+  };
+  square(0);
+  band(1, NODES, (i) => i);
+  for (let i = 0; i < EMBERS; i++) square(2, (i * 0.618) % 1, (i * 0.383 + 0.2) % 1, ((i * 0.755) % 1) * 2 - 1);
+  shape = new THREE.BufferGeometry();
+  shape.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  shape.setAttribute('part', new THREE.Float32BufferAttribute(part, 4));
+  shape.setIndex(index);
+  return shape;
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const HERE = new THREE.Vector3(), FLOW = new THREE.Vector3(), GUST = new THREE.Vector3();
+
+/** A living flame that stands on its own position. */
+export class Flame {
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private spine = Array.from({ length: NODES }, () => new THREE.Vector3());
+  /** Which way the gas goes at each point, and how fast, against how it rises in still air. */
+  private flows = Array.from({ length: NODES }, () => UP.clone());
+  private last?: THREE.Vector3;
+  /** How fast the air around the hand has been carried along. */
+  private air = new THREE.Vector3();
+  private clock = Math.random() * 50;
+  private torn = 0;
+
+  constructor() {
+    const material = new THREE.ShaderMaterial({
+      uniforms: {
+        stir: { value: noise() }, spine: { value: this.spine }, size: { value: new THREE.Vector2() },
+        clock: { value: 0 }, heat: { value: 0 }, torn: { value: 0 }, lit: { value: 1 },
+        // How many metres it is drawn nearer to the eye than it is, so that nothing beside it cuts into it.
+        nearer: { value: 0 },
+      },
+      vertexShader: VERTEX, fragmentShader: FRAGMENT, premultipliedAlpha: true, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+    });
+    this.mesh = new THREE.Mesh(flameShape(), material);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+  }
+
+  /**
+   * Sizes are in metres. `heat` runs from 0 to 1 and brings out the yellow and the white.
+   */
+  update(dt: number, width: number, height: number, heat: number): void {
+    const { uniforms } = this.mesh.material, { flows, spine } = this;
+    this.mesh.visible = height > 0.001;
+    if (!this.mesh.visible) {
+      this.last = undefined;
+      return;
+    }
+    this.mesh.getWorldPosition(HERE);
+    if (dt > 0) {
+      const speed = GUST.set(0, 0, 0);
+      if (this.last) speed.addScaledVector(HERE, 1 / dt).addScaledVector(this.last, -1 / dt);
+      this.air.lerp(FLOW.copy(speed).multiplyScalar(CARRIED), 1 - Math.exp(-dt * FOLLOWS));
+      // The gas keeps going with the air, while the hand moves away from under it.
+      speed.sub(this.air).multiplyScalar(-BEND);
+      const hard = speed.length();
+      speed.multiplyScalar(MOST / (MOST + hard));
+      this.torn += (Math.min(1, hard) - this.torn) * (1 - Math.exp(-dt * 12));
+      const rise = 1 + speed.dot(UP);
+      FLOW.copy(UP).multiplyScalar(THREE.MathUtils.clamp(rise, LEAST, TALLEST) - rise).add(UP).add(speed);
+      const steps = Math.max(1, Math.ceil(dt * 120)), soon = 1 - Math.exp((-dt / steps) * WHIP);
+      for (let step = 0; step < steps; step++) flows.forEach((flow, i) => flow.lerp(i ? flows[i - 1]! : FLOW, soon));
+      this.clock += dt * (1 + this.torn * 0.7);
+    }
+    (this.last ??= new THREE.Vector3()).copy(HERE);
+    // The foot hangs a little below the place that the flame stands on.
+    spine[0]!.copy(flows[0]!).multiplyScalar(-0.16 * height);
+    const long = height / (NODES - 1);
+    for (let i = 1; i < NODES; i++) spine[i]!.copy(spine[i - 1]!).addScaledVector(flows[i]!, long);
+    uniforms.clock!.value = this.clock;
+    uniforms.heat!.value = heat;
+    uniforms.torn!.value = this.torn;
+    (uniforms.size!.value as THREE.Vector2).set(width, height);
+  }
+
+  /** Where most of its light comes from, in the world. */
+  middle(out: THREE.Vector3): THREE.Vector3 {
+    return this.mesh.getWorldPosition(out).add(this.spine[3]!);
+  }
+
+  /** Has the hot air over it bend what is behind it. */
+  waver(shimmer: Shimmer): void {
+    if (!this.mesh.visible) return;
+    const { x, y } = this.mesh.material.uniforms.size!.value as THREE.Vector2;
+    shimmer.warm(this.mesh.getWorldPosition(HERE).addScaledVector(this.spine[NODES - 1]!, 0.8), x * 0.8 + y * 0.35, 0.12);
+  }
+}
