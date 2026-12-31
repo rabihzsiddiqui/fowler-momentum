@@ -171,6 +171,7 @@ export class Game {
     for (const c of this.level.colliders) world.add(c);
     fillSolid(world);
     stage.setMood(map.mood);
+    document.documentElement.dataset.light = map.mood.day ? 'day' : 'night';
     this.scenery = map.scenery({ level: this.level, world, renderer: stage.renderer, far: stage.farShadow, env: stage.skyEnv, skins });
     stage.lamps = this.level.lamps;
     stage.scene.add(this.scenery.object);

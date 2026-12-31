@@ -88,8 +88,9 @@ export function sow({ land, ground, loop, worn, short }: Field, world: Collision
       const y = ground.height(x, z);
       // Stone keeps the grass away, and the foot of a wall is where it grows best.
       const stone = world.distance(_p.set(x, y + 0.3, z), 1.2, undefined, ground);
-      const long = (0.42 + 0.34 * broad + 0.24 * rough) * smoothstep(room * 0.45, room + 2.5, away + rough) + 0.17 + 0.16 * smoothstep(1.2, 0.3, stone);
-      const grows = smoothstep(0.02, 0.16, stone) * smoothstep(0.62, 0.78, steep) * smoothstep(1.6, 0.2, past + rough * 0.8) * (1 - 0.93 * bare);
+      const long = (0.42 + 0.34 * broad + 0.24 * rough) * smoothstep(room * 0.4, room + 2, away + rough) + 0.26 + 0.16 * smoothstep(1.2, 0.3, stone);
+      const covered = world.distance(_p.set(x, y + 0.08, z), 0.2, undefined, ground) < 0.06;
+      const grows = (covered ? 0 : smoothstep(0.02, 0.16, stone)) * smoothstep(0.62, 0.78, steep) * smoothstep(1.6, 0.2, past + rough * 0.8) * (1 - 0.93 * bare);
       const patch = smoothstep(0.18, 0.6, bumps(x / 9, z / 9, 31) * 0.7 + bumps(x / 3.1, z / 3.1, 32) * 0.45);
       grass.set([255 * clamp(long, 0, 1) * grows, 255 * bare, 255 * patch * grows * smoothstep(1.4, 3, away), 255 * clamp(0.5 + 0.5 * bumps(x / 24, z / 24, 41) + 0.25 * rough, 0, 1)], at);
     }
@@ -196,7 +197,7 @@ function groundMaterial(growth: Growth, skins: Skins, env: Texture, far: FarShad
         vec3 green = texture2D(turfMap, vNormalMapUv).rgb * mix(fresh, dry, clamp(grown.a * 0.75 + (stain - 0.5) * 0.9, 0.0, 1.0)) * 3.1;
         // Under long grass there is little light.
         green *= 1.0 - 0.42 * grown.r;
-        vec3 earth = texture2D(trailMap, vNormalMapUv).rgb * vec3(1.0, 0.86, 0.66) * (0.75 + 0.5 * stain);
+        vec3 earth = texture2D(trailMap, vNormalMapUv).rgb * vec3(1.35, 1.12, 0.84) * (0.75 + 0.5 * stain);
         vec3 side = abs(face); side = side * side * side; side /= side.x + side.y + side.z;
         vec3 cliff = texture2D(rockMap, vWorld.zy / 5.0).rgb * side.x + texture2D(rockMap, vWorld.xz / 5.0).rgb * side.y + texture2D(rockMap, vWorld.xy / 5.0).rgb * side.z;
         cliff *= vec3(2.7, 2.3, 1.85);

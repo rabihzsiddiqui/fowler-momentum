@@ -17,17 +17,17 @@ import { weatherMap } from './textures';
 /** Metres along one side of a square. */
 const CELL = 8;
 /** Blades in a square with full detail, and how many points up a blade has near, further off and far away. */
-const MOST = 5200;
-const STEPS = [3, 2, 1] as const;
-/** From here on (m) a square makes do with fewer points for each blade. */
-const FROM = [0, 15, 40] as const;
+const MOST = 7000;
+const STEPS = [3, 2, 1, 1, 1, 1] as const;
+/** From here on (m) a square makes do with fewer blades, and with fewer points for each. */
+const FROM = [0, 11, 19, 29, 43, 64] as const;
 const FLOWERS = 110;
 /** Who bends the grass at the same time: her, where she just was, and a few others. */
 const BODIES = 12;
 const TRACE = 6;
 
 /** How many of all blades still stand at a distance, 1 to 0. The shader has the same sum. */
-const share = (far: number, reach: number) => Math.min(1, (13 / Math.max(13, far)) ** 1.45) * (1 - Math.max(0, Math.min(1, (far - reach * 0.75) / (reach * 0.25))));
+const share = (far: number, reach: number) => Math.min(1, (11 / Math.max(11, far)) ** 1.45) * (1 - Math.max(0, Math.min(1, (far - reach * 0.75) / (reach * 0.25))));
 
 /** Places that fill a square evenly, however many of them are used. */
 function spread(count: number, seed: number, wide: number): { root: Float32Array; how: Float32Array } {
@@ -71,7 +71,7 @@ const SWAY = /* glsl */ `
 attribute vec4 root, how;
 uniform float time, wind, tall, reach; uniform vec4 bodies[${BODIES}]; uniform sampler2D weather;
 varying vec4 vBlade; varying vec3 vWorld; varying float vSunny;
-float standing(float far) { return min(1.0, pow(13.0 / max(13.0, far), 1.45)) * (1.0 - clamp((far - reach * 0.75) / (reach * 0.25), 0.0, 1.0)); }
+float standing(float far) { return min(1.0, pow(11.0 / max(11.0, far), 1.45)) * (1.0 - clamp((far - reach * 0.75) / (reach * 0.25), 0.0, 1.0)); }
 // Gusts roll over the hill, and every blade trembles a little on its own.
 vec2 blown(vec2 at, float own) {
   float gust = texture2D(weather, at / 46.0 - time * vec2(0.045, 0.03)).r, small = texture2D(weather, at / 13.0 - time * vec2(0.09, 0.05)).r;
@@ -108,9 +108,9 @@ function grassMaterial(growth: Growth, far: FarShadow): MeshLambertMaterial {
         float up = position.y, tallness = grown.r * tall * (0.55 + 0.75 * how.y);
         tallness *= smoothstep(part, part * 0.8, root.z) * step(0.04, grown.r);
         // Seen from far away a few wide blades stand for many.
-        float wide = (0.011 + 0.017 * how.z) * (0.6 + 0.8 * grown.r) * min(5.5, pow(1.0 / max(0.02, part), 0.62));
+        float wide = (0.012 + 0.018 * how.z) * (0.75 + 0.55 * grown.r) * min(5.5, pow(1.0 / max(0.02, part), 0.62));
         vec2 face = vec2(cos(how.x), sin(how.x));
-        vec3 pushed = trodden(at, ground.r);
+        vec3 pushed = farOff < 26.0 ? trodden(at, ground.r) : vec3(0.0);
         vec2 lean = vec2(-face.y, face.x) * (0.12 + 0.5 * how.w * how.w) + blown(at, how.z) * 0.62 + pushed.xy * 1.5;
         float bent = length(lean), over = min(1.35, bent);
         lean *= over / max(0.001, bent);
@@ -125,7 +125,7 @@ function grassMaterial(growth: Growth, far: FarShadow): MeshLambertMaterial {
       .replace('#include <begin_vertex>', `
         vec3 transformed = vec3(root.x, ground.r - modelMatrix[3].y - 0.02, root.y) + rise + vec3(face.x, 0.0, face.y) * position.x * wide;
         vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vSunny = farShadow(vWorld + vec3(0.0, 0.12, 0.0), bladeUp);`);
+        vSunny = farShadowOnce(vWorld + vec3(0.0, 0.12, 0.0), bladeUp);`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\n varying vec4 vBlade; varying vec3 vWorld; varying float vSunny;')
       .replace('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>
@@ -166,7 +166,7 @@ function flowerMaterial(growth: Growth, far: FarShadow): MeshLambertMaterial {
         float farOff = distance(at, cameraPosition.xz);
         float there = step(root.z, grown.b * 1.1) * smoothstep(reach * 0.8, reach * 0.55, farOff);
         float tallness = max(0.12, grown.r * tall * (0.75 + 0.35 * how.y));
-        vec3 pushed = trodden(at, ground.r);
+        vec3 pushed = farOff < 26.0 ? trodden(at, ground.r) : vec3(0.0);
         vec2 lean = blown(at, how.z) * 0.5 + pushed.xy * 1.3 + (how.xz / vec2(6.283, 1.0) - 0.5) * 0.3;
         float over = min(1.2, length(lean));
         vec3 rise = vec3(lean.x, 1.0 - 0.36 * over * over, lean.y) * tallness * (1.0 - 0.4 * pushed.z);
@@ -176,17 +176,17 @@ function flowerMaterial(growth: Growth, far: FarShadow): MeshLambertMaterial {
         vOn = position.xy;
         vBlade = vec4(1.0, texture2D(weather, at / 31.0 + 0.2).r, how.w, how.y);`)
       .replace('#include <begin_vertex>', `
-        float size = (0.024 + 0.02 * how.w) * there * (1.0 + farOff * 0.022);
+        float size = (0.024 + 0.02 * how.w) * there * (1.0 + farOff * 0.008);
         vec3 transformed = vec3(root.x, ground.r - modelMatrix[3].y, root.y) + rise + (across * position.x + along * position.y) * size;
         vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vSunny = farShadow(vWorld + vec3(0.0, 0.12, 0.0), vec3(0.0, 1.0, 0.0));`);
+        vSunny = farShadowOnce(vWorld + vec3(0.0, 0.12, 0.0), vec3(0.0, 1.0, 0.0));`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\n varying vec4 vBlade; varying vec3 vWorld; varying float vSunny; varying vec2 vOn;')
       .replace('#include <map_fragment>', `
         float r = length(vOn), a = atan(vOn.y, vOn.x);
         // Five round petals and a yellow middle.
         if (r > 0.62 + 0.38 * abs(sin(a * 2.5 + vBlade.w * 6.0))) discard;
-        vec3 white = vec3(0.92, 0.9, 0.84), gold = vec3(0.95, 0.62, 0.06), violet = vec3(0.36, 0.24, 0.82);
+        vec3 white = vec3(0.78, 0.74, 0.68), gold = vec3(0.95, 0.62, 0.06), violet = vec3(0.36, 0.24, 0.82);
         float kind = vBlade.y + (vBlade.z - 0.5) * 0.12;
         vec3 petal = kind < 0.46 ? white : kind < 0.55 ? gold : violet;
         diffuseColor.rgb = mix(petal * (0.75 + 0.3 * r), vec3(0.9, 0.55, 0.05), smoothstep(0.34, 0.26, r));`)
@@ -283,7 +283,8 @@ export class Grass {
       mesh.visible = far < meadow.reach && meadow.density > 0;
       if (flowers) flowers.visible = far < meadow.reach * 0.8 && meadow.flowers > 0;
       if (!mesh.visible) continue;
-      const kind = far < FROM[1] ? 0 : far < FROM[2] ? 1 : 2;
+      let kind = 0;
+      while (kind < FROM.length - 1 && far >= FROM[kind + 1]) kind++;
       mesh.geometry = this.kinds[kind];
     }
     this.press(bodies, dt);

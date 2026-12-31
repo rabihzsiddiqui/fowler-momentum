@@ -48,6 +48,11 @@ export class FarShadow {
         q.z -= 0.0003;
         const float t = ${(0.75 / this.size).toFixed(7)};
         return 0.25 * (texture(farMap, q + vec3(-t, -t, 0.0)) + texture(farMap, q + vec3(t, -t, 0.0)) + texture(farMap, q + vec3(-t, t, 0.0)) + texture(farMap, q + vec3(t, t, 0.0)));
+      }
+      // For many small things, where one look is enough.
+      float farShadowOnce(vec3 w, vec3 n) {
+        vec3 q = (farMatrix * vec4(w + n * 0.09, 1.0)).xyz;
+        return q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 || q.z > 1.0 ? 1.0 : texture(farMap, q - vec3(0.0, 0.0, 0.0003));
       }`;
   }
 }

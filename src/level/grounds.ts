@@ -5,7 +5,9 @@ import { Grass } from './grass';
 import type { Kit, Scenery, Watch } from './maps';
 import { groundMesh, sow } from './meadow';
 import { ARENA, LAND, LOOP, SPOTS } from './peak';
-import { Skyland } from './skyland';
+import { BOULDERS } from './peakRuins';
+import { Skyland, cragMaterial } from './skyland';
+import { boulders } from './boulders';
 import { C } from '../config';
 
 /** Warm old limestone, overgrown. */
@@ -35,8 +37,9 @@ export class Grounds implements Scenery {
     const hills = groundMesh(field, growth, skins, env, far, (p, n) => baker.open(p, n));
     this.around = new Skyland(LAND, skins, env);
     this.grass = new Grass(growth, ground, far);
-    this.object.add(hills, this.built, this.around.object, this.grass.object);
-    far.draw(renderer, [...this.ruins.solid, hills], 0, 0);
+    const rocks = boulders(BOULDERS.map((r) => ({ ...r, y: ground.height(r.x, r.z) })), cragMaterial(skins, env, 0.35));
+    this.object.add(hills, rocks, this.built, this.around.object, this.grass.object);
+    far.draw(renderer, [...this.ruins.solid, hills, rocks], 0, 0);
   }
 
   update(dt: number, real: number, watch: Watch): void {

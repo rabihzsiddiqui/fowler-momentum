@@ -938,7 +938,7 @@ const schema = {
     sun: [5.2, 0, 16, 0.05, 'Sunlight'],
     sky: [1.5, 0, 6, 0.05, 'Light from the sky'],
     shine: [1.2, 0, 8, 0.05, 'Reflections on her and her opponents'],
-    lamps: [0.6, 0, 4, 0.05, 'Fires and runes'],
+    lamps: [1.6, 0, 4, 0.05, 'Fires and runes'],
     bloom: [0.2, 0, 2, 0.01, 'Glow'],
     bloomFrom: [1.6, 0, 6, 0.05, 'Glow starts at this brightness'],
     vignette: [0.25, 0, 1, 0.01, 'Darker corners'],

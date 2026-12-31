@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { TICK } from '../src/core/loop';
 import type { LevelBuilder } from '../src/level/builder';
-import { buildPeak } from '../src/level/peak';
+import { buildPeak } from '../src/level/peakRuins';
 import { buildPlayground } from '../src/level/playground';
 import { BoxCollider } from '../src/physics/colliders';
 import { CollisionWorld } from '../src/physics/world';

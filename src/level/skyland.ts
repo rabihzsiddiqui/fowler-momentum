@@ -20,9 +20,9 @@ const TAU = Math.PI * 2;
 const MIDDLE = new Vector2(0, 4);
 /** Height of the sea of clouds, and how high its swells are (m). */
 const SEA = -15;
-const SWELL = 11;
+const SWELL = 13;
 /** Metres that one picture of clouds covers. */
-const SPAN = 190;
+const SPAN = 270;
 
 /** Tops of clouds as seen from above, without a seam. Red: height. Green and blue: how steeply it rises along both sides. Alpha: broad patches. */
 function cloudTops(): DataTexture {
@@ -133,7 +133,7 @@ function crag(x: number, z: number, reach: ArrayLike<number>, top: (i: number) =
     for (let j = 0; j <= rows; j++) {
       const t = (j / rows) * deep;
       const y = high - t;
-      const grown = smoothstep(0, 4, t);
+      const grown = smoothstep(0, alone ? 4 : 1.8, t);
       // Pillars that run down, broken by ledges.
       const [p1, p2, p3] = [ridge(ring(k, 1, y / 46, 1)), ridge(ring(k, 2.7, y / 17, 2)), ring(k, 6, y / 5, 3)];
       const step = bumps(y / 5.2 + ring(k, 0.7, 0.5, 4) * 1.6, seed + 0.5, seed + 5);
@@ -170,7 +170,7 @@ function crag(x: number, z: number, reach: ArrayLike<number>, top: (i: number) =
 }
 
 /** Weathered rock in layers, with grass wherever it is flat enough. */
-function cragMaterial({ rock, turf }: Skins, env: Texture): MeshStandardMaterial {
+export function cragMaterial({ rock, turf }: Skins, env: Texture, size = 1): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ side: DoubleSide, roughness: 0.95, metalness: 0, envMap: env, envMapIntensity: 0.4 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { weather: weatherMap(), rockMap: { value: rock.map }, turfMap: { value: turf.map } });
@@ -186,16 +186,22 @@ function cragMaterial({ rock, turf }: Skins, env: Texture): MeshStandardMaterial
       .replace('#include <map_fragment>', `
         vec3 face = normalize(vFace), side = abs(face);
         side = side * side * side; side /= side.x + side.y + side.z;
-        vec3 fine = onSides(rockMap, 5.5, side), broad = onSides(rockMap, 23.0, side);
+        vec3 fine = onSides(rockMap, ${(5.5 * size).toFixed(2)}, side), broad = onSides(rockMap, ${(23 * size).toFixed(2)}, side);
         float stain = texture2D(weather, vec2(vWorld.x + vWorld.z, vWorld.y * 0.35) / 37.0).r, layer = texture2D(weather, vec2((vWorld.x - vWorld.z) / 160.0, vWorld.y / 21.0)).r;
         vec3 stone = (fine * 1.5 + broad * 1.9) * mix(vec3(1.05, 0.86, 0.68), vec3(0.8, 0.76, 0.74), smoothstep(0.35, 0.65, layer)) * (0.65 + 0.7 * stain);
         stone *= mix(0.3, 1.0, vHollow);
         float green = smoothstep(0.52, 0.74, face.y + (stain - 0.5) * 0.4 + (fine.g - 0.25) * 0.4);
         vec3 lawn = texture2D(turfMap, vWorld.xz / 6.0).rgb * mix(vec3(0.55, 0.8, 0.16), vec3(1.1, 0.95, 0.3), stain);
         diffuseColor.rgb = mix(stone, lawn, green);`)
+      .replace('#include <normal_fragment_maps>', `
+        // The cracks in the picture stand out as if they were real.
+        float bump = (fine.g * 0.5 + broad.g * 1.6) * (1.0 - green) * 1.6;
+        vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx);
+        float det = dot(dx, r1);
+        normal = normalize(abs(det) * normal + sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2));`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(0.45, 1.0, vHollow);');
   };
-  m.customProgramCacheKey = () => 'crag';
+  m.customProgramCacheKey = () => `crag ${size}`;
   return m;
 }
 
@@ -240,10 +246,10 @@ function sea(clouds: Texture, edge: Texture): Mesh<BufferGeometry, ShaderMateria
         float far = length(d);
         vec2 off = w.xz - vec2(${MIDDLE.x.toFixed(1)}, ${MIDDLE.y.toFixed(1)});
         float out1 = length(off) - texture2D(edge, vec2(atan(off.x, off.y) / ${TAU.toFixed(6)}, 0.5)).r * 200.0;
-        vec4 a = texture2D(clouds, drift1(w.xz)), b = texture2D(clouds, drift2(w.xz)), c = texture2D(clouds, w.xz / 31.0 + time * vec2(0.004, -0.002));
+        vec4 a = texture2D(clouds, drift1(w.xz)), b = texture2D(clouds, drift2(w.xz)), c = texture2D(clouds, w.xz / 47.0 + time * vec2(0.004, -0.002));
         // Fine puffs lose themselves with distance.
         float close = 1.0 - smoothstep(60.0, 420.0, far);
-        vec2 slope = (a.gb - 0.5) * 1.5 + (b.gb - 0.5) * 1.1 + (c.gb - 0.5) * 0.75 * close;
+        vec2 slope = (a.gb - 0.5) * 1.5 + (b.gb - 0.5) * 1.0 + (c.gb - 0.5) * 0.4 * close;
         vec3 n = normalize(vec3(-slope.x, 0.3, -slope.y));
         float deep = clamp(high * 1.15 - 0.1 + (c.r - 0.6) * 0.35 * close, 0.0, 1.0);
         // Swells between here and the sun throw their shade over the ones behind them.

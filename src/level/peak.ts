@@ -123,12 +123,12 @@ export const LAND: Land = (() => {
   const beds: Bed[] = [
     // The gully under the gaps, which comes up again to the wall runs, and the one under the walls, which comes up behind them
     { points: through(gapsAt, knoll, (t) => (t < 0.68 ? 4 : 4 + ((t - 0.68) / 0.32) * (HIGH.walls - 4.1))), flat: 7, soft: 13 },
-    { points: [...through(edge, bendEnd, (t) => 3.6 + 0.8 * t), at(climbAt, HIGH.climb - 0.1)], flat: 6, soft: 11 },
+    { points: [...through(edge, bendEnd, (t) => 3.6 + 0.8 * t), at(climbAt, HIGH.climb - 0.2)], flat: 6, soft: 11 },
     { points: [at(roofsAt, HIGH.roofs), at(gapsAt, HIGH.roofs)], flat: 8, soft: 10 },
     // A bank beside the last roof, for the way back up after a fall
     { points: [at(beside(gapsAt, -26, 10), HIGH.roofs), at(beside(gapsAt, -3, 7.5), ROOFS_END - 0.35), at(beside(gapsAt, 1, 7.5), ROOFS_END - 0.35)], flat: 2.2, soft: 6 },
-    { points: [at(beside(knoll, -2), HIGH.walls - 0.05), at(beside(edge, -1.5), HIGH.walls - 0.05)], flat: 4.5, soft: 7 },
-    { points: [at(climbAt, HIGH.climb), at(beside(climbAt, STEP_AT[2] + 2), HIGH.climb)], flat: 6, soft: 9 },
+    { points: [at(beside(knoll, -2), HIGH.walls - 0.2), at(beside(edge, -1.5), HIGH.walls - 0.2)], flat: 4.5, soft: 7 },
+    { points: [at(beside(climbAt, -6), HIGH.climb - 0.2), at(climbAt, HIGH.climb - 0.2), at(beside(climbAt, 2.5), HIGH.climb), at(beside(climbAt, STEP_AT[2] + 2), HIGH.climb)], flat: 6, soft: 9 },
     { points: [at(beside(foot, -4), HIGH.hill), at(hillAt, HIGH.hill), ...through(hillAt, hillEnd, (t) => HIGH.hill - (HIGH.hill - HIGH.arena) * downhill(t))], flat: 7, soft: 13 },
     { points: [at(arenaOut, HIGH.arena), ...through(arenaOut, homeAt, (t) => HIGH.arena + (HIGH.sprint - HIGH.arena) * t), at(start, HIGH.sprint)], flat: 5, soft: 12 },
     { points: [at(start, HIGH.sprint), at(vaultsAt, HIGH.sprint), ...through(vaultsAt, roofsAt, (t) => HIGH.sprint + (HIGH.roofs - HIGH.sprint) * t)], flat: 8, soft: 11 },
@@ -147,7 +147,7 @@ export const LAND: Land = (() => {
 type Opts = Surface & Turn & { ghost?: boolean };
 
 /** Builds along the line: `ahead` and `left` are counted from a spot. */
-class Mason {
+export class Mason {
   constructor(private readonly b: LevelBuilder, private readonly s: Spot) {}
   box(ahead: number, left: number, bottom: number, wide: number, high: number, long: number, look: Look = 'stone', opts: Opts = {}): void {
     const p = beside(this.s, ahead, left);
@@ -166,7 +166,8 @@ class Mason {
   }
 }
 
-export function buildPeak(): LevelBuilder {
+/** The ground and the loop, without anything that only stands beside it. */
+export function layCourse(): LevelBuilder {
   const b = new LevelBuilder();
   b.land(raise(LAND));
   const station = (name: string, s: Spot, y: number) => b.station(name, s.x, y, s.z, s.yaw);
@@ -266,7 +267,7 @@ function gaps(b: LevelBuilder): void {
 /** Two walls over a drop, then one that carries her through the bend. */
 function wallRuns(b: LevelBuilder): void {
   const y = HIGH.walls;
-  new Mason(b, edge).slab(-2, 0, y, 9, 4, 1);
+  new Mason(b, edge).slab(-1.45, 0, y + 0.012, 9, 3.1, 1);
   const m = new Mason(b, across);
   for (const side of [-2.5, 2.5]) m.box(-6, side, 2, 0.8, y + 3.4, 13.5, 'dark', { wallRun: true, climb: false });
   m.slab(3.4, 0.3, y, 5.6, 7, 1);
