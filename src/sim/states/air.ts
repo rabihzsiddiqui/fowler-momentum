@@ -30,6 +30,9 @@ export const air: State = {
     } else if (c.jumped && !c.cutDone && !intent.jumpHeld && c.time > C.jump.minRiseTime) {
       if (vel.y > 0) vel.y *= C.jump.cut;
       c.cutDone = true;
+    } else if (c.winged && !c.cutDone && c.time + C.wings.open >= C.jump.fullPress) {
+      // Held this long, it is a full one, whenever she lets go.
+      c.full = c.cutDone = true;
     }
 
     fall(c, dt / 2);

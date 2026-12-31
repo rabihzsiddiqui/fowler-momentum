@@ -41,6 +41,7 @@ const schema = {
     buffer: [0.14, 0, 0.4, 0.01, 'Jump buffer (s)'],
     airJumps: [1, 0, 3, 1, 'Air jumps (Double_Jump clip)'],
     airJumpHeight: [2.1, 0.2, 5, 0.05, 'Air jump height (m)'],
+    fullPress: [0.2, 0.1, 0.4, 0.01, 'Air jump: held this long it is a full one, with a somersault (s)'],
     airJumpCatch: [0.012, 0.001, 0.1, 0.001, 'Air jump: her wings stop a fall, half-life (s)'],
     airAccel: [22, 0, 80, 1, 'Air acceleration (m/s²)'],
     airTurnRate: [150, 0, 720, 5, 'Air steering (°/s)'],

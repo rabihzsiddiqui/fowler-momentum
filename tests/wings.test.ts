@@ -265,7 +265,7 @@ describe('The second jump', () => {
     expect(s.c.vel.y).toBeGreaterThan(5);
   });
 
-  it('is lower when the button is let go', () => {
+  it('is lower after a quick tap, and full once the button was held long enough', () => {
     const top = (held: number) => {
       const s = falling(12, 0);
       s.c.intent.jump = s.c.intent.jumpHeld = true;
@@ -277,6 +277,7 @@ describe('The second jump', () => {
     };
     expect(top(0.02)).toBeLessThan(C.jump.airJumpHeight * 0.65);
     expect(top(0.02)).toBeGreaterThan(0.5);
+    expect(top(C.jump.fullPress + 0.02)).toBeCloseTo(top(0.4), 2);
   });
 
   it('turns her to where the stick points, at the beat', () => {
@@ -311,45 +312,107 @@ describe('The second jump', () => {
 });
 
 describe('Her body in the second jump', () => {
-  /** What her body does until she lands, frame by frame. */
-  function flight(y: number, held = true) {
+  /** What her body does until she lands, frame by frame. `held` is how long the button is down, `step` a floor that comes up below her. */
+  function flight(y: number, held = 9, step = { at: 9, up: 0 }) {
     const s = falling(y, 0);
-    s.c.intent.jump = true;
-    s.c.intent.jumpHeld = held;
+    s.c.intent.jump = s.c.intent.jumpHeld = true;
     const soar = new Soar();
     soar.start();
-    const out: { at: number; vy: number; keys: number[] }[] = [];
+    const out: { t: number; at: number; vy: number; turned: number; full: boolean; keys: number[] }[] = [];
+    let t = 0;
     s.step(4, (c) => {
-      if (c.state !== 'air') return;
+      t += TICK;
+      if (t >= held) c.intent.jumpHeld = false;
+      const drop = c.pos.y - (t >= step.at ? step.up : 0);
+      if (c.state !== 'air' || (drop <= 0 && c.vel.y < 0)) return;
       const keys = newChannels();
-      soar.update(c.gather, c.vel.y, c.pos.y, c.lift, TICK, keys);
-      out.push({ at: soar.at, vy: c.gather > 0 ? 1 : c.vel.y, keys: [...keys] });
+      soar.update({ gather: c.gather, vy: c.vel.y, drop: Math.max(0, drop), lift: c.lift, full: c.full }, TICK, keys);
+      out.push({ t, at: soar.at, vy: c.gather > 0 ? 1 : c.vel.y, turned: soar.turned, full: c.full, keys: [...keys] });
     });
     return out;
   }
 
   it('is at the top of the keys at the top of the jump, and at their end on the ground', () => {
-    for (const y of [0.6, 1.4, 3, 9]) {
-      const f = flight(y);
-      expect(f.find((k) => k.vy <= 0)!.at).toBeCloseTo(TOP, 1);
-      expect(f[f.length - 1].at).toBeGreaterThan(LANDED - 0.04);
-      for (let i = 1; i < f.length; i++) expect(f[i].at).toBeGreaterThanOrEqual(f[i - 1].at);
+    for (const held of [9, 0.1]) {
+      for (const y of [0.6, 1.4, 3, 9]) {
+        const f = flight(y, held);
+        if (held > 1) expect(f.find((k) => k.vy <= 0)!.at).toBeCloseTo(TOP, 1);
+        expect(f[f.length - 1].at).toBeGreaterThan(LANDED - 0.04);
+        for (let i = 1; i < f.length; i++) expect(f[i].at).toBeGreaterThanOrEqual(f[i - 1].at);
+      }
     }
-    // Let go early, she comes down sooner and still reaches for the ground in time.
-    const short = flight(1.4, false);
-    expect(short[short.length - 1].at).toBeGreaterThan(LANDED - 0.04);
   });
 
   it('never stands still, however long she falls', () => {
-    for (const y of [1.4, 3, 9, 16]) {
-      const f = flight(y);
-      const span = Math.round(0.08 / TICK);
-      for (let i = 0; i + span < f.length; i += 4) {
-        // Arms and legs, in degrees within 0.08 s.
-        let most = 0;
-        for (let c = 12; c < 32; c++) most = Math.max(most, Math.abs(f[i + span].keys[c] - f[i].keys[c]));
-        expect(most).toBeGreaterThan(6);
+    for (const held of [9, 0.1]) {
+      for (const y of [1.4, 3, 9, 16]) {
+        const f = flight(y, held);
+        const span = Math.round(0.1 / TICK);
+        for (let i = 0; i + span < f.length; i += 4) {
+          // Arms and legs, in degrees within 0.1 s.
+          let most = 0;
+          for (let c = 12; c < 32; c++) most = Math.max(most, Math.abs(f[i + span].keys[c] - f[i].keys[c]));
+          expect(most).toBeGreaterThan(3);
+        }
       }
     }
+  });
+
+  it('brings her arms down in one wide circle, without flapping them', () => {
+    for (const y of [1.4, 3, 9, 16]) {
+      const f = flight(y, 0.1);
+      for (const arm of [12, 17]) {
+        // Up with the beat, and from there only down: in front of her, and out to the side.
+        for (const c of [arm, arm + 1]) {
+          const seen = f.map((k) => k.keys[c]);
+          const from = seen.indexOf(Math.max(...seen));
+          expect(f[from].t).toBeLessThan(0.32);
+          let low = seen[from];
+          for (const x of seen.slice(from)) {
+            expect(x).toBeLessThan(low + 7);
+            low = Math.min(low, x);
+          }
+        }
+      }
+    }
+  });
+
+  it('turns over once when the button is held, and not after a quick tap', () => {
+    for (const y of [0.6, 1.4, 3, 9]) {
+      const f = flight(y);
+      expect(f[f.length - 1].turned).toBe(360);
+      for (let i = 1; i < f.length; i++) expect(f[i].turned).toBeGreaterThanOrEqual(f[i - 1].turned);
+      // It begins when the wings are down and goes on while they turn back into the cape.
+      const { open, beat, hold, fold } = C.wings;
+      expect(f.find((k) => k.turned > 20)!.t).toBeGreaterThan(open + beat);
+      expect(f.find((k) => k.turned > 60)!.t).toBeLessThan(open + beat + hold + fold * 0.2);
+      expect(f.find((k) => k.turned > 330)!.t).toBeLessThan(open + beat + hold + fold + 0.05);
+      expect(f[f.length - 1].t).toBeGreaterThan(f.find((k) => k.turned === 360)!.t + 0.03);
+      for (const held of [0.03, 0.1, 0.17]) expect(Math.max(...flight(y, held).map((k) => k.turned))).toBe(0);
+    }
+    // Held long enough, it stays a full one when she lets go before the turn is over.
+    expect(flight(1.4, C.jump.fullPress + 0.02).pop()!.turned).toBe(360);
+  });
+
+  it('is on her feet again when a step comes up below her', () => {
+    for (const up of [0.6, 1.2, 1.7]) {
+      for (const at of [0.25, 0.4, 0.5]) {
+        const last = flight(1.4, 9, { at, up: 1.4 + up }).pop()!;
+        expect(last.turned).toBeGreaterThan(340);
+      }
+    }
+  });
+
+  it('leaves the somersault out when there is no room for it', () => {
+    const turns = (vy: number, drop: number) => {
+      const soar = new Soar();
+      soar.start();
+      const { lift } = falling(1, 0).c;
+      for (let t = 0; t < 0.3; t += TICK) soar.update({ gather: Math.max(0, C.wings.open - t), vy, drop, lift, full: t > C.jump.fullPress }, TICK, newChannels());
+      return soar.flips;
+    };
+    // Her head just hit a ceiling, and the ground is right below her.
+    expect(turns(0, 0.8)).toBe(false);
+    expect(turns(8, 1.4)).toBe(true);
   });
 });

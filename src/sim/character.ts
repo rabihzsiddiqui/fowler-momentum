@@ -97,6 +97,8 @@ export class Character {
   jumped = false;
   /** That jump was a beat of her wings. */
   winged = false;
+  /** The button was held for all of it: this second jump goes to its full height, with a somersault. */
+  full = false;
   /** Seconds until her open wings beat. They hold her in the air until then. */
   gather = 0;
   cutDone = false;
@@ -373,6 +375,7 @@ export class Character {
     this.ground.on = false;
     this.jumped = true;
     this.winged = winged;
+    this.full = false;
     this.cutDone = false;
     this.jumpBuffer = 0;
     this.peakY = this.pos.y;

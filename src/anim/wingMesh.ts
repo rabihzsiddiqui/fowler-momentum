@@ -102,6 +102,9 @@ function blade(): InstancedBufferGeometry {
   return g;
 }
 
+/** How much wider a feather is between cape and wing than at both ends, so that no gap opens. */
+const COVER = 1.5;
+
 /**
  * Where a point of a feather is on its way from the cape to the wing. `piece` is the part of the cloth it is made of:
  * its corners lie exactly on the corners of that piece while `vWing` is 0.
@@ -140,7 +143,16 @@ const MORPH = /* glsl */ `
     p.z += look.x * p.y * p.y;
     mat3 turn = mat3(place);
     n = normalize(turn * (n / vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2]))));
-    at = mix(clothTurn * cloth.xyz, (place * vec4(p, 1.0)).xyz, vWing);
+    // The middle of the strip goes straight to the middle of the feather, and its sides turn with it. Going there point by
+    // point would make it a thread on the way whenever cloth and wing face different ways, as in the somersault. On the
+    // way it is wider than at both ends, because the feathers fan out before they have their full width.
+    vec3 from = clothTurn * onCloth(clothAt, vec2(mix(piece.x, piece.y, 0.5), on.y)).xyz;
+    vec3 to = (place * vec4(0.0, p.y, p.z + 0.18 * shape.x * uv.x - 0.09 * shape.x, 1.0)).xyz;
+    vec3 side = clothTurn * cloth.xyz - from;
+    vec3 vane = (place * vec4(p, 1.0)).xyz - to;
+    float broad = mix(length(side), length(vane), vWing) * (1.0 + ${COVER.toFixed(2)} * 2.0 * vWing / (vWing + 0.12) * (1.0 - vWing));
+    side = mix(side, vane, vWing);
+    at = mix(from, to, vWing) + side * (broad / max(length(side), 0.25 * broad + 1e-6));
     face = normalize(mix(clothTurn * onCloth(clothFace, on).xyz, n, vWing));
   }`;
 
