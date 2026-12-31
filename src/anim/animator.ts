@@ -10,6 +10,8 @@ import { leftAlong } from '../sim/probes';
 import type { TrickKind } from '../sim/trick';
 import type { View } from '../sim/view';
 import { Airborne } from './airborne';
+import { AimBody, type Aimed } from './aim/aimBody';
+import { forceOf } from './aim/flick';
 import { BodyLayer, add } from './body';
 import { Cape } from './cape';
 import { Climb } from './climb';
@@ -36,7 +38,7 @@ import { Soar } from './soar';
 import { Low } from './low';
 import { Wings } from './wings';
 
-type Source = 'run' | 'wind' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll' | 'wall' | 'cling' | 'strike' | 'dodge' | 'dive' | 'fuse' | 'hurt' | 'down' | 'rise';
+type Source = 'run' | 'wind' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | 'roll' | 'wall' | 'cling' | 'strike' | 'dodge' | 'dive' | 'fuse' | 'hurt' | 'down' | 'rise' | 'aim';
 /** From here to here a fall is too deep for her feet (m/s). */
 const DEEP = [23, 30] as const;
 /** Where a jump says what she looks at. */
@@ -92,6 +94,9 @@ export class Animator {
   private readonly limbs: number[];
   private readonly poser: Poser;
   readonly fighter: Fighter;
+  /** All of her while she aims. */
+  readonly aimBody: AimBody;
+  private readonly aimed: Aimed = { spell: 'bolt', charge: 0, over: 0, grounded: true, drift: new Vector3(), pitch: 0, aside: 0 };
   readonly ragdoll: Ragdoll;
   /** Lying on her front rather than on her back. */
   private prone = false;
@@ -173,6 +178,7 @@ export class Animator {
     this.scratch = new Pose(this.sk);
     this.scratchB = new Pose(this.sk);
     this.ragdoll = new Ragdoll(this.sk);
+    this.aimBody = new AimBody(this.sk);
     const model = new ModelSpace(this.sk);
     const pose = new Pose(this.sk);
     this.low = new Low((keys) => {
@@ -217,6 +223,12 @@ export class Animator {
   }
 
   private onEvent(e: SimEvent, c: Character, view: View, dt: number): void {
+    // Her body stays with her aim in a jump and out of it.
+    if (c.fight.aiming.on && (e.type === 'jump' || e.type === 'land')) {
+      if (e.type === 'jump' && (e.wings || e.wall)) this.aimBody.leap();
+      if (e.type === 'jump' && e.wings) this.wings.flap();
+      if (this.source === 'aim') return;
+    }
     switch (e.type) {
       case 'jump': {
         if (e.wall && c.lastWall) {
@@ -331,6 +343,16 @@ export class Animator {
       case 'cast':
         this.fighter.cast(e.spell);
         this.blend.transition(0.025);
+        break;
+      case 'aim':
+        if (!e.on || this.source === 'aim') break;
+        this.fighter.drop();
+        this.point(c, view, 0);
+        // Peak Fowler counts her steps from the moment the right foot lands, and the runs here from the middle of the left one's step.
+        this.aimBody.begin(this.aimed, (this.gait.phase + 0.6) % 1);
+        break;
+      case 'fire':
+        this.aimBody.cast(e.spell, e.charge, forceOf(e.charge, e.gold));
         break;
       case 'respawn':
         this.reset(c);
@@ -457,6 +479,11 @@ export class Animator {
       this.gait.evaluate(this.pose, this.source === 'run' ? this.fighter.stance(c) : null);
       if (wall) this.wallRun.write(this.pose, this.poser, view);
       else this.getUp(dt);
+    } else if (this.source === 'aim') {
+      this.gait.evaluate(this.pose);
+      this.aimBody.update(this.point(c, view, dt), dt);
+      this.aimBody.write(this.pose);
+      this.strain(c.fight.aiming.charge);
     } else if (this.source === 'strike') {
       this.fighter.strike(c.fight.strike ?? this.lastStrike!, view.time, this.pose);
       this.lastStrike = c.fight.strike ?? this.lastStrike;
@@ -514,9 +541,10 @@ export class Animator {
 
     // Body layers
     // She dips as soon as the slide button goes down, whatever it turns into.
-    const crouch = c.state === 'squat' ? C.blend.crouch * (1 - C.jump.flow) : c.state === 'ground' && c.low === 'wait' ? C.blend.crouch : 0;
+    const aims = this.source === 'aim';
+    const crouch = c.state === 'squat' ? C.blend.crouch * (aims ? 0.6 : 1 - C.jump.flow) : c.state === 'ground' && c.low === 'wait' ? C.blend.crouch : 0;
     const jumping = this.leap.on && this.source === 'air';
-    this.body.drive(dt, localStep, view.speed, forward, yawRate, grounded ? c.grade() : 0, grounded, crouch, planted, jumping);
+    this.body.drive(dt, localStep, view.speed, forward, yawRate, grounded ? c.grade() : 0, grounded, crouch, planted || aims, jumping);
     // With somebody or something else to look at, she doesn't look where she is going.
     const { fight, intent } = c;
     const free = !fight.cast && this.rising < 0.5;
@@ -528,14 +556,14 @@ export class Animator {
     // In a jump her arms go their own quiet way, and neither the push nor the landing throws her back and neck around.
     this.soft += ((this.leap.on ? lerp(1, 0.25, C.jump.flow) : 1) - this.soft) * damp(this.leap.on ? 0.02 : 0.12, dt);
     this.striding += ((this.source === 'run' ? 1 - this.rising : 0) - this.striding) * damp(C.blend.stride, dt);
-    this.body.apply(this.pose, this.gait, this.striding, this.soar.on ? 0.2 : this.leap.on ? lerp(1, 0.25, C.jump.flow) : 1, this.gaze.weight * this.gait.run, this.soft);
+    this.body.apply(this.pose, this.gait, this.striding, aims || this.soar.on ? 0.2 : this.leap.on ? lerp(1, 0.25, C.jump.flow) : 1, this.gaze.weight * this.gait.run, aims ? 0.3 : this.soft);
     this.brace(this.source === 'air' && !this.soar.on ? -view.vel.y : 0, dt);
     this.model.solve(this.pose);
     this.gaze.apply(this.pose, this.model, this.body, this.gait, dt);
 
     this.rest(c, dt);
 
-    const standing = grounded && (this.source === 'run' || this.source === 'wind' || this.source === 'settle' || planted);
+    const standing = grounded && (this.source === 'run' || this.source === 'wind' || this.source === 'settle' || aims || planted);
     this.place(view, grounded, dt, c, world);
     this.position.addScaledVector(this.surface, this.lift);
     this.plants.reach(this.model, this.position, this.rotation, dt);
@@ -549,11 +577,11 @@ export class Animator {
         stance: this.yawTurn,
         ankles: this.ankles,
         soles: this.soles,
-        contact: this.source === 'run' ? this.gait.contact : this.source === 'wind' ? this.leap.pushing : planted ? this.stands : BOTH,
+        contact: this.source === 'run' ? this.gait.contact : aims ? this.aimBody.contact : this.source === 'wind' ? this.leap.pushing : planted ? this.stands : BOTH,
         grounded: standing,
-        standing: this.source === 'hurt' || this.source === 'settle' || (this.source === 'run' && this.gait.run < 0.3),
+        standing: this.source === 'hurt' || this.source === 'settle' || (this.source === 'run' && this.gait.run < 0.3) || (aims && this.aimBody.moving < 0.12),
         velocity: view.vel,
-        stride: this.source === 'run' || this.source === 'wind' ? this.gait.run : 0,
+        stride: aims ? this.aimBody.moving : this.source === 'run' || this.source === 'wind' ? this.gait.run : 0,
         toes: planted,
       },
       world,
@@ -621,9 +649,44 @@ export class Animator {
     });
   }
 
+  /** What she aims at, told the way Peak Fowler tells it. Her hand points there, and with `dt` it gets there softly. */
+  private point(c: Character, view: View, dt: number): Aimed {
+    const { aimed } = this;
+    const { spell, aiming } = c.fight;
+    aimed.spell = spell;
+    aimed.charge = aiming.charge;
+    aimed.over = aiming.over;
+    aimed.grounded = c.ground.on;
+    const s = Math.sin(view.yaw);
+    const k = Math.cos(view.yaw);
+    aimed.drift.set(view.vel.z * s - view.vel.x * k, view.vel.y, -(view.vel.x * s + view.vel.z * k));
+    _v.copy(aiming.point).sub(view.pos);
+    _v.y -= SHOULDER;
+    const flat = Math.hypot(_v.x, _v.z);
+    // Something right in front of her face would twist her arm, so close up she just points ahead.
+    const near = smoothstep(0.8, 2.5, flat);
+    const soft = dt > 0 ? damp(0.02, dt) : 1;
+    aimed.pitch += (lerp(Math.asin(clamp(aiming.look.y, -1, 1)), Math.atan2(_v.y, Math.max(flat, 1e-3)), near) - aimed.pitch) * soft;
+    aimed.aside += (clamp(angleTo(view.yaw, yawOf(_v.x, _v.z)), -0.4, 0.4) * near - aimed.aside) * soft;
+    return aimed;
+  }
+
+  /** Her face while she holds a charge, taken from the baked one. */
+  private strain(charge: number): void {
+    if (charge <= 0) return;
+    const { face } = this.data.clips.Cast_Bolt_Charged.sample(0.12 + 0.8 * charge, this.scratch);
+    const w = 0.8 * smoothstep(0.1, 0.35, charge);
+    for (let m = 0; m < face.length; m++) this.pose.face[m] = lerp(this.pose.face[m], face[m], w);
+  }
+
   /** Picks the source of the base pose from the movement state. */
   private follow(c: Character): void {
     const { state } = c;
+    // An ember that is already on its way round is thrown to the end.
+    if (UPRIGHT.has(state) && (c.fight.aiming.on || (this.source === 'aim' && this.aimBody.lobbing))) {
+      if (this.source !== 'aim') this.use('aim', C.blend.aim);
+      return;
+    }
     // Guard, charge and both styles stand differently, and none of them may pop in.
     const kind = state === 'guard' || state === 'charge' ? `${state} ${c.fight.arms}` : c.fight.arms;
     if (kind !== this.stanceKind) {
@@ -667,8 +730,9 @@ export class Animator {
       const front = this.source === 'slide' || (this.source === 'trick' && (c.trick?.kind === 'vault' || c.trick?.kind === 'kong')) ? 1 : 0;
       const cut = this.source === 'strike' && this.lastStrike?.rush ? strikePose(this.lastStrike).into : undefined;
       if (cut !== undefined) this.gait.stepInto((this.fighter.side === 1 ? cut : 1 - cut) as 0 | 1);
+      else if (this.source === 'aim' && c.speed > 1.5) this.gait.stepInto(this.ankles[1].z > this.ankles[0].z ? 1 : 0);
       else if (c.speed > 1.5) this.gait.stepInto((this.side === 1 ? front : 1 - front) as 0 | 1);
-      this.use('run', low || (FIGHT.has(this.source) ? C.blend.strikeOut : C.blend.trickOut));
+      this.use('run', low || (this.source === 'aim' ? C.blend.aimOut : FIGHT.has(this.source) ? C.blend.strikeOut : C.blend.trickOut));
     }
   }
 
@@ -939,4 +1003,8 @@ export class Animator {
 const BOTH = [true, true] as const;
 const NOWHERE = Object.freeze(new Vector3()) as Vector3;
 const LYING: ReadonlySet<string> = new Set(['slide', 'roll', 'rise', 'down']);
+/** States in which she can aim. */
+const UPRIGHT: ReadonlySet<string> = new Set(['ground', 'squat', 'air']);
+/** Height of her shoulders over the ground (m). */
+const SHOULDER = 1.38;
 const GROUNDED: ReadonlySet<string> = new Set(['ground', 'squat', 'guard', 'charge']);

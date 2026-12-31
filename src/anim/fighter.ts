@@ -286,6 +286,11 @@ export class Fighter {
     this.spell = { pose: CASTS[kind], time: 0 };
   }
 
+  /** She takes her hand out of the cast, because it goes up to aim. */
+  drop(): void {
+    this.spell = null;
+  }
+
   get casting(): boolean {
     return this.spell !== null;
   }
@@ -313,7 +318,10 @@ export class Fighter {
     let changed = false;
     if (this.spell) {
       const wait = Math.max(C.cast.release, 1e-3);
-      this.spell.time += this.spell.time < RELEASE ? (dt * RELEASE) / wait : dt;
+      const early = this.spell.time < RELEASE;
+      this.spell.time += early ? (dt * RELEASE) / wait : dt;
+      // Drawn back all the way she waits, as long as the button may still mean that she wants to aim.
+      if (early && f.cast && !f.cast.released) this.spell.time = Math.min(this.spell.time, RELEASE - 1e-3);
       // The arms come home on their own, so nothing has to be cut off. On the move they are needed sooner.
       const moving = view.speed > 1 || c.state !== 'ground';
       const [from, to] = moving ? [0.3, 0.52] : [0.36, 0.68];
@@ -332,7 +340,7 @@ export class Fighter {
 
     const bare = this.drawn[0] + this.drawn[1] === 0;
     for (const k of [0, 1] as const) {
-      const free = !handsBusy[k] && !(k === 1 && this.spell && this.spell.time < 0.44);
+      const free = !f.aiming.on && !handsBusy[k] && !(k === 1 && this.spell && this.spell.time < 0.44);
       this.drawn[k] = clamp(this.drawn[k] + (f.arms !== 'hands' && free ? dt / 0.14 : -dt / 0.07), 0, 1);
     }
     const idle = c.state === 'ground' || c.state === 'squat' || c.state === 'air';
@@ -345,7 +353,7 @@ export class Fighter {
     const punch = (c.state === 'strike' && f.strike?.series === 'light') || (c.state === 'rush' && f.strike?.arms === 'hands');
     for (const k of [0, 1] as const) {
       // The left hand has nothing to hold next to a sword either.
-      const open = f.arms === 'daggers' || (k === 1 && (f.arms === 'sword' || this.spell !== null));
+      const open = f.aiming.on || f.arms === 'daggers' || (k === 1 && (f.arms === 'sword' || this.spell !== null));
       this.fists[k] = dampTo(this.fists[k], open ? 0 : punch ? 1 : 0.42 * saturate(this.ready.x), punch ? 0.012 : 0.05, dt);
     }
     const heavy = c.state === 'strike' && f.strike?.series === 'heavy' ? f.strike.charge * (1 - smoothstep(0.2, 0.5, view.time)) : 0;

@@ -977,6 +977,8 @@ const schema = {
     crouch: [0.13, 0, 0.35, 0.005, 'Pelvis drop before take-off (m)'],
     strike: [0.03, 0.005, 0.3, 0.005, 'Into a strike, half-life (s)'],
     strikeOut: [0.09, 0.005, 0.4, 0.005, 'Out of a fight move, half-life (s)'],
+    aim: [0.045, 0.005, 0.4, 0.005, 'Raising her hand to aim, half-life (s)'],
+    aimOut: [0.08, 0.005, 0.4, 0.005, 'Lowering it again, half-life (s)'],
   },
   stone: {
     depth: [0.085, 0, 0.2, 0.005, 'Depth of joints and cracks (m)'],
