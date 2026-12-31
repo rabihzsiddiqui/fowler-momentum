@@ -455,7 +455,8 @@ export class Animator {
     this.wasPlanted = planted;
 
     // Body layers
-    const crouch = c.state === 'squat' ? C.blend.crouch : 0;
+    // She dips as soon as the slide button goes down, whatever it turns into.
+    const crouch = c.state === 'squat' || (c.state === 'ground' && c.low === 'wait') ? C.blend.crouch : 0;
     this.body.drive(dt, localStep, view.speed, yawRate, grounded ? c.grade() : 0, grounded, crouch, this.gait.fast, planted);
     // In a second jump her arms go their own quiet way.
     this.body.apply(this.pose, this.gait, this.source === 'run' ? 1 - this.rising : 0, this.soar.on ? 0.2 : 1);

@@ -21,8 +21,9 @@ npm run build    # type check and production build in dist/
 | Look | Mouse (click to capture) | Right stick, click to look ahead | Drag with the right thumb, also from a button you hold |
 | Sprint | Shift | RT, or click the left stick | Push the stick past its ring |
 | Jump, and again in the air | Space | A | Jump |
-| Slide while running, roll while standing | C | B or LB | Slide |
-| Roll out of a drop | C just before landing | B or LB | Slide |
+| Roll | Tap C | Tap B or LB | Tap Slide |
+| Slide while running | Hold C | Hold B or LB | Hold Slide |
+| Roll or slide out of a drop | Tap or hold C just before landing | B or LB | Slide |
 | Vault | Run at anything up to waist height | | |
 | Climb | Jump at a wall, keep holding forward to pull up | | |
 | Wall run | Jump along a dark wall and keep moving along it | | |
@@ -36,7 +37,7 @@ npm run build    # type check and production build in dist/
 | Direction of the strike | None: thrusts. Forward: verticals. Left or right: horizontals | Left stick | Stick |
 | Guard | Right click or G | RB | Guard, there when somebody is near |
 | Lock on, flick the camera to switch | Q or middle click | LT, flick the right stick | Lock on, there when somebody is near |
-| Side hop or backflip while locked, roll otherwise | C | B or LB | Dodge |
+| Side hop or backflip while locked | C | B or LB | Dodge |
 | Diving strike | Attack in the air | X | Strike |
 | Momentum attacks | Bare hands: strike while running, sprinting, turning, sliding, rolling, jumping or running along a wall | X | Strike |
 | Choose a spell | Mouse wheel | | |
@@ -114,7 +115,9 @@ The simulation runs in fixed ticks of 1/120 s. Drawing interpolates between tick
 - Hand IK puts the centre of each palm on the edge. When an arm is too short the whole body gives way. Measured palm error while planted: 0.000 m on every trick.
 - Free legs lift over the obstacle, slides and rolls rest on the lowest point of her real outline and lie along the slope.
 - Skirt and cape stay outside of solid geometry.
-- Drops above 4.2 m end in a roll. Crouch just before touching down to roll out of smaller ones.
+- Drops above 4.2 m end in a roll. Tap crouch just before touching down to roll out of smaller ones, or hold it to slide out of them.
+- One button for both: a tap (up to 0.15 s, slider `roll.tap`) is a roll, a hold is a slide. Her knees dip the moment it goes down, so she answers before the button knows what it is. Too slow for a slide, or locked on to somebody, she rolls or dodges right away.
+- A roll out of a sprint keeps 82 % of her speed (`roll.carry`).
 
 ### Session 4: wall run and wall jump
 
@@ -334,7 +337,7 @@ The rendering look of Peak Fowler, brought over to the citadel. Nothing she can 
 
 - After Peak Fowler: gilded buttons, a stick that comes up under the left thumb, and always sideways. A phone held upright shows the game on its side.
 - Pushing the stick past its ring sprints, so jump, slide and strike stay free for the right thumb.
-- A tap on jump gives the full height. A slide goes on for a moment after the thumb left it, so there is time to strike.
+- A tap on jump gives the full height. A held slide goes on for a moment after the thumb left it, so there is time to strike.
 - Guard and lock on show up when somebody is near. Names under the buttons fade after three presses.
 - Phones start with the lighter shading and fewer pixels. The panel can turn both back.
 

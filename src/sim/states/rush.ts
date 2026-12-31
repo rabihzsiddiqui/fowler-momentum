@@ -72,7 +72,7 @@ function running(c: Character, s: Strike, dt: number): void {
     if (f.attackBuffer > 0 && over >= s.chain) return f.attack(c);
     if (groundTricks(c, c.jumpBuffer > 0)) return;
     if (c.jumpBuffer > 0) return c.go('squat');
-    if (c.crouchBuffer > 0) return c.go(c.speed > C.slide.minSpeed ? 'slide' : 'roll');
+    if (c.goLow()) return;
     if (groundMove(c, dt) && over >= s.recovery) c.go('ground');
     return;
   }

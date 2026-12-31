@@ -2,6 +2,7 @@ import { C } from '../../config';
 import { lerp, saturate, yawOf } from '../../core/math';
 import type { Character, State } from '../character';
 import type { Foe } from '../combat/foe';
+import { canStand } from '../probes';
 import { tryDodge } from './strike';
 import { groundTricks } from './tricks';
 
@@ -24,15 +25,14 @@ export const ground: State = {
       strafe(c, dt, C.lock.speed * (f.cast ? C.cast.move : 1), foe);
       return;
     }
+    // She ducks while the button makes up its mind, so a beam can already be over her.
+    if (c.low === 'wait' && !canStand(c)) return c.go('slide');
     if (groundTricks(c, c.jumpBuffer > 0)) return;
     if (c.jumpBuffer > 0) {
       c.go('squat');
       return;
     }
-    if (c.crouchBuffer > 0) {
-      c.go(c.speed > C.slide.minSpeed ? 'slide' : 'roll');
-      return;
-    }
+    if (c.goLow()) return;
     groundMove(c, dt);
   },
 };

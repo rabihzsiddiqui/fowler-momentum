@@ -78,6 +78,10 @@ export class Character {
   offGround = 0;
   jumpBuffer = 0;
   crouchBuffer = 0;
+  /** How long the button of that press has been down (s). */
+  private crouchAge = 0;
+  /** Speed she went into her roll with (m/s). */
+  rolling = 0;
   /** Seconds until she may grab a ledge again. */
   noGrab = 0;
   /** The current trick while the state is `trick`, and the ledge while it is `hang`. */
@@ -127,9 +131,27 @@ export class Character {
   get lift(): Lift {
     return !this.jumped ? 'none' : this.winged ? 'wings' : 'jump';
   }
+  /** The button is down, and not long enough to be a hold. */
+  private get undecided(): boolean {
+    return this.crouchBuffer > 0 && this.intent.crouchHeld && this.crouchAge < C.roll.tap;
+  }
+  /** What the slide button asks for: a tap is a roll, a hold is a slide. Too slow to slide she rolls right away. */
+  get low(): 'slide' | 'roll' | 'wait' | null {
+    if (this.crouchBuffer <= 0) return null;
+    if (this.speed <= C.slide.minSpeed) return 'roll';
+    if (this.undecided) return 'wait';
+    return this.intent.crouchHeld ? 'slide' : 'roll';
+  }
+  /** Goes into the slide or the roll that was asked for. Returns true once she is on her way. */
+  goLow(): boolean {
+    const { low } = this;
+    if (!low || low === 'wait') return false;
+    this.go(low);
+    return true;
+  }
   /** Current capsule height. Low states shrink it. */
   get height(): number {
-    const low = LOW.has(this.state) || (this.state === 'rush' && this.fight.strike?.rush === 'slide');
+    const low = LOW.has(this.state) || (this.state === 'ground' && this.low === 'wait') || (this.state === 'rush' && this.fight.strike?.rush === 'slide');
     return low ? C.body.crouchHeight : C.body.height;
   }
 
@@ -162,7 +184,14 @@ export class Character {
     this.landing.since += dt;
     this.offGround = this.ground.on ? 0 : this.offGround + dt;
     this.jumpBuffer = this.intent.jump ? Math.max(C.jump.buffer, dt) : Math.max(0, this.jumpBuffer - dt);
-    this.crouchBuffer = this.intent.crouch ? Math.max(C.roll.buffer, dt) : Math.max(0, this.crouchBuffer - dt);
+    if (this.intent.crouch) {
+      this.crouchBuffer = Math.max(C.roll.buffer, dt * 1.5);
+      this.crouchAge = 0;
+    } else {
+      // The press waits while nobody can tell yet whether it is a tap or a hold.
+      if (!this.undecided) this.crouchBuffer = Math.max(0, this.crouchBuffer - dt);
+      this.crouchAge += dt;
+    }
     this.noGrab = Math.max(0, this.noGrab - dt);
     this.wallGrace = Math.max(0, this.wallGrace - dt);
     this.steerLock = Math.max(0, this.steerLock - dt);
@@ -392,7 +421,11 @@ export class Character {
     // The height her own wings gave her does not make it a hard one, so she keeps her speed after a second jump.
     const soft = C.land.softHeight + (this.lift === 'wings' ? C.jump.airJumpHeight : 0);
     let kind: LandingKind = fall < soft ? 'soft' : 'hard';
-    if (fall > C.land.rollHeight || (asked && fall > C.roll.minFall)) kind = 'roll';
+    // A hold slides out of a smaller drop, a tap rolls. While it is neither yet, she lands softly and the ground decides.
+    // From high up she always rolls.
+    const open = this.low === 'slide' || this.low === 'wait';
+    if (open && fall <= C.land.rollHeight) kind = 'soft';
+    else if (fall > C.land.rollHeight || (asked && fall > C.roll.minFall)) kind = 'roll';
     if (fall > C.land.ragdollHeight && !asked) kind = 'crash';
     this.pos.y = this.ground.y;
     this.vel.y = 0;
@@ -407,7 +440,7 @@ export class Character {
     this.events.push({ type: 'land', impact, fall, kind });
     if (kind === 'crash') this.go('down');
     else if (kind === 'roll') this.go('roll');
-    else if (kind === 'soft' && this.intent.crouchHeld && this.speed > C.slide.minSpeed) this.go('slide');
+    else if (kind === 'soft' && this.intent.crouchHeld && this.speed > C.slide.minSpeed && !this.undecided) this.go('slide');
     else this.go('ground');
   }
 

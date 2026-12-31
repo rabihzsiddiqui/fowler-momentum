@@ -90,7 +90,8 @@ export function lapSteps(course: Course): Step[] {
   go('to the beams', (c) => steer(c, c.pos.x - 6, -64), (c) => c.pos.x < 8.2 && c.state === 'ground', 4);
   go('under the beams', (c) => {
     steer(c, c.pos.x - 6, -64);
-    if (c.state === 'ground') c.intent.crouch = true;
+    // Presses again whenever she is back on her feet.
+    if (!c.intent.crouchHeld || (c.state === 'ground' && c.time < 0.01)) c.intent.crouch = true;
     c.intent.crouchHeld = true;
   }, (c) => c.pos.x < -17, 9);
 

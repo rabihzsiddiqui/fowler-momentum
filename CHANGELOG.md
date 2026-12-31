@@ -8,6 +8,11 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 6.95 (December 30, 2026, 6:03 PM)
+
+- A quick tap of the slide button is a roll, holding it is a slide. Same on keyboard, controller and phone, and when she lands from a small drop
+- A roll out of a sprint keeps most of her speed
+
 ## 6.94 (December 30, 2026, 5:48 PM)
 
 - Both slides are redrawn as one calm, long line: on the hip with a hand on the stone, and side on with one leg reaching ahead

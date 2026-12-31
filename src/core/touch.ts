@@ -26,6 +26,8 @@ interface Finger {
   y: number;
   /** It moved far enough to turn the camera. */
   turning: boolean;
+  /** Seconds on the glass. */
+  age: number;
 }
 
 /** Pixels that stay free between the stick's farthest push and the edge of the glass. */
@@ -63,7 +65,7 @@ export class Touch {
   down(id: number, x: number, y: number, at: Landing): void {
     this.up(id);
     const role = !at.on && at.left && !this.stick ? 'stick' : 'look';
-    this.fingers.set(id, { role, action: at.on, from: { x, y }, x, y, turning: !at.on });
+    this.fingers.set(id, { role, action: at.on, from: { x, y }, x, y, turning: !at.on, age: 0 });
     if (at.on) this.fresh.add(at.on);
     if (at.on === 'jump') this.sinceJump = 0;
     if (role === 'look') return;
@@ -93,7 +95,8 @@ export class Touch {
     const f = this.fingers.get(id);
     if (!f) return;
     this.fingers.delete(id);
-    if (f.action === 'slide' && !this.pressing('slide')) this.sinceSlide = 0;
+    // Only a hold is a slide. A tap has to end at once, because it is a roll.
+    if (f.action === 'slide' && f.age >= C.roll.tap && !this.pressing('slide')) this.sinceSlide = 0;
     if (f.role === 'look') return;
     this.stick = null;
     this.x = this.y = 0;
@@ -162,5 +165,6 @@ export class Touch {
     this.fresh.clear();
     this.sinceJump += dt;
     this.sinceSlide += dt;
+    for (const f of this.fingers.values()) f.age += dt;
   }
 }

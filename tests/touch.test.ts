@@ -163,8 +163,8 @@ describe('thumbs in her hands', () => {
     s.c.fight.style = 'light';
     push(t, 1.5);
     play(s, 1.2);
-    tap('slide', 0.1);
-    play(s, 0.12);
+    tap('slide', 0.25);
+    play(s, 0.1);
     tap('strike');
     play(s, 0.05);
     expect(rushes(s)).toEqual(['slide']);

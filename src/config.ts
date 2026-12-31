@@ -146,7 +146,9 @@ const schema = {
   },
   roll: {
     time: [0.54, 0.2, 1.2, 0.01, 'Duration (s)'],
+    tap: [0.15, 0.04, 0.5, 0.01, 'The button is a tap up to here and a hold after that (s)'],
     speed: [7, 1, 14, 0.1, 'Speed (m/s)'],
+    carry: [0.82, 0, 1, 0.01, 'Speed she comes out with, of what she went in with'],
     keep: [0.9, 0, 1.2, 0.01, 'Speed kept from a landing'],
     buffer: [0.3, 0, 0.8, 0.01, 'Crouch this early to roll a landing (s)'],
     minFall: [1.3, 0, 5, 0.1, 'Crouch rolls falls above (m)'],
