@@ -2,13 +2,14 @@ import { Quaternion, Vector3 } from 'three';
 import { C } from '../config';
 import { DEG, Spring, TAU, UP, angleTo, clamp, dampTo, lerp, saturate, smoothstep } from '../core/math';
 import type { Character } from '../sim/character';
+import type { Foe } from '../sim/combat/foe';
 import type { SpellKind } from '../sim/combat/shots';
 import type { Strike } from '../sim/combat/strikes';
 import type { View } from '../sim/view';
 import { add } from './body';
 import { Contact, type Mark } from './contact';
 import type { AimBody } from './aim/aimBody';
-import { releaseOf } from './aim/flick';
+import { type Force, releaseOf, throwBody, throwEnd } from './aim/flick';
 import { type CastPose, CASTS } from './casts';
 import { AT_ONCE, Fusion } from './fusion';
 import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, DIVE_STEPS, DROP_AIR, DROP_LAND, DROP_ONTO, DROP_ONTO_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
@@ -63,6 +64,24 @@ interface Thrown {
   pose: CastPose;
   time: number;
   flicked: boolean;
+}
+
+/** With a Bolt in her hand she runs with that shoulder this far ahead (rad), and points it no further to the side than this until she lets go. */
+const LEADS = 0.32;
+const POINTS = 0.6;
+/** Half of the last part of a throw is over when the arm goes back to what the rest of her does. */
+const GOES_BACK = 0.7;
+/** A hand trails behind a turn: seconds of it, and at most this far (rad). */
+const TRAILS = 0.016;
+const TRAIL = 0.07;
+/** Nothing is thrown that moves her body. */
+const STILL = { coil: 0, strike: 0, lunge: 0, kick: 0 };
+
+/** Where she is in her run, for an arm that does something else meanwhile: how much she runs, from 0 to 1, how far into her steps, and how fast she turns (rad/s). */
+export interface Stride {
+  run: number;
+  phase: number;
+  turning: number;
 }
 
 type Pair<T> = [T, T];
@@ -199,6 +218,8 @@ export class Fighter {
   private readonly fist: { bone: number; rot: Quaternion }[][];
   private readonly bare: { bone: number; rot: Quaternion }[][];
   private readonly upper: { bone: number; spine: boolean }[] = [];
+  /** The bones of the arm that casts. */
+  private readonly casts = new Set<number>();
   private readonly free: Pair<number> = [1, 1];
   private breath = 0;
   /** The spell being cast, in seconds since the button at the speed the clips were made for. */
@@ -210,6 +231,14 @@ export class Fighter {
   private readonly aim = new Spring();
   /** Height of the target as an angle, for the pointing arm. */
   private readonly tilt = new Spring();
+  /** A Bolt that she charges without aiming: whether there is one, what is in it, who it is for, and how much her arm belongs to it. */
+  private held = false;
+  private readonly load = { charge: 0, over: 0 };
+  private prey: Foe | null = null;
+  private readonly carries = new Spring();
+  /** Seconds since she let the last one go, and how it was thrown. */
+  private since = Infinity;
+  private force: Force = 'quick';
 
   /** The roll or slide the current strike came out of, `t` seconds after the strike began. */
   private under: ((t: number, out: Float32Array) => void) | null = null;
@@ -277,12 +306,16 @@ export class Fighter {
     for (let i = 0; i < this.sk.bodyCount; i++) {
       const n = this.sk.names[i];
       if (/^(spine|neck|head)/.test(n)) this.upper.push({ bone: i, spine: true });
-      else if (/^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/.test(n)) this.upper.push({ bone: i, spine: false });
+      else if (/^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/.test(n)) {
+        this.upper.push({ bone: i, spine: false });
+        if (/_l$/.test(n)) this.casts.add(i);
+      }
     }
   }
 
   reset(): void {
-    this.spell = null;
+    this.drop();
+    this.held = false;
     this.current = null;
     this.swing = null;
     this.played = null;
@@ -301,6 +334,31 @@ export class Fighter {
   /** She takes her hand out of the cast, because it goes up to aim. */
   drop(): void {
     this.spell = null;
+    this.since = Infinity;
+    this.carries.set(0);
+  }
+
+  /** She stops aiming with a charge in her hand, and carries it on. */
+  takeOver(): void {
+    this.held = true;
+    this.carries.set(1);
+  }
+
+  /** A Bolt that she has charged without aiming leaves her hand. */
+  loose(charge: number, force: Force): void {
+    this.since = 0;
+    this.force = force;
+    this.aimBody.palm.cast(force, charge);
+  }
+
+  /** It is on its way out, or her arm still on its way back. */
+  get loosing(): boolean {
+    return this.since < throwEnd(this.force === 'gold' ? 'gold' : 'full') * GOES_BACK;
+  }
+
+  /** How far the hand with a Bolt that she carries is up in front of her, from 0 to 1. A roll or a slide needs it elsewhere. */
+  get lifted(): number {
+    return this.held ? saturate(this.carries.x) : 1;
   }
 
   get casting(): boolean {
@@ -323,7 +381,10 @@ export class Fighter {
       this.mark.radius = f.mark.radius;
       this.mark.height = f.mark.height;
     }
-    const alert = f.target || f.sinceFight < 2.2 || this.fusion.moving || this.spell || c.state === 'guard' || c.state === 'charge';
+    this.since += dt;
+    const { aiming } = f;
+    const { loosing } = this;
+    const alert = f.target || f.sinceFight < 2.2 || this.fusion.moving || this.spell || aiming.carries || c.state === 'guard' || c.state === 'charge';
     this.ready.update(alert && c.ground.on ? 1 : 0, alert ? 0.05 : 0.16, dt);
 
     this.both = 0;
@@ -332,7 +393,7 @@ export class Fighter {
       const wait = Math.max(C.cast.release, 1e-3);
       const early = this.spell.time < RELEASE;
       // As long as the button may still mean that she wants to aim, her arm slows down on its way out instead of stopping there.
-      const slower = f.aiming.undecided ? Math.min(1, 0.12 + (1 - this.spell.time / RELEASE) / 0.55) : 1;
+      const slower = aiming.undecided ? Math.min(1, 0.12 + (1 - this.spell.time / RELEASE) / 0.55) : 1;
       this.spell.time += early ? (dt * RELEASE * slower) / wait : dt;
       if (early && f.cast && !f.cast.released) this.spell.time = Math.min(this.spell.time, RELEASE - 1e-3);
       // The arms come home on their own, so nothing has to be cut off. On the move they are needed sooner.
@@ -345,21 +406,33 @@ export class Fighter {
         changed = cut;
       }
     }
-    const t = f.cast?.target;
-    const off = this.spell && t ? clamp(angleTo(view.yaw, Math.atan2(t.pos.x - view.pos.x, t.pos.z - view.pos.z)), -1.3, 1.3) : this.spell ? this.aim.x : 0;
-    this.aim.update(off, 0.05, dt);
+    // A Bolt that she charges on the way stays in her hand through everything that needs it for a moment.
+    if (aiming.carries && !this.held && this.carries.x < 0.01 && this.spell?.pose !== CASTS.bolt) this.aimBody.palm.begin();
+    this.held = aiming.carries;
+    this.load.charge = this.held ? aiming.charge : 0;
+    this.load.over = this.held ? aiming.over : 0;
+    const upright = c.state === 'ground' || c.state === 'squat' || c.state === 'air';
+    const up = upright && ((this.held && aiming.charge > 0.04) || loosing);
+    this.carries.update(up ? 1 : 0, up ? 0.05 : upright ? 0.1 : 0.03, dt);
+
+    this.prey = aiming.prey ?? (loosing ? this.prey : null);
+    const throwing = this.spell !== null || loosing;
+    const t = f.cast?.target ?? this.prey;
+    const most = throwing ? 1.3 : POINTS;
+    const off = t && (throwing || this.held) ? clamp(angleTo(view.yaw, Math.atan2(t.pos.x - view.pos.x, t.pos.z - view.pos.z)), -most, most) : throwing ? this.aim.x : 0;
+    this.aim.update(off, throwing ? 0.05 : 0.12, dt);
     const flat = t ? Math.hypot(t.pos.x - view.pos.x, t.pos.z - view.pos.z) : 1;
-    this.tilt.update(this.spell && t ? clamp(Math.atan2(t.pos.y + t.height * 0.6 - view.pos.y - 1.3, Math.max(flat, 0.5)), -0.7, 0.7) : 0, 0.05, dt);
+    this.tilt.update(t && (throwing || this.held) ? clamp(Math.atan2(t.pos.y + t.height * 0.6 - view.pos.y - 1.3, Math.max(flat, 0.5)), -0.7, 0.7) : 0, throwing ? 0.05 : 0.12, dt);
 
     const bare = this.drawn[0] + this.drawn[1] === 0;
     for (const k of [0, 1] as const) {
       // Her left hand casts. What she holds in her right one stays there.
-      const free = !handsBusy[k] && !(k === 0 && (f.aiming.on || (this.spell && this.spell.time < 0.44)));
+      const free = !handsBusy[k] && !(k === 0 && (aiming.on || this.held || loosing || (this.spell && this.spell.time < 0.44)));
       this.drawn[k] = clamp(this.drawn[k] + (f.arms !== 'hands' && free ? dt / 0.14 : -dt / 0.07), 0, 1);
     }
     const idle = c.state === 'ground' || c.state === 'squat' || c.state === 'air';
     this.fusion.update(f.arms, !bare, AT_ONCE.has(c.state), dt);
-    this.joining = dampTo(this.joining, idle && !this.spell ? 1 : 0, 0.02, dt);
+    this.joining = dampTo(this.joining, idle && !this.spell && !this.held && !loosing ? 1 : 0, 0.02, dt);
     this.daggers[0] = this.fusion.one ? 0 : this.drawn[0];
     this.daggers[1] = this.fusion.one ? 0 : this.drawn[1];
     this.sword = this.fusion.one ? this.drawn[1] : 0;
@@ -367,7 +440,7 @@ export class Fighter {
     const punch = (c.state === 'strike' && f.strike?.series === 'light') || (c.state === 'rush' && f.strike?.arms === 'hands');
     for (const k of [0, 1] as const) {
       // The left hand has nothing to hold next to a sword either.
-      const open = f.aiming.on || f.arms === 'daggers' || (k === 1 ? f.arms === 'sword' : this.spell !== null);
+      const open = aiming.on || f.arms === 'daggers' || (k === 1 ? f.arms === 'sword' : this.spell !== null || this.held || loosing);
       this.fists[k] = dampTo(this.fists[k], open ? 0 : punch ? 1 : 0.42 * saturate(this.ready.x), punch ? 0.012 : 0.05, dt);
     }
     const heavy = c.state === 'strike' && f.strike?.series === 'heavy' ? f.strike.charge * (1 - smoothstep(0.2, 0.5, view.time)) : 0;
@@ -421,7 +494,7 @@ export class Fighter {
    * Arms and chest while the legs belong to the runs, a jump or the idle. The stance colours the
    * strafing, guard and charge take over the arms, and casts play their baked upper body.
    */
-  overlay(c: Character, out: Pose, running: number): void {
+  overlay(c: Character, out: Pose, { run: running, phase, turning }: Stride): void {
     const { state } = c;
     const w = saturate(this.ready.x) * running;
     if (w > 0.01) {
@@ -443,7 +516,42 @@ export class Fighter {
       for (let m = 0; m < out.face.length; m++) out.face[m] = lerp(out.face[m], clip.face[m], 0.8);
     }
     this.join(out);
-    if (this.spell) this.throwSpell(this.spell, c.fight.arms !== 'hands', out);
+    const { spell } = this;
+    const { palm } = this.aimBody;
+    const bolt = spell?.pose === CASTS.bolt;
+    if (bolt && !spell!.flicked && spell!.time >= RELEASE - releaseOf('quick')) {
+      // Her hand opens the way it does when she aims, and the light leaves it as it does.
+      spell!.flicked = true;
+      palm.cast('quick', 0);
+    }
+    const carries = this.carries.x > 0.003;
+    if (bolt || carries) {
+      const beat = phase * TAU;
+      palm.update({ ...this.load, rests: false, lag: clamp(turning * TRAILS, -TRAIL, TRAIL), step: Math.sin(beat) * running, passing: Math.cos(beat) * running }, this.dt);
+    }
+    if (spell) this.throwSpell(spell, c.fight.arms !== 'hands', out);
+    if (carries) this.bear(out);
+  }
+
+  /** The Bolt that she charges or lets go of without aiming: that arm belongs to it, with its shoulder ahead, and the rest of her goes on. */
+  private bear(out: Pose): void {
+    const { model, written, idle, since, force } = this;
+    const { b } = this.sk;
+    const w = saturate(this.carries.x);
+    const { lunge, kick } = force === 'quick' || since > throwEnd(force) ? STILL : throwBody(force, since);
+    written.copy(out);
+    model.solve(written);
+    const head = _part.copy(model.rot[b.head]);
+    // A charged one takes her chest along, and then its force throws the shoulder back.
+    _q.setFromAxisAngle(UP, this.aim.x * 0.5 - LEADS - lunge * 0.2 + kick * 0.32).multiply(_chest.setFromAxisAngle(X, lunge * 0.12 - kick * 0.2));
+    [b.spine_01, b.spine_02, b.spine_03].forEach((bone, i) => _goals[i].identity().slerp(_q, SPREAD[i]).multiply(model.rot[bone]));
+    [b.spine_01, b.spine_02, b.spine_03].forEach((bone, i) => {
+      setModelRotation(this.sk, written, model, bone, _goals[i]);
+    });
+    model.solve(written);
+    setModelRotation(this.sk, written, model, b.head, head);
+    this.aimBody.lend(model.rot[b.spine_03], this.aim.x, this.tilt.x, idle);
+    for (const u of this.upper) nlerp(out.rot[u.bone], (this.casts.has(u.bone) ? idle : written).rot[u.bone], w);
   }
 
   /** Two daggers become one sword in her hands, or the other way round, while her legs run or jump. */
@@ -541,12 +649,7 @@ export class Fighter {
       model.solve(written);
     }
     if (pose === CASTS.bolt) {
-      // Her hand opens the way it does when she aims, and the light leaves it as it does.
-      if (!spell.flicked && time >= RELEASE - releaseOf('quick')) {
-        spell.flicked = true;
-        this.aimBody.palm.cast('quick', 0);
-      }
-      const hand = this.aimBody.snap(this.aim.x, this.tilt.x, this.dt, this.idle);
+      const hand = this.aimBody.snap(this.aim.x, this.tilt.x, this.idle);
       const share = smoothstep(0.03, 0.08, time) * (1 - smoothstep(0.4, 0.62, time));
       setModelRotation(this.sk, written, model, b.hand_l, _part.copy(model.rot[b.hand_l]).slerp(hand, share));
       for (const { bone } of this.fist[0]) nlerp(written.rot[bone], this.idle.rot[bone], share);

@@ -253,6 +253,119 @@ describe('moving while she aims', () => {
   });
 });
 
+describe('charging without aiming', () => {
+  /** She runs straight ahead and holds the fire button from now on. */
+  function running(sprint = false, s = Sim.flat().place(0, 0, 0)): Sim {
+    s.move(0, sprint).step(1);
+    s.c.intent.fire = s.c.intent.fireHeld = true;
+    return s;
+  }
+  const FULL = () => C.aim.charge + 0.35;
+  const GOLD = () => FULL() + C.aim.overcharge;
+
+  it('throws a quick one first, and the next one grows while she runs as fast as ever', () => {
+    for (const sprint of [false, true]) {
+      const tapped = running(sprint);
+      tapped.c.intent.fireHeld = false;
+      tapped.step(FULL());
+      const s = running(sprint);
+      s.step(FULL());
+      expect(s.c.fight.aiming.on).toBe(false);
+      expect(s.c.fight.aiming.charge).toBe(1);
+      // The charge costs her nothing on top of the quick cast.
+      expect(s.c.speed).toBeCloseTo(tapped.c.speed, 3);
+      expect(s.c.pos.z).toBeCloseTo(tapped.c.pos.z, 3);
+      expect(s.all('fire').map((e) => e.charge)).toEqual([0]);
+      s.c.intent.fireHeld = false;
+      s.step(TICK * 2);
+      expect(s.all('fire').map((e) => [e.charge, e.gold, e.aimed])).toEqual([[0, false, false], [1, false, false]]);
+    }
+  });
+
+  it('is as strong as an aimed one, turns to gold, and flies to whoever is ahead', () => {
+    for (const [wait, gold, least] of [[FULL, false, C.aim.chargeDamage], [GOLD, true, C.aim.chargeDamage + 1]] as const) {
+      const s = Sim.flat().place(0, 0, 0);
+      const ahead = s.foe('brute', 3, 24);
+      const behind = s.foe('brute', 0, -6);
+      running(false, s);
+      s.step(wait());
+      const quick = ahead.max - ahead.health;
+      expect(s.c.fight.aiming.prey).toBe(ahead);
+      s.c.intent.fireHeld = false;
+      s.step(0.6);
+      expect(s.all('fire').at(-1)!.gold).toBe(gold);
+      expect(ahead.max - ahead.health - quick).toBeGreaterThanOrEqual(least);
+      expect(behind.health).toBe(behind.max);
+    }
+  });
+
+  it('is still a quick one when the button is only tapped, or not held for long', () => {
+    const s = running();
+    s.step(0.2);
+    s.c.intent.fireHeld = false;
+    s.step(1);
+    expect(s.all('fire').map((e) => e.charge)).toEqual([0]);
+    expect(s.c.fight.aiming.charge).toBe(0);
+  });
+
+  it('stays in her hand through jumps, rolls and slides', () => {
+    const s = running();
+    s.step(0.7);
+    s.jump().step(0.3);
+    expect(s.c.state).toBe('air');
+    s.jump().step(0.2);
+    const { charge } = s.c.fight.aiming;
+    expect(charge).toBeGreaterThan(0.6);
+    s.until((c) => c.ground.on);
+    s.step(0.2);
+    s.c.intent.crouch = true;
+    s.step(0.1);
+    expect(s.c.state).toBe('roll');
+    const kept = s.c.fight.aiming.charge;
+    expect(kept).toBeGreaterThanOrEqual(charge);
+    // It waits while that hand is needed. One that she lets go of there leaves when the hand is free again.
+    s.c.intent.fireHeld = false;
+    s.step(0.1);
+    expect([s.c.state, s.c.fight.aiming.charge]).toEqual(['roll', kept]);
+    s.until((c) => c.state !== 'roll');
+    s.step(TICK * 2);
+    expect(s.all('fire').map((e) => e.charge)).toEqual([0, kept]);
+  });
+
+  it('is lost when she strikes, is hurt or takes another spell', () => {
+    const ways: ((s: Sim) => void)[] = [
+      (s) => (s.c.intent.attack = true),
+      (s) => s.c.fight.struck(s.c, { damage: 5, knock: 2, from: new Vector3(0, 0, 99), at: s.c.pos.clone().setY(1) }),
+      (s) => (s.c.intent.spell = 2),
+    ];
+    for (const way of ways) {
+      const s = running();
+      s.step(0.8);
+      expect(s.c.fight.aiming.charge).toBeGreaterThan(0.4);
+      way(s);
+      s.step(TICK * 3);
+      expect(s.c.fight.aiming.charge).toBeLessThan(0.1);
+      s.c.intent.fireHeld = false;
+      s.step(1);
+      expect(s.all('fire').filter((e) => e.charge > 0)).toHaveLength(0);
+    }
+  });
+
+  it('goes on with a charge when she stops aiming', () => {
+    const s = aiming();
+    s.c.intent.fire = s.c.intent.fireHeld = true;
+    s.step(0.7);
+    const { charge } = s.c.fight.aiming;
+    s.c.intent.castHeld = false;
+    s.step(0.1);
+    expect(s.c.fight.aiming.on).toBe(false);
+    expect(s.c.fight.aiming.charge).toBeGreaterThan(charge);
+    s.c.intent.fireHeld = false;
+    s.step(TICK * 2);
+    expect(s.all('fire').map((e) => [e.charge > charge, e.aimed])).toEqual([[false, true], [true, false]]);
+  });
+});
+
 describe('the buttons for it', () => {
   it('fires with the left mouse button while E is held', () => {
     const h = hands();
@@ -326,20 +439,36 @@ describe('the buttons for it', () => {
     }
   });
 
-  it('does not fire again with a right trigger that is still down from a quick cast', () => {
+  it('takes a charge along when the left trigger comes later, and throws nothing for it', () => {
     const { pad, s, play } = padded();
     pad.press(RT);
-    play(0.5);
+    play(0.7);
+    expect(s.c.fight.aiming.carries).toBe(true);
+    const { charge } = s.c.fight.aiming;
     pad.press(LT);
-    play(1);
+    play(0.1);
     expect(s.c.fight.aiming.on).toBe(true);
-    expect(s.c.fight.aiming.charge).toBe(0);
+    expect(s.c.fight.aiming.charge).toBeGreaterThan(charge);
     expect(s.all('fire')).toHaveLength(1);
     pad.let(RT);
     play(0.05);
-    pad.press(RT);
-    play(0.05);
-    expect(s.all('fire')).toHaveLength(2);
+    expect(s.all('fire').map((e) => [e.charge > charge, e.aimed])).toEqual([[false, false], [true, true]]);
+  });
+
+  it('charges on the run with the right trigger, or with V', () => {
+    const { pad, h, s, play } = padded();
+    pad.axes[1] = -1;
+    for (const [down, up] of [[() => pad.press(RT), () => pad.let(RT)], [() => h.key('keydown', 'KeyV'), () => h.key('keyup', 'KeyV')]]) {
+      const before = s.all('fire').length;
+      down();
+      play(1);
+      expect(s.c.fight.aiming.on).toBe(false);
+      expect(s.c.fight.aiming.charge).toBeGreaterThan(0.5);
+      up();
+      play(0.3);
+      expect(s.all('fire').slice(before).map((e) => [e.charge > 0.5, e.aimed])).toEqual([[false, false], [true, false]]);
+    }
+    expect([...s.all('strike'), ...s.all('charge'), ...s.all('aim')]).toHaveLength(0);
   });
 
   it('sprints with a click on the left stick, and only with that', () => {

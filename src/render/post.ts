@@ -21,7 +21,7 @@ export class Post {
     fragmentShader: `
       varying vec2 p; uniform sampler2D map; uniform vec2 texel; uniform float from; uniform bool first;
       vec3 at(float x, float y) {
-        vec3 c = min(texture2D(map, p + vec2(x, y) * texel).rgb, vec3(24.0));
+        vec3 c = clamp(texture2D(map, p + vec2(x, y) * texel).rgb, 0.0, 24.0);
         if (first) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(0.0, 1.0, (l - from) / max(0.001, from)) / (1.0 + l * 0.25); }
         return c;
       }

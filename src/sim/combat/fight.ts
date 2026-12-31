@@ -132,12 +132,14 @@ export class Fight {
     if (intent.turnSpell) this.spell = SPELLS[(SPELLS.indexOf(this.spell) + intent.turnSpell + SPELLS.length) % SPELLS.length];
     if (spell !== this.spell) this.aiming.change();
     this.castBuffer = intent.cast || intent.fire ? 0.2 : Math.max(0, this.castBuffer - dt);
-    this.aiming.tick(c, CASTS.has(c.state) && !this.beaten, dt);
+    this.aiming.tick(c, CASTS.has(c.state) && !this.beaten, this.castBuffer > 0 || this.cast?.released === false, dt);
     if (this.aiming.on) {
       // The buttons belong to her hand now, and what she had begun to throw stays in it.
       this.cast = null;
       this.attackBuffer = this.castBuffer = 0;
     }
+    // Her hand is full.
+    if (this.aiming.carries) this.castBuffer = 0;
     if (this.aiming.on || this.aiming.stale) this.held = 0;
     if (c.ground.on) this.airCast = this.flown = false;
     if (c.state !== 'rush') this.streak.left = Math.max(0, this.streak.left - dt);
@@ -461,6 +463,9 @@ export class Fight {
 
   private casting(c: Character, dt: number): void {
     const free = CASTS.has(c.state);
+    const { prey } = this.aiming;
+    // Standing still, she turns to whoever the bolt in her hand is for.
+    if (prey && c.state === 'ground' && c.speed < 1) c.face(this.bearing(c, prey), dt, 0.06);
     if (this.cast) {
       this.cast.time += dt;
       const t = this.cast.target;

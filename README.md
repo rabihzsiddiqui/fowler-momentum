@@ -41,9 +41,10 @@ npm run build    # type check and production build in dist/
 | Diving strike | Attack in the air | X | Strike |
 | Momentum attacks | Bare hands: strike while running, sprinting, turning, sliding, rolling, jumping or running along a wall. Knives and sword: strike while rolling, sliding or running along a wall | X | Strike |
 | Choose bolt, ember or ray | 1, 2, 3, or the mouse wheel | D-pad left, up, right | |
-| Cast the chosen spell quickly | Tap E | Tap LT, RT or Y | Tap Bolt, Ember or Ray |
+| Cast the chosen spell quickly | Tap E or V | Tap LT, RT or Y | Tap Bolt, Ember or Ray |
 | Aim it | Hold E | Hold LT | Hold Bolt, Ember or Ray, then let go. Tap the lit one to stop |
-| Fire while aiming. A bolt charges while it is held | Left click or F | RT or X | Fire, where Strike was |
+| Fire while aiming. A bolt charges while it is held | Left click, F or V | RT or X | Fire, where Strike was |
+| Charge a bolt without aiming, on the run or in the air | Hold V | Hold RT | |
 | Tuning panel | ` | | Sliders, top left |
 | Hide or show the list of controls | H | | |
 
@@ -368,7 +369,7 @@ The rendering look of Peak Fowler, brought over to the citadel. Nothing she can 
 - Moved: Menu goes back to the last gate, holding it starts a new lap. The D-pad has the three spells and the weapon.
 - Each stick has its own dead zone. The camera turns finely near the middle and faster when the stick stays at the edge.
 - The camera swings behind her sooner than with a mouse. Clicking the right stick with nobody near does it at once.
-- Rumble grows with the weight of hits, landings and guards.
+- Rumble grows with the weight of hits, landings and guards. What a charged bolt does is under "Charging on the run".
 - The controller in use counts. Others that only drift are ignored.
 
 **Phone and tablet**
@@ -521,7 +522,7 @@ Rabih asked for an aim mode with the assets and effects of Peak Fowler: hold a b
 - **Her body** (`src/anim/aim`) has the gestures of Peak Fowler: how she holds each spell, the throw, the recoil, the legs. It has the same skeleton facing the other way, so its poses run on a hidden copy and are turned round, with left and right swapped (`frame.ts`). How she stands is described under "Her left hand", and the hand with a bolt in it under "The bolt in her hand". Feet, cape, skirt and wings are the ones of this game.
 - **Her spells** (`src/render/aim`) are its shaders too: the light and flame in her hand, the charge she gathers, bolts, fireballs, the beam, splashes and the blast. In the first 3.5 m a shot moves from her drawn hand onto its true path.
 - **Crosshair** (`src/render/hud/reticle.ts`): one shape for each spell, and they turn into each other. The three lines of the ember show where it lands after 14, 17 and 20 m, worked out for this camera. It turns red on somebody, small blades mark a hit, red talons the last one.
-- **Sounds and rumble** follow Peak Fowler: gathering, the gold signal and its hum, the release, the landing. Quick bolts are silent on stone.
+- **Sounds** follow Peak Fowler: gathering, the gold signal and its hum, the release, the landing. Quick bolts are silent on stone. The rumble has its own steps, see "Charging on the run".
 - `tests/aim.test.ts` has the rules and the buttons on every device, `tests/aimBody.test.ts` her body: the hand points at what the crosshair is on, a bolt is held, charged and thrown as in first person, a quick tap has the same hand, planted feet stay where they are, no jerk going in or out, and the ember is where the lines say.
 
 ### Her left hand
@@ -546,6 +547,19 @@ Rabih asked for the bolt to move like the first person view model of Peak Fowler
 - **A quick tap** has the same hand and the same light on top of its own throw (`fighter.ts`).
 - **Standing still** with a bolt, she breathes, and every few seconds the light rolls over her fingertips (`idle.ts`), as it does there.
 
+### Charging on the run
+
+Rabih asked for the bolt to charge while she runs around without aiming, and for a controller that lets you feel the difference: a softer regular charge, gold that builds up, and a release like a burst.
+
+- **Hold the fire button** (RT, or V) without aiming. The press throws a quick bolt as before, and the next one grows for as long as the button is down, as fast as an aimed one and just as strong. She runs, sprints and jumps at her usual speed. The rules are `carry` in `src/sim/combat/aiming.ts`.
+- **Where it goes.** Like a quick cast: to her target, or else to whoever is ahead of her, or else straight on. Standing still, she turns to them.
+- **What keeps it.** A roll, a slide, a wall or a ledge needs that hand, so the charge waits, small in her palm, and goes on afterwards. One that is let go of there leaves as soon as the hand is free. A strike, a guard, another spell or a hit on her ends it.
+- **Into the aim and out of it.** LT while she charges raises her hand to aim with the charge in it. Letting go of LT first keeps it too.
+- **How she looks** (`bear` in `src/anim/fighter.ts`). The left arm and hand are the ones from the aim, with that shoulder ahead, on top of whatever her legs and hips do. The other arm swings on with what it holds. With the two knives the left one is gone until the hand is free. The chest goes along with the throw and takes its kick.
+- **Rumble** (`src/core/rumble.ts`). A blue charge heaves about a quarter softer than before. Past full it climbs, gold comes with a jolt and shakes on without a pause, two to four times as strong as blue at its fullest, with a quick flutter. The release starts with both motors at full power and dies away over half a second, which a controller gets in ten steps because it only knows on and off. A blue one has a smaller burst. Sliders: `chargeRumble`, `goldRumble` and `burstRumble` under `pad`.
+- On the phone, holding a spell button aims, so there she charges only while aiming.
+- Checked with a simulated controller, with the strength it was told at every moment. Not yet felt on a real one.
+
 ### Targeting and the triggers
 
 Rabih asked for a mark over whoever she would target, which turns into the lock-on mark, for quick casts that look like the aimed ones, for a crosshair that locks on to her target and can still be moved a bit, and for a new layout: click the right stick to target, LT aims, RT shoots, and no sprint button besides the left stick.
@@ -555,7 +569,7 @@ Rabih asked for a mark over whoever she would target, which turns into the lock-
 - **The crosshair on a target** (`Input.lockOn`, `lineTo` in `src/render/camera.ts`). It gets there in about 0.2 s, whether she aims after the lock or locks while she aims, and then stays on their chest however both of them run. The stick, the mouse or the thumb takes it up to 9° off them, and 0.35 s after that it goes back. The same button lets go. Sliders: `aimCamera`.
 - **Shots at a target** lead somebody who moves, and an ember is thrown high enough to land on them. Off the target, everything flies where the crosshair is.
 - **Quick casts** use the same light, flight, blast and sound as the aimed ones (`src/render/aim/herSpells.ts`), so they are as fast, the ember bursts as wide, and the ray is there at once. The damage is still their own: 7, 13 and 10. The old look is left only for what casters throw.
-- **Controller.** RT shoots what she aims, and without aiming it is a quick cast like a tap on LT. It never strikes. Both triggers at once aim and fire, whichever comes first. Y still casts. LB is a second button for roll and slide again, so the thumb can stay on the right stick. With nobody near, the click on the right stick turns the camera to where she looks.
+- **Controller.** RT shoots what she aims, and without aiming it is a quick cast like a tap on LT, or charges a bolt while it is held. It never strikes. Both triggers at once aim and fire, whichever comes first. Y still casts. LB is a second button for roll and slide again, so the thumb can stay on the right stick. With nobody near, the click on the right stick turns the camera to where she looks.
 - **Bare hands** can lock on now. She keeps running freely there instead of circling, because her run is the attack.
 - Keyboard and phone keep their buttons, and everything else is the same there.
 - The new rules are in `tests/aim.test.ts`, `tests/pad.test.ts`, `tests/fight.test.ts` and `tests/camera.test.ts`. In the browser, with a simulated controller, the crosshair was 0 to 2 pixels off a target she ran past. Not yet tried with a real one.

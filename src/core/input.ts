@@ -23,8 +23,8 @@ const KEYS: Readonly<Record<Action, readonly string[]>> = {
   guard: ['Mouse2', 'KeyG'],
   lock: ['Mouse1', 'KeyQ'],
   cast: ['KeyE'],
-  // The key that strikes fires while she aims.
-  fire: [],
+  // The key that strikes fires as well while she aims.
+  fire: ['KeyV'],
   bolt: ['Digit1'],
   ember: ['Digit2'],
   ray: ['Digit3'],

@@ -251,7 +251,7 @@ export class Game {
     if (!p) return;
     if (input.device === 'pad') input.pad.rumble(...p);
     // A phone only has on and off, so a lighter moment is a shorter one.
-    else if (C.touch.buzz > 0) navigator.vibrate?.(Math.round(C.touch.buzz * p[2] * 400 * Math.max(p[0], p[1] * 0.5)));
+    else if (C.touch.buzz > 0) navigator.vibrate?.(Math.round(C.touch.buzz * (p[2] + (p[3] ?? 0) / 2) * 400 * Math.max(p[0], p[1] * 0.5)));
   }
 
   /** She holds a bolt that charges, and the controller hums along with it. */
@@ -263,8 +263,8 @@ export class Game {
       return;
     }
     this.hummed = this.held;
-    const p = hum(charge, over >= 1, this.held);
-    if (p) this.input.pad.hum(...p);
+    const p = hum(charge, over, this.held);
+    if (p) this.input.pad.hum(p[0], p[1], p[2]);
   }
 
   /** The page shows the buttons of whatever the player holds. */
