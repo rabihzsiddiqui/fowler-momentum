@@ -1,20 +1,20 @@
 import { Vector3 } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Scene, bruteLine, cues, herLine } from '../src/audio/cues';
-import { SOUNDS, catalogue } from '../src/audio/samples';
+import { SOUNDS, catalogue, riseOf } from '../src/audio/samples';
 import { Footfalls, rush, scrape, step } from '../src/audio/steps';
 import { Voice } from '../src/audio/voice';
 import { C, resetConfig } from '../src/config';
 import type { Foe, FoeKind, FoeState } from '../src/sim/combat/foe';
 import { type ShotKind, Shot } from '../src/sim/combat/shots';
-import { makeHeavy, makeRush, makeStrike } from '../src/sim/combat/strikes';
+import { type Strike, makeHeavy, makeRush, makeStrike } from '../src/sim/combat/strikes';
 import type { HitWeight, SimEvent } from '../src/sim/events';
 import { Sim } from './sim';
 
 afterEach(resetConfig);
 
 const O = new Vector3();
-const calm: Scene = { beaten: false, charge: 0, direct: false };
+const calm: Scene = { beaten: false, armed: true, charge: 0, direct: false };
 const names = (e: SimEvent, scene: Partial<Scene> = {}) => cues(e, { ...calm, ...scene }).map((c) => c.name);
 const foe = (kind: FoeKind, state: FoeState = 'idle', dead = false) => ({ kind, state, dead, pos: O }) as Foe;
 const hit = (kind: FoeKind, weight: HitWeight, drive = 0, state: FoeState = 'stun', dead = false): SimEvent => ({ type: 'hit', foe: foe(kind, state, dead), at: O, dir: O, power: 5, weight, drive });
@@ -136,11 +136,41 @@ describe('voices', () => {
     expect([v.wants('light', 10.6), v.wants('heavy', 10.3)]).toEqual([false, true]);
   });
 
-  it('stays quiet on ordinary strikes and calls out on finishers', () => {
-    const line = (step: number) => herLine({ type: 'swing', strike: makeStrike('chop', step) }, calm)?.line ?? null;
-    expect([line(0), line(1), line(2)]).toEqual([null, null, 'cast']);
-    expect(herLine({ type: 'swing', strike: makeRush('knee') }, calm)).toBeNull();
-    expect(herLine({ type: 'swing', strike: makeHeavy(1) }, calm)).toEqual({ line: 'overcast', chance: 1 });
+  it('says small things only after she has been quiet for a while', () => {
+    const v = new Voice();
+    v.speak('power', 10, 0.5);
+    expect([v.wants('quick', 10.6), v.wants('quick', 11.4), v.wants('vault', 11.4), v.wants('land', 10.6)]).toEqual([false, true, false, true]);
+  });
+
+  it('has a shout for every kind of strike, loudest as it falls', () => {
+    const strike = (strike: Strike) => herLine({ type: 'strike', strike }, calm);
+    const lines = (list: Strike[]) => list.map((s) => strike(s)?.line ?? null);
+    expect(lines([0, 1, 2].map((step) => makeStrike('chop', step)))).toEqual(['quick', 'quick', 'power']);
+    expect(lines((['knee', 'ram', 'wheel', 'spring', 'slide', 'fly', 'wall'] as const).map(makeRush))).toEqual(['quick', 'power', 'kick', 'kick', 'kick', 'kick', 'kick']);
+    const { startup } = makeStrike('chop', 2);
+    expect(strike(makeStrike('chop', 2))!.peak).toBe(startup);
+    expect(strike(makeStrike('chop', 0))!.chance).toBeLessThan(0.5);
+    // A charge has shouts of its own, and they come with the light it lets go.
+    expect(lines([makeHeavy(0.2), makeHeavy(0.7), makeHeavy(1)])).toEqual(['power', null, null]);
+    expect([0.2, 0.7, 1].map((c) => herLine({ type: 'swing', strike: makeHeavy(c) }, calm)?.line ?? null)).toEqual([null, 'cast', 'overcast']);
+    expect(herLine({ type: 'swing', strike: makeStrike('chop', 2) }, calm)).toBeNull();
+    expect([true, false].map((armed) => herLine({ type: 'dive', landed: false }, { ...calm, armed })!.line)).toEqual(['power', 'kick']);
+  });
+
+  it('groans when she comes down from higher than she can jump', () => {
+    const land = (fall: number, kind: 'hard' | 'roll' | 'crash') => herLine({ type: 'land', impact: 15, fall, kind }, calm)?.line ?? null;
+    expect(land(C.jump.height + C.jump.airJumpHeight, 'hard')).toBeNull();
+    expect([land(4, 'hard'), land(6, 'roll'), land(13, 'crash')]).toEqual(['land', 'land', 'heavy']);
+  });
+
+  it('strains when she pulls herself up, and hardly for a vault', () => {
+    expect((['mantle', 'vault', 'kong', 'hop'] as const).map((kind) => herLine({ type: 'trick', kind }, calm)?.line ?? null)).toEqual(['climb', 'vault', 'vault', null]);
+  });
+
+  it('knows when a recording is loud', () => {
+    const sound = Float32Array.from({ length: 4000 }, (_, i) => Math.sin(i) * Math.min(1, i / 2000));
+    expect(riseOf(sound, 10000)).toBeCloseTo(0.1, 1);
+    expect(riseOf(new Float32Array(100), 10000)).toBe(0);
   });
 
   it('never talks over the growl that warns of a slam', () => {

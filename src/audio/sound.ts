@@ -99,7 +99,7 @@ export class Sound {
   private readonly her: Speaker = { voice: new Voice(), said: null };
   private readonly brutes = new WeakMap<Foe, Speaker>();
   private readonly recent = new Map<SoundName, number>();
-  private readonly scene: Scene = { beaten: false, charge: 0, direct: false };
+  private readonly scene: Scene = { beaten: false, armed: true, charge: 0, direct: false };
   private readonly struck = new Vector3(NaN);
   private strained = false;
   private spell: SpellKind | null = null;
@@ -229,17 +229,19 @@ export class Sound {
 
   private play({ name, mix, at, volume = 1, pitch = 1, delay = 0, until }: Cue): Playing | null {
     const rate = name in RECORDED ? 1 : pitch * (0.96 + 0.08 * Math.random());
-    const p = this.start(name, volume * C.sound[mix], rate, at ?? null, delay);
+    const p = this.start(name, volume * C.sound[mix], rate, at ?? null, { delay });
     if (p && until !== undefined) p.gain.gain.setTargetAtTime(0, p.from + until / rate, 0.03);
     return p;
   }
 
-  private start(name: SoundName, volume: number, rate: number, at: Place, delay = 0, file?: string): Playing | null {
+  /** `peak` is when it should be loudest, in seconds from now. It starts right away if that is too soon. */
+  private start(name: SoundName, volume: number, rate: number, at: Place, { delay = 0, peak = 0, file }: { delay?: number; peak?: number; file?: string } = {}): Playing | null {
     const ctx = this.ctx!;
-    const from = ctx.currentTime + delay;
-    if (volume <= 0 || from - (this.recent.get(name) ?? -1) < ONCE) return null;
+    if (volume <= 0 || ctx.currentTime + delay - (this.recent.get(name) ?? -1) < ONCE) return null;
     const take = this.samples.pick(name, file);
     if (!take) return null;
+    delay = Math.max(delay, peak - take.rise / rate);
+    const from = ctx.currentTime + delay;
     this.recent.set(name, from);
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
@@ -317,12 +319,12 @@ export class Sound {
   }
 
   /** Has somebody say something, unless they are busy with something that matters more, or said it a moment ago. */
-  private say(who: Speaker, line: Line, name: SoundName, volume: number, pitch: number, at: Place): void {
+  private say(who: Speaker, line: Line, name: SoundName, volume: number, pitch: number, at: Place, peak?: number): void {
     const now = this.ctx!.currentTime;
     if (!who.voice.wants(line, now)) return;
     // The shout that ends a strain is from the same recording as the strain.
     const same = line === 'overcast' && who.said?.file.includes('strain') ? who.said.file.replace('strain', 'overcast') : undefined;
-    const said = this.start(name, volume, pitch * (0.97 + 0.06 * Math.random()), at, 0, same);
+    const said = this.start(name, volume, pitch * (0.97 + 0.06 * Math.random()), at, { peak, file: same });
     if (!said) return;
     this.fade(who.said, 0.015);
     who.said = said;
@@ -331,9 +333,9 @@ export class Sound {
 
   private speak(e: SimEvent): void {
     const hers = herLine(e, this.scene);
-    if (hers && Math.random() < hers.chance) this.say(this.her, hers.line, `voice-${hers.line}`, C.sound.voice, 1, null);
+    if (hers && Math.random() < hers.chance) this.say(this.her, hers.line, `voice-${hers.line}`, C.sound.voice, 1, null, hers.peak);
     const growl = bruteLine(e);
-    if (!growl || growl === 'jump' || growl === 'leap' || growl === 'overcast' || (e.type !== 'foe' && e.type !== 'hit')) return;
+    if (!growl || (e.type !== 'foe' && e.type !== 'hit')) return;
     let brute = this.brutes.get(e.foe);
     if (!brute) this.brutes.set(e.foe, (brute = { voice: new Voice(), said: null }));
     this.say(brute, growl, `voice-tusk-${growl}`, 1.3 * C.sound.foes, GIANT, _mouth.copy(e.foe.pos).setY(e.foe.pos.y + e.foe.height));
@@ -345,6 +347,7 @@ export class Sound {
     this.unwing(e);
     const { scene } = this;
     scene.beaten = player.fight.beaten;
+    scene.armed = player.fight.arms !== 'hands';
     if (e.type === 'swing') scene.charge = e.strike.charge;
     // A spell that hits somebody ends in the same place at the same time.
     if (e.type === 'hit' && e.weight === 'spell') this.struck.copy(e.at);

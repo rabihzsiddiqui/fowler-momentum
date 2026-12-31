@@ -70,7 +70,7 @@ Sound starts with the first click, touch, key or controller button, because brow
 | `tests/bot.ts` | Runs a whole lap with the inputs a player has |
 | `assets` | Kestrel and the README that describes her |
 | `assets/sounds` | Recordings from Peak Fowler, and those that `tools` makes in the same style |
-| `tools` | `bake-sounds.mjs` builds the sounds of this game's own |
+| `tools` | `bake-sounds.mjs` builds the sounds of this game's own, `cut-voice.mjs` cuts Kestrel's shouts out of Rabih's recordings |
 
 Each drawn frame goes through these steps in `src/anim/animator.ts`:
 
@@ -373,7 +373,7 @@ How it is built:
 
 ### Sounds from Peak Fowler
 
-110 files, copied unchanged from Peak Fowler, wherever it had something that fits. 25 more are made for this game in the same style, see below.
+110 files, copied unchanged from Peak Fowler, wherever it had something that fits. 25 more are made for this game in the same style, and 24 are new shouts of Kestrel's, see below.
 
 **What plays where**
 
@@ -386,13 +386,13 @@ How it is built:
 | Brute | Tusk's growls and roars, his fire building up as the wind-up, the boar's shockwave for the slam |
 | Caster | The same fire, higher, then Ember and its blast |
 | Movement | Jump and landing for jumps, landings, walls, ledges, vaults and dodges. The bird's wings for the double jump |
-| Her voice | Breaths on some jumps, shouts on double jumps, finishers and charged strikes, straining while she charges |
+| Her voice | Breaths on some jumps, shouts on double jumps and charged strikes, straining while she charges, cries when she is hurt |
 | Rest | Choosing a spell, putting the blades away, and the sealed gate opening |
 
 - **Made in code**: fists through the air, the ward, lock-on, Janah fusing into Janahayn, gate chimes.
 - **Timing**: wind-ups and the charge are stretched to the length set in the panel, so they peak when the blow falls. The wing beat follows the `wings` sliders, and stays away when something folds the wings early.
 - **Tuning**: one volume per group under `Sound`, and how often she uses her voice.
-- **Loading**: 6.2 MB in the background after the game is on screen. Until then the moments with recordings are silent.
+- **Loading**: 6.8 MB in the background after the game is on screen. Until then the moments with recordings are silent.
 - **Credits**: the sounds are Peak Fowler's own. Rabih recorded `bolt-overcharge`, `bolt-release` and `takedown`. The `voice-` files were made by Rabih with ElevenLabs text to speech. ElevenLabs' terms apply to them, which among other things rule out training AI on them.
 
 **Made for this game**
@@ -409,3 +409,19 @@ How it is built:
 
 - **Nothing rings**: Rabih heard a glass on every swing of a blade. That was a bright tone on the sword and stone chips on every hit on the brute. Both are gone.
 - **Tuning**: `Sound` has a volume for blades, footsteps, sliding and wind, and the speeds where the wind starts and is loudest.
+
+**Kestrel's new shouts**
+
+Rabih made five recordings with ElevenLabs for this game. `node tools/cut-voice.mjs <folder with the MP3s>` cuts them into 24 takes, each kind at one loudness.
+
+| Shout | When | Share |
+|---|---|---|
+| `voice-quick` | Light strikes with any weapon, and the knee | 20 % |
+| `voice-power` | Finishers, heavies without a charge, the ram, dives with a blade | 40 % |
+| `voice-kick` | Flying, sliding and spinning kicks, the handspring, the heel drop | 60 % |
+| `voice-land` | Landings and rolls from higher than her own two jumps reach | 60 % |
+| `voice-climb`, `voice-vault` | Pulling herself up a ledge, going over something | 35 % |
+
+- **Timing**: a shout starts with the wind-up, so it is loudest as the blow falls.
+- **Not too often**: she says one thing at a time, pain cuts in, and the small ones wait until she has been quiet for a moment. Attacking without a break she shouts every two to three seconds, over a lap six to eight times.
+- **Tuning**: the shares are sliders under `Sound`, her volume is `Kestrel's voice`.
