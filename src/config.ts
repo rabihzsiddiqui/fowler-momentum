@@ -149,9 +149,11 @@ const schema = {
     crawl: [2.6, 0, 6, 0.1, 'Speed while there is no room to stand (m/s)'],
   },
   roll: {
-    time: [0.54, 0.2, 1.2, 0.01, 'Duration (s)'],
+    time: [0.7, 0.2, 1.2, 0.01, 'Duration (s)'],
     tap: [0.15, 0.04, 0.5, 0.01, 'The button is a tap up to here and a hold after that (s)'],
-    speed: [7, 1, 14, 0.1, 'Speed (m/s)'],
+    minSpeed: [5, 0, 12, 0.1, 'Slower than this a tap does nothing (m/s)'],
+    speed: [7, 1, 14, 0.1, 'Speed at least (m/s)'],
+    dip: [0.18, 0, 0.6, 0.01, 'Slower while she is on her back, by this part'],
     carry: [0.82, 0, 1, 0.01, 'Speed she comes out with, of what she went in with'],
     keep: [0.9, 0, 1.2, 0.01, 'Speed kept from a landing'],
     buffer: [0.3, 0, 0.8, 0.01, 'Crouch this early to roll a landing (s)'],
@@ -161,7 +163,7 @@ const schema = {
   low: {
     lean: [22, 0, 50, 1, 'Slides lean into a curve (°)'],
     sway: [1, 0, 3, 0.05, 'How much she moves in a long slide'],
-    hop: [0.26, 0, 0.5, 0.01, 'Jump into a dive roll (m)'],
+    hop: [0.15, 0, 0.5, 0.01, 'Jump into a dive roll (m)'],
     round: [0.035, 0, 0.12, 0.005, 'Rounds off the way of her hips (s)'],
     rise: [0.46, 0.05, 0.8, 0.01, 'Getting up reaches into the run for (s)'],
   },

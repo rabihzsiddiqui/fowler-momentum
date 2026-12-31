@@ -109,7 +109,7 @@ class Grounded {
       this.pose(i * STEP, unit, keys);
       return -lowest(keys);
     });
-    return rounded(raw, C.low.round / STEP).map((v, i) => v + this.hop * C.low.hop * Math.sin(Math.PI * saturate((i * STEP) / unit / 0.42)) ** 2);
+    return rounded(raw, C.low.round / STEP).map((v, i) => v + this.hop * C.low.hop * Math.sin(Math.PI * saturate((i * STEP) / unit / 0.36)) ** 2);
   }
 }
 

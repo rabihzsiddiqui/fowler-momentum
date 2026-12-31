@@ -347,10 +347,19 @@ describe('moving in a fight', () => {
   });
 
   it('rolls when nothing is locked', () => {
-    const s = Sim.flat().place(0, 0, 0);
+    const s = Sim.flat().place(0, 0, 0).move(0).step(0.6);
     s.c.intent.crouch = true;
     s.step(0.03);
     expect(s.c.state).toBe('roll');
+  });
+
+  it('stays on her feet behind the guard when nothing is locked', () => {
+    const s = Sim.flat().place(0, 0, 0).move(0);
+    s.c.intent.guardHeld = true;
+    s.step(0.6);
+    expect(s.c.state).toBe('guard');
+    s.c.intent.crouch = true;
+    s.step(0.4, (c) => expect(c.state).toBe('guard'));
   });
 
   it('dives out of a jump onto the target', () => {

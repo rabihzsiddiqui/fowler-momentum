@@ -21,7 +21,7 @@ npm run build    # type check and production build in dist/
 | Look | Mouse (click to capture) | Right stick, click to look ahead when nobody is near | Drag with the right thumb, also from a button you hold |
 | Sprint | Shift | Click the left stick | Push the stick past its ring |
 | Jump, and again in the air | Space | A | Jump |
-| Roll | Tap C | Tap B or LB | Tap Slide |
+| Roll while running | Tap C | Tap B or LB | Tap Slide |
 | Slide while running | Hold C | Hold B or LB | Hold Slide |
 | Roll or slide out of a drop | Tap or hold C just before landing | B or LB | Slide |
 | Vault | Run at anything up to waist height | | |
@@ -124,8 +124,9 @@ The simulation runs in fixed ticks of 1/120 s. Drawing interpolates between tick
 - Free legs lift over the obstacle, slides and rolls rest on the lowest point of her real outline and lie along the slope.
 - Skirt and cape stay outside of solid geometry.
 - Drops above 4.2 m end in a roll. Tap crouch just before touching down to roll out of smaller ones, or hold it to slide out of them.
-- One button for both: a tap (up to 0.15 s, slider `roll.tap`) is a roll, a hold is a slide. Her knees dip the moment it goes down, so she answers before the button knows what it is. Too slow for a slide, or locked on to somebody, she rolls or dodges right away.
-- A roll out of a sprint keeps 82 % of her speed (`roll.carry`).
+- One button for both: a tap (up to 0.15 s, slider `roll.tap`) is a roll, a hold is a slide. Her knees dip the moment it goes down, so she answers before the button knows what it is. Locked on to somebody, she dodges right away.
+- She only rolls out of a run or a sprint, from 5 m/s up (`roll.minSpeed`). Standing, walking or behind her guard a tap does nothing. Dodges with a target and the roll out of a big drop don't need that speed.
+- A roll out of a sprint keeps 82 % of her speed (`roll.carry`). The ground brakes her a little more while she is on her back (`roll.dip`), and her legs push her back up to it.
 
 ### Session 4: wall run and wall jump
 
@@ -317,6 +318,11 @@ Each attack was looked at again picture by picture by somebody who had not drawn
 - Two of each that take turns (`src/anim/low.ts`, keys in `src/anim/lowMoves.ts`): a shoulder roll and a dive roll, a slide on the hip and one side on with a leg reaching ahead.
 - They are curves through the key poses whose speed and acceleration never jump. The keys of a strike rest at every turning point, which is right for a blow and makes a roll look like a row of held poses.
 - How high her hips are is worked out once while the game loads, from the lowest point of her outline at each moment, and then rounded off. Taken picture by picture, that height threw her hips up and down by up to 40 cm as hand, shoulder and hip took turns on the ground.
+- **Both rolls were redrawn so that a body could do them.** Before, both feet left the ground at once, she came down on the crown of her head, lay flat with her legs up and was lifted onto her feet by nothing.
+  - **Shoulder roll:** a deep step, both hands on the ground, chin to her chest. The weight goes over the arm to the back of one shoulder and across a round back to the other hip.
+  - **Dive roll:** off one foot, hands first, the elbows give way under her weight, and she rolls on from the back of her shoulders. The jump into it is lower.
+  - Her head never carries her: it stays 13 cm off the ground or more. A foot is under her before she sits, her trunk comes forward over it, and it pushes her up into her first step.
+  - They take 0.7 s instead of 0.54 s (`roll.time`), because a back can't roll over the ground that fast.
 - The sliders under `low`: how much she leans into a curve, how much she moves in a long slide, how high the dive goes, how much the way of her hips is rounded off, and how long getting up reaches into the run.
 - She gets up over one foot and takes the first step with the other. The cape is back behind her as soon as she sits up. Before, one half of it could hang in front of her after a roll.
 
