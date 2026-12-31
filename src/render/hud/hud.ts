@@ -68,7 +68,7 @@ export class Hud {
     this.health.update(Math.max(0, fight.health) / C.kestrel.health, dt);
     const { aiming, cast, spell } = fight;
     if (aiming.on) this.spells.update(spell, spell === 'bolt' ? aiming.charge || 1 : 1 - aiming.cooldown / aiming.pause, false, true);
-    else this.spells.update(spell, cast ? Math.min(1, cast.time / C.cast.time) : 1, this.spent && !cast, false);
+    else this.spells.update(spell, aiming.carries ? aiming.charge : cast ? Math.min(1, cast.time / C.cast.time) : 1, this.spent && !cast, false);
     this.reticle.update(her, camera, height, dt);
     this.weapons.update(fight.arms, fight.weapon);
   }

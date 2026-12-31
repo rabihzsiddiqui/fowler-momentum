@@ -156,13 +156,14 @@ export class AimBody {
   }
 
   /** She raises her hand. `phase` is where she is in her steps, from the moment her real left foot lands. */
-  begin({ grounded, drift, armed }: Aimed, phase: number): void {
+  begin({ grounded, drift, armed, charge }: Aimed, phase: number): void {
     this.raised = 0.35;
     this.sinceCast = 9;
     this.thrown = this.jumped = Infinity;
     this.strike = this.lunge = this.kick = this.drawn = this.strain = this.braced = this.squash = 0;
-    this.palm.begin();
-    this.holds.set(0);
+    // One that she charges already stays as it is.
+    if (charge <= 0) this.palm.begin();
+    this.holds.set(charge > 0 ? 1 : 0);
     this.armed = armed ? 1 : 0;
     this.stand.set({ ...STYLE.enter, left: armed ? STYLE.carry.enter : STYLE.enter.left });
     this.lag.set(0);
@@ -222,11 +223,24 @@ export class AimBody {
    * A Bolt that she casts without aiming first. Her hand does the same as when she aims, on whatever arm the pose has. `aside` is where it
    * flies, to her left, and `rise` how far up. Gives back how the hand is turned, as this game has it, and writes its fingers.
    */
-  snap(aside: number, rise: number, dt: number, fingers: Pose): THREE.Quaternion {
-    this.palm.update({ charge: 0, over: 0, rests: false, lag: 0, step: 0, passing: 0 }, dt);
+  snap(aside: number, rise: number, fingers: Pose): THREE.Quaternion {
     const hand = this.arms[1]!.arm.grasp(this.palm, turn(0, -aside).multiply(turn(rise)));
     this.frame.write(fingers);
     return hand.set(-hand.x, -hand.y, hand.z, hand.w);
+  }
+
+  /**
+   * The arm that holds a Bolt she charges without aiming, while the rest of her runs or jumps. `chest` is how her chest is turned in the
+   * pose she has, seen from the way she faces, and `aside` and `rise` where the Bolt goes. Writes that arm, for `palm` as it is now.
+   */
+  lend(chest: THREE.Quaternion, aside: number, rise: number, out: Pose): void {
+    const { palm } = this, { arm, pose, base, shoulder } = this.arms[1]!, { ahead, drawn, struck, up } = STYLE.reaches;
+    base.set(-chest.x, -chest.y, chest.z, chest.w).invert().multiply(turn(0, -aside)).multiply(turn(rise));
+    shoulder[0] = lerp(lerp(ahead, drawn, palm.opened), struck, clamp(palm.flick.arm.ahead / REACH, 0, 1));
+    shoulder[1] = up;
+    arm.pose(pose, this.hand, base, shoulder);
+    arm.reach(palm, base, shoulder, 1);
+    this.frame.write(out);
   }
 
   /** An Ember has been cast and is still in the hand, or the hand is still on its way through. */

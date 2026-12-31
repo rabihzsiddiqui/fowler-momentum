@@ -203,23 +203,35 @@ export class Battle {
     if (f === this.player.fight.target && f.dead) this.player.fight.unlock(this.player);
   }
 
-  /** A quick cast leaves her hand. It flies and looks like an aimed one and does less. */
-  cast(kind: SpellKind, target: Foe | null): void {
+  /** Where a spell that she has not aimed starts. Writes where it goes into `_at`: to `target`, or else straight ahead of her. */
+  private line(kind: SpellKind, target: Foe | null): Vector3 {
     const c = this.player;
-    const { boltSpeed, emberSpeed, emberGravity, emberBlast } = C.aim;
-    const { range, boltDamage, boltKnock, emberDamage, emberKnock, rayDamage, rayKnock } = C.cast;
     const from = _p.copy(HAND);
     if (kind === 'ember') from.y -= 0.3;
     from.set(from.x * Math.cos(c.yaw) + from.z * Math.sin(c.yaw), from.y, -from.x * Math.sin(c.yaw) + from.z * Math.cos(c.yaw)).add(c.pos);
     this.inFront(c.pos, from);
-    const vel = new Vector3();
     if (target) {
       // Leads a moving target a little. A ray is there at once.
-      const eta = kind === 'ray' ? 0 : from.distanceTo(target.pos) / (kind === 'ember' ? emberSpeed : boltSpeed);
+      const eta = kind === 'ray' ? 0 : from.distanceTo(target.pos) / (kind === 'ember' ? C.aim.emberSpeed : C.aim.boltSpeed);
       _at.copy(target.pos).addScaledVector(target.vel, eta * 0.8).setY(target.pos.y + target.height * 0.6);
     } else {
       _at.copy(from).add(_to.set(Math.sin(c.yaw) * 9, kind === 'ember' ? -1 : 0, Math.cos(c.yaw) * 9));
     }
+    return from;
+  }
+
+  /** A bolt that she has charged without aiming. */
+  loose(target: Foe | null, charge: number, gold: boolean): void {
+    const from = this.line('bolt', target);
+    this.bolt(from, new Vector3().subVectors(_at, from).normalize(), charge, gold, gold ? target : null);
+  }
+
+  /** A quick cast leaves her hand. It flies and looks like an aimed one and does less. */
+  cast(kind: SpellKind, target: Foe | null): void {
+    const { boltSpeed, emberSpeed, emberGravity, emberBlast } = C.aim;
+    const { range, boltDamage, boltKnock, emberDamage, emberKnock, rayDamage, rayKnock } = C.cast;
+    const vel = new Vector3();
+    const from = this.line(kind, target);
     this.events.push({ type: 'fire', spell: kind, charge: 0, gold: false, aimed: false });
     if (kind === 'ember') {
       lob(from, _at, emberSpeed, emberGravity, vel);

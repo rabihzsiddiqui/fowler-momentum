@@ -11,6 +11,8 @@ import { type SpellKind, lob as arc } from './shots';
 const LEAST = 0.25;
 /** Another spell is ready this long after she changed to it (s). */
 const CHANGE = 0.15;
+/** A bolt that she charges without aiming stays in her hand through these, and grows again once the hand is free. */
+const KEEPS: ReadonlySet<string> = new Set(['roll', 'slide', 'dodge', 'wall', 'hang', 'trick']);
 /** Her left hand while she aims, side on with that shoulder in front: to her left, up, forward. */
 const HAND = { left: 0.04, up: 1.32, forward: 0.66 };
 /** The line of the camera counts from this far past her, so nothing behind her or next to her is aimed at (m). */
@@ -28,6 +30,8 @@ const UP = new Vector3(0, 1, 0);
  * The aim mode: she raises her hand and fires the spells of Peak Fowler with its numbers. Bolts come as fast as the
  * button, or charge while it is held and turn to gold. Embers burst, and throw her when they burst next to her.
  * The ray is there at once.
+ *
+ * Without aiming she can charge a bolt too, while she runs and jumps as always, see `carry`.
  *
  * The rules are those of `useSpell` in Peak Fowler. There the player looks out of her eyes and here over her shoulder, so every
  * spell flies from her hand to what the crosshair is on.
@@ -47,6 +51,8 @@ export class Aiming {
   pause = 1;
   /** What the crosshair is on. */
   foe: Foe | null = null;
+  /** Who a bolt that she charges without aiming would fly to. */
+  prey: Foe | null = null;
   readonly point = new Vector3();
   /** Where the line of the camera begins to count, and its direction. */
   readonly from = new Vector3();
@@ -70,7 +76,12 @@ export class Aiming {
   private lower(): void {
     this.on = this.queued = false;
     this.charge = this.over = this.time = 0;
-    this.foe = null;
+    this.foe = this.prey = null;
+  }
+
+  /** She charges a bolt or has one ready, and does not aim. */
+  get carries(): boolean {
+    return !this.on && this.charge > 0;
   }
 
   /** The button is down and may still become a hold, so a quick cast has to wait. */
@@ -78,8 +89,8 @@ export class Aiming {
     return this.pressed > 0 && this.pressed < C.aim.hold;
   }
 
-  /** `free`: her hands are. */
-  tick(c: Character, free: boolean, dt: number): void {
+  /** `free`: her hands are. `casts`: a quick spell is about to leave them. */
+  tick(c: Character, free: boolean, casts: boolean, dt: number): void {
     const { intent } = c;
     const was = this.on;
     this.pressed = intent.castHeld ? this.pressed + dt : 0;
@@ -87,7 +98,8 @@ export class Aiming {
     if (!intent.attackHeld) this.stale = false;
     // Both buttons say it clearly, whichever of them came first, so nobody has to wait.
     this.fired = intent.fire ? 0 : this.fired + dt;
-    const both = intent.attack || intent.fire || (intent.fireHeld && this.fired < C.aim.hold && c.fight.cast?.released === false);
+    const carried = this.carries;
+    const both = carried || intent.attack || intent.fire || (intent.fireHeld && this.fired < C.aim.hold && c.fight.cast?.released === false);
     this.on = free && this.pressed > 0 && (was || this.pressed >= C.aim.hold || both);
     if (this.on !== was) c.events.push({ type: 'aim', on: this.on });
     if (!intent.fireHeld) this.old = false;
@@ -95,13 +107,50 @@ export class Aiming {
     if (!this.on) {
       if (was) {
         this.stale = intent.attackHeld;
+        // A bolt that she still holds on to stays with her.
+        const { charge, over } = this;
         this.lower();
+        if (this.holding(c)) Object.assign(this, { charge, over });
       }
-      return;
+      return this.carry(c, free, casts, dt);
     }
+    this.prey = null;
+    // The button that has charged it on the way goes on doing so.
+    if (carried) this.old = false;
     this.time += dt;
     this.sight(c);
-    this.fire(c, intent.attack || intent.fire || (!was && both), intent.attackHeld || (intent.fireHeld && !this.old), dt);
+    this.fire(c, intent.attack || intent.fire || (!was && both && !carried), intent.attackHeld || (intent.fireHeld && !this.old), dt);
+  }
+
+  private holding(c: Character): boolean {
+    return c.intent.fireHeld || (this.stale && c.intent.attackHeld);
+  }
+
+  /**
+   * A bolt that she charges without aiming. The press has thrown a quick one, and as long as the button stays down the next one grows,
+   * while she runs, sprints and jumps as always. It goes where a quick one would, and is as strong as an aimed one.
+   */
+  private carry(c: Character, free: boolean, casts: boolean, dt: number): void {
+    const { fight } = c;
+    this.prey = null;
+    if (fight.spell !== 'bolt' || !(free || KEEPS.has(c.state))) {
+      this.charge = this.over = 0;
+      return;
+    }
+    const holds = this.holding(c);
+    if (holds && free && !casts && this.cooldown <= 0) this.build(c, dt);
+    if (!holds && this.charge < LEAST) this.charge = this.over = 0;
+    // One that she lets go of with her hands full leaves as soon as they are free.
+    if (!free || this.charge <= 0) return;
+    this.prey = fight.aim(c, C.cast.range, 50);
+    if (holds) return;
+    const { charge, prey } = this;
+    const gold = this.over >= 1;
+    this.charge = this.over = 0;
+    this.wait(C.aim.boltEvery);
+    fight.sinceFight = 0;
+    c.events.push({ type: 'fire', spell: 'bolt', charge, gold, aimed: false });
+    this.battle?.loose(prey?.up ? prey : null, charge, gold);
   }
 
   /** She took another spell in her hand. */
@@ -159,7 +208,7 @@ export class Aiming {
     if (!battle) return;
     const hand = this.hand(c, _hand);
     battle.inFront(c.pos, hand);
-    if (spell === 'bolt') battle.bolt(hand, this.way(hand, this.ahead(c, hand, C.aim.boltSpeed), _a), charge, gold, gold ? this.prey(c) : null);
+    if (spell === 'bolt') battle.bolt(hand, this.way(hand, this.ahead(c, hand, C.aim.boltSpeed), _a), charge, gold, gold ? this.near(c) : null);
     else if (spell === 'ember') battle.ember(hand, this.lob(c, battle, hand, _a));
     else battle.ray(hand, this.way(hand, this.point, _a));
   }
@@ -225,7 +274,7 @@ export class Aiming {
   }
 
   /** Whoever is closest to the line of aim, if anybody is near enough to it to draw a gold bolt. */
-  private prey(c: Character): Foe | null {
+  private near(c: Character): Foe | null {
     let best: Foe | null = null;
     let least: number = C.aim.goldCone;
     for (const f of c.fight.foes) {

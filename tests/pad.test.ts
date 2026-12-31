@@ -370,13 +370,47 @@ describe('what the hands feel', () => {
     expect(strength(pulse({ type: 'slam', at } as never, 30))).toBeLessThan(near / 3);
   });
 
-  it('feels a charge gather, and most of all the moment it is let go', () => {
-    const fire = (charge: number, gold = false) => strength(pulse({ type: 'fire', spell: 'bolt', charge, gold } as never));
-    expect(fire(0)).toBeGreaterThan(0);
-    expect(fire(1)).toBeGreaterThan(fire(0.3));
-    expect(fire(1, true)).toBeGreaterThan(fire(1));
-    expect(hum(0.1, false, 0)).toBe(null);
-    for (const t of [0, 0.1, 0.2, 0.3]) expect(strength(hum(1, true, t))).toBeLessThan(fire(0.3));
+  it('feels a charge gather softly, gold much harder, and most of all the burst when it is let go', () => {
+    const power = (p: ReturnType<typeof pulse>) => (p ? p[0] + p[1] : 0);
+    const over = (charge: number, past: number) => Array.from({ length: 40 }, (_, i) => power(hum(charge, past, i / 40)));
+    const fire = (charge: number, gold = false) => pulse({ type: 'fire', spell: 'bolt', charge, gold } as never);
+    expect(hum(0.1, 0, 0)).toBe(null);
+    const [half, full, climbing, gold] = [over(0.5, 0), over(1, 0), over(1, 0.8), over(1, 1)];
+    expect(Math.max(...full)).toBeGreaterThan(Math.max(...half));
+    expect(Math.min(...climbing)).toBeGreaterThan(Math.min(...full));
+    // Even its weakest moment is more than twice what a blue one ever does.
+    expect(Math.min(...gold)).toBeGreaterThan(Math.max(...full) * 2);
+    expect(power(pulse({ type: 'gold' } as never))).toBeGreaterThan(Math.max(...gold));
+    expect(power(fire(1, true))).toBeGreaterThan(power(pulse({ type: 'gold' } as never)));
+    expect(power(fire(1))).toBeGreaterThan(Math.max(...full) * 3);
+    expect(power(fire(1, true))).toBeGreaterThan(power(fire(1)));
+    expect(power(fire(1))).toBeGreaterThan(power(fire(0.3)));
+    expect(power(fire(0))).toBeGreaterThan(0);
+  });
+
+  it('lets a burst die away in steps', () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const hw = fakePad();
+      const pad = held(hw);
+      read(pad);
+      pad.rumble(1.25, 1.25, 0.15, 0.5);
+      for (let t = 0; t < 0.9; t += DT) {
+        vi.advanceTimersByTime(DT * 1000);
+        read(pad);
+        pad.hum(0.1, 0.1, 0.15);
+      }
+      const strong = hw.rumbles.map((r) => r.strongMagnitude);
+      const [first, ...rest] = strong;
+      expect(first).toBe(1);
+      expect(hw.rumbles[0].duration).toBeGreaterThan(150);
+      const quiet = rest.findIndex((x) => Math.abs(x - 0.1 * C.pad.rumble) < 1e-9);
+      // The hum of the next charge waits until it is over.
+      expect(quiet).toBeGreaterThan(6);
+      for (let i = 1; i < quiet; i++) expect(rest[i]).toBeLessThan(rest[i - 1]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not let something weaker cut a shake short', () => {

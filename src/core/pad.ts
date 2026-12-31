@@ -23,6 +23,8 @@ const AWAKE = 0.3;
 const TAKEN = 0.5;
 /** The right stick steers the camera from here on. Below, it may just be worn. */
 const STEERS = 0.1;
+/** How long each step of a shake that dies away lasts (s). The next one takes over halfway through it. */
+const STEP = 0.09;
 /** Below this the player has let go of the left stick, which ends a sprint that was clicked on. */
 const LET_GO = 0.3;
 /** Turning around takes this long (s). */
@@ -78,8 +80,8 @@ export class Pad {
   /** How long the slide button has been down, and how long ago a hold of it ended (s). */
   private slid = 0;
   private sinceSlide = 99;
-  /** The last shake: until when it goes on (ms), and how strong it is. */
-  private readonly shaking = { until: 0, power: 0 };
+  /** The last shake: both motors, until when it goes on, when it has died away, and when that was last passed on (ms). */
+  private readonly shaking = { heavy: 0, fine: 0, until: 0, ends: 0, told: 0 };
 
   held(action: Action): boolean {
     if (action === 'sprint' && this.running) return true;
@@ -100,6 +102,7 @@ export class Pad {
     this.menu = null;
     this.fresh.clear();
     const pad = (this.device = this.pick());
+    this.dieAway();
     if (!pad) {
       this.release();
       return;
@@ -243,19 +246,41 @@ export class Pad {
     }
   }
 
-  /** Shakes the controller: the heavy motor, the fine one, and for how long (s). Something weaker does not cut it short. */
-  rumble(heavy: number, fine: number, seconds: number): void {
+  /**
+   * Shakes the controller: the heavy motor, the fine one, for how long, and how long it dies away after that (s). Something weaker does
+   * not cut it short.
+   */
+  rumble(heavy: number, fine: number, seconds: number, fades = 0): void {
     const now = performance.now();
-    const power = heavy * 2 + fine;
-    if (now < this.shaking.until && power < this.shaking.power) return;
-    this.shaking.until = now + seconds * 1000;
-    this.shaking.power = power;
-    this.shake(heavy, fine, seconds);
+    const { shaking } = this;
+    if (now < shaking.ends && heavy * 2 + fine < (shaking.heavy * 2 + shaking.fine) * this.left(now)) return;
+    shaking.heavy = heavy;
+    shaking.fine = fine;
+    shaking.until = shaking.told = now + seconds * 1000;
+    shaking.ends = shaking.until + fades * 1000;
+    // The motors go on until the first step down has reached them.
+    this.shake(heavy, fine, fades ? seconds + STEP : seconds);
+  }
+
+  /** How much of the last shake there still is. */
+  private left(now: number): number {
+    const { until, ends } = this.shaking;
+    return now < until ? 1 : now < ends ? (1 - (now - until) / (ends - until)) ** 1.5 : 0;
+  }
+
+  /** A controller only knows on and off, so a shake that dies away is passed on in steps. */
+  private dieAway(): void {
+    const now = performance.now();
+    const { shaking } = this;
+    if (now < shaking.told || now >= shaking.ends) return;
+    shaking.told = now + STEP * 500;
+    const k = this.left(now);
+    this.shake(shaking.heavy * k, shaking.fine * k, STEP);
   }
 
   /** Shakes along with something that goes on, below everything that happens. */
   hum(heavy: number, fine: number, seconds: number): void {
-    if (performance.now() >= this.shaking.until) this.shake(heavy, fine, seconds);
+    if (performance.now() >= this.shaking.ends) this.shake(heavy, fine, seconds);
   }
 
   private shake(heavy: number, fine: number, seconds: number): void {

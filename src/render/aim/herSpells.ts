@@ -32,6 +32,8 @@ const LANDED = { quick: { strength: 17, reach: 7 }, full: { strength: 42, reach:
 const RAY: Record<'beam' | 'mark', Flash> = { beam: { strength: 26, reach: 8, seconds: 0.32 }, mark: { strength: 42, reach: 10, seconds: 0.4 } };
 const WAITING: Record<SpellKind, Shine> = { bolt: { strength: 8, reach: 6, soft: 1.2 }, ember: { strength: 11, reach: 7, soft: 1.2 }, ray: { strength: 8, reach: 6, soft: 1.2 } };
 const FULL: Shine = { strength: 10, reach: 8.5, soft: 0.8 };
+/** How small a charged Bolt gets in a hand that is busy with a roll or a slide. */
+const TUCKED = 0.4;
 const GOLDEN: Shine = { strength: 17, reach: 11, soft: 0.8 };
 /** Fire lights up what is around it a little more golden than it is, or blue stone would look pink. */
 const FIRELIGHT = 0xffa83f;
@@ -181,7 +183,7 @@ export class HerSpells {
     const { aiming, cast } = this.battle.player.fight;
     const { spell, held, conjured } = this;
     const quick = !aiming.on && cast?.released === false;
-    const on = aiming.on || quick || (aims && spell === 'ember' && aimBody.lobbing);
+    const on = aiming.on || quick || aiming.carries || (aims && spell === 'ember' && aimBody.lobbing);
     const at = this.hand();
     const bolt = spell === 'bolt';
     const { charge, over } = bolt ? aimBody.palm.load : aiming;
@@ -192,7 +194,11 @@ export class HerSpells {
     }
     const { palm } = aimBody;
     // The light of one that was only tapped stays until the hand has let go of all of it.
-    conjured.update({ held: bolt && (on || (!aims && palm.star > 0.02)), quick, ...palm.load, closing: palm.closing, star: palm.star, gilt: palm.gilt, recoil: palm.recoil }, dt);
+    conjured.update({ held: bolt && (on || (!aims && (palm.star > 0.02 || palm.closing > 0))), quick, ...palm.load, closing: palm.closing, star: palm.star, gilt: palm.gilt, recoil: palm.recoil }, dt);
+    // While a roll or a slide needs that hand, what she has charged waits small in her palm.
+    const size = bolt && aiming.carries ? lerp(TUCKED, 1, this.animator.fighter.lifted) : 1;
+    conjured.mesh.scale.multiplyScalar(size);
+    conjured.glow *= size;
     if (!bolt) {
       held.group.position.copy(at);
       const span = 2 * Math.tan((camera.fov * DEG) / 2) * camera.position.distanceTo(at);

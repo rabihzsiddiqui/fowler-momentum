@@ -171,6 +171,38 @@ describe('her body while she aims', () => {
       }
   }, 20_000);
 
+  it('holds a bolt that she charges on the run in front of her, and thrusts it out', () => {
+    const { s, her, intent } = start();
+    s.move(0);
+    her.play(1, FPS);
+    /** How far her left hand is ahead of her middle and how high, and how high her head is. */
+    const hand = () => {
+      const at = drawn(her, 'hand_l').sub(s.c.pos);
+      return { ahead: at.z, up: at.y, head: drawn(her, 'head').y - s.c.pos.y };
+    };
+    intent.fire = intent.fireHeld = true;
+    her.play(0.7, FPS);
+    const held: ReturnType<typeof hand>[] = [];
+    her.play(0.8, FPS, () => held.push(hand()));
+    // Her steps swing the other arm. This one stays up, before her chest.
+    for (const h of held) {
+      expect(h.ahead).toBeGreaterThan(0.25);
+      expect(h.up).toBeGreaterThan(1);
+      expect(h.up).toBeLessThan(h.head + 0.12);
+    }
+    const [low, high] = [Math.min(...held.map((h) => h.up)), Math.max(...held.map((h) => h.up))];
+    expect(high - low).toBeLessThan(0.2);
+    intent.fireHeld = false;
+    let far = 0;
+    her.play(0.3, FPS, () => (far = Math.max(far, hand().ahead)));
+    expect(far).toBeGreaterThan(Math.max(...held.map((h) => h.ahead)) + 0.08);
+    // Once the fight is over it swings along again.
+    her.play(2.6, FPS);
+    let back = Infinity;
+    her.play(0.7, FPS, () => (back = Math.min(back, hand().ahead)));
+    expect(back).toBeLessThan(0.15);
+  });
+
   it('keeps the point of the sword off the ground, whatever she does', () => {
     const { s, her, intent, look } = start();
     intent.arms = 'sword';

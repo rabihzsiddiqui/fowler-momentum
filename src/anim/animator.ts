@@ -17,7 +17,7 @@ import { Cape } from './cape';
 import { Climb } from './climb';
 import { JUMP_TIMES } from './clips';
 import { Feet } from './feet';
-import { Fighter } from './fighter';
+import { Fighter, type Stride } from './fighter';
 import { Gaze } from './gaze';
 import { lowest } from './hull';
 import { Inertializer } from './inertialize';
@@ -96,6 +96,7 @@ export class Animator {
   readonly fighter: Fighter;
   /** All of her while she aims. */
   readonly aimBody: AimBody;
+  private readonly stride: Stride = { run: 0, phase: 0, turning: 0 };
   private readonly aimed: Aimed = { spell: 'bolt', charge: 0, over: 0, grounded: true, drift: new Vector3(), pitch: 0, aside: 0, turning: 0, armed: false };
   readonly ragdoll: Ragdoll;
   /** Lying on her front rather than on her back. */
@@ -208,6 +209,7 @@ export class Animator {
       this.blend.observe(this.pose, 1, this.sk.bodyCount);
       this.ragdoll.stop();
     }
+    if (this.source === 'aim' && source !== 'aim' && this.aimed.spell === 'bolt' && this.aimed.charge > 0) this.fighter.takeOver();
     this.source = source;
     // Out of a somersault she has a longer way to go.
     const far = 1 + 1.3 * this.soar.over;
@@ -353,6 +355,7 @@ export class Animator {
         break;
       case 'fire':
         if (e.aimed) this.aimBody.cast(e.spell, e.charge, forceOf(e.charge, e.gold));
+        else if (e.charge > 0) this.fighter.loose(e.charge, forceOf(e.charge, e.gold));
         break;
       case 'respawn':
         this.reset(c);
@@ -509,7 +512,13 @@ export class Animator {
     // A kick in the air pushes her off whoever it hit
     this.sinceKick = c.state === 'rush' ? (c.fight.rush.hit < 0 ? 9 : c.fight.rush.hit) : this.source === 'air' ? this.sinceKick + dt : 9;
     this.fighter.pushOff(this.sinceKick, this.pose);
-    if (this.source === 'run' || this.source === 'wind' || this.source === 'air' || this.source === 'settle') this.fighter.overlay(c, this.pose, this.source === 'run' ? this.gait.run : 0);
+    if (this.source === 'run' || this.source === 'wind' || this.source === 'air' || this.source === 'settle') {
+      this.stride.run = this.source === 'run' ? this.gait.run : 0;
+      this.stride.phase = this.gait.phase;
+      this.stride.turning = this.bend;
+      this.fighter.overlay(c, this.pose, this.stride);
+      if (c.fight.aiming.carries) this.strain(c.fight.aiming.charge);
+    }
     this.fighter.grip(this.pose);
     this.fighter.shiver(this.pose);
     if (this.source !== 'down') this.blendIn(dt);

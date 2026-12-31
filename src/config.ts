@@ -216,6 +216,9 @@ const schema = {
     align: [0.8, 0, 6, 0.1, 'Swings behind her, half-life (s), 0 is off'],
     wait: [0.6, 0, 6, 0.1, 'Swings behind her after the stick rested for (s)'],
     rumble: [0.8, 0, 1, 0.05, 'Rumble'],
+    chargeRumble: [0.25, 0, 1, 0.01, 'Rumble of a bolt that charges, at its fullest'],
+    goldRumble: [0.62, 0, 1, 0.01, 'Rumble of a gold bolt in her hand'],
+    burstRumble: [1.25, 0, 1.5, 0.05, 'Burst when a gold bolt leaves, a blue one has less'],
   },
   touch: {
     size: [1, 0.6, 1.5, 0.05, 'Size of the buttons'],
