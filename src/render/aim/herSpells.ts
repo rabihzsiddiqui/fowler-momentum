@@ -180,11 +180,11 @@ export class HerSpells {
     const { aimBody, aims } = this.animator;
     const { aiming, cast } = this.battle.player.fight;
     const { spell, held, conjured } = this;
-    const { charge, over } = aiming;
     const quick = !aiming.on && cast?.released === false;
     const on = aiming.on || quick || (aims && spell === 'ember' && aimBody.lobbing);
     const at = this.hand();
     const bolt = spell === 'bolt';
+    const { charge, over } = bolt ? aimBody.palm.load : aiming;
     if (bolt) {
       const { rig, sk } = this.animator;
       conjured.mesh.position.copy(at);
@@ -192,7 +192,7 @@ export class HerSpells {
     }
     const { palm } = aimBody;
     // The light of one that was only tapped stays until the hand has let go of all of it.
-    conjured.update({ held: bolt && (on || (!aims && palm.star > 0.02)), quick, charge, over, swell: palm.swell, star: palm.star, gilt: palm.gilt, recoil: palm.recoil }, dt);
+    conjured.update({ held: bolt && (on || (!aims && palm.star > 0.02)), quick, ...palm.load, closing: palm.closing, star: palm.star, gilt: palm.gilt, recoil: palm.recoil }, dt);
     if (!bolt) {
       held.group.position.copy(at);
       const span = 2 * Math.tan((camera.fov * DEG) / 2) * camera.position.distanceTo(at);

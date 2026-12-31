@@ -119,6 +119,10 @@ export class Palm {
   star = 0;
   gilt = 0;
   recoil = 0;
+  /** What the light shows: how far it is charged, how far past that, and how swollen. It stays in the closing hand until it is let go. */
+  readonly load = { charge: 0, over: 0, swell: 0 };
+  /** How far the hand has closed round a charge that is about to leave it, from 0 to 1. */
+  closing = 0;
   private readonly idle = new Idle();
   private readonly pose = structuredClone(READY);
   /** How far her fingertips have curled in to hold a full charge. An overcharge forces them straight. */
@@ -135,8 +139,9 @@ export class Palm {
 
   /** She takes it up. */
   begin(): void {
-    this.opened = this.swell = this.clench = this.star = this.gilt = this.recoil = this.waiting = this.flash = this.kick = 0;
+    this.closing = this.opened = this.swell = this.clench = this.star = this.gilt = this.recoil = this.waiting = this.flash = this.kick = 0;
     this.thrust = 1;
+    Object.assign(this.load, { charge: 0, over: 0, swell: 0 });
     this.flick.stop();
     this.idle.stop();
     Object.assign(this.pose, structuredClone(READY));
@@ -166,6 +171,8 @@ export class Palm {
     this.recoil = lerp(this.recoil, this.kick, near(30));
     const gold = over >= 1;
     this.swell = gold ? lerp(this.swell, 1, near(14)) : 0;
+    if (charge > 0 || this.waiting <= 0) Object.assign(this.load, { charge, over, swell: this.swell });
+    this.closing = charge > 0 || this.waiting <= 0 ? 0 : 1 - this.waiting / releaseOf(this.force);
     // The hand opens as the light grows, and closes again a moment after it is let go.
     this.opened = Math.max(openHand(charge), this.opened * Math.exp(-dt * (pouring ? 0 : strong ? 3.5 : 6)));
     const { opened, swell } = this;
@@ -196,7 +203,7 @@ export class Palm {
     this.along.set(0, 0, -1).applyQuaternion(this.turned);
     this.turned.multiply(_part.setFromEuler(_e.set(pose.wrist[0] + wrist[0] * thrust + idle.wrist[0] + passing * 0.04, pose.wrist[1] + wrist[1] * thrust + idle.wrist[1] + lag * 1.4, 0)));
     // It grows out of the palm, so that the hand never sinks into it.
-    this.light.set(pose.focus[0] + idle.light[0], pose.focus[1] - idle.light[1] - charge * 0.03 - swell * 0.012, pose.focus[2] - idle.light[2]).multiplyScalar(0.9);
+    this.light.set(pose.focus[0] + idle.light[0], pose.focus[1] - idle.light[1] - this.load.charge * 0.03 - this.load.swell * 0.012, pose.focus[2] - idle.light[2]).multiplyScalar(0.9);
 
     pose.digits.forEach((held, i) => {
       const from = READY.digits[i]!;

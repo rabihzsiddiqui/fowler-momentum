@@ -105,6 +105,27 @@ describe('her body while she aims', () => {
     expect(hand().straight).toBeLessThan(0.75);
   });
 
+  it('keeps the light of a gold bolt in the closing hand until it leaves', () => {
+    const { s, her, intent, look } = start();
+    intent.castHeld = true;
+    her.play(0.8, FPS, look);
+    intent.attack = intent.attackHeld = true;
+    her.play(C.aim.charge + C.aim.overcharge + 0.6, FPS, () => {
+      look();
+      intent.attack = false;
+    });
+    expect(s.c.fight.aiming.over).toBe(1);
+    const { palm } = her.animator.aimBody;
+    intent.attackHeld = false;
+    let least = 1;
+    her.play(0.15, FPS, () => {
+      look();
+      least = Math.min(least, Math.max(palm.load.swell, palm.gilt));
+    });
+    expect(palm.load.charge).toBe(0);
+    expect(least).toBeGreaterThan(0.9);
+  });
+
   it('gives a quick tap the hand of an aimed bolt', () => {
     for (const run of [false, true]) {
       const { s, her, intent, look } = start();

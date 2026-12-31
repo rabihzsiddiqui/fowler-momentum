@@ -172,6 +172,8 @@ export interface Conjuring {
   charge: number;
   over: number;
   swell: number;
+  /** How far her hand has closed round it to let it go, from 0 to 1. */
+  closing: number;
   /** The burst of light as one leaves the hand, how much of that is gold, and how much of the light went with it. */
   star: number;
   gilt: number;
@@ -205,7 +207,7 @@ export class Conjured {
     this.mesh.frustumCulled = this.mesh.visible = false;
   }
 
-  update({ held, quick, charge, over, swell, star, gilt, recoil }: Conjuring, dt: number): void {
+  update({ held, quick, charge, over, swell, closing, star, gilt, recoil }: Conjuring, dt: number): void {
     const { uniforms: u } = this;
     if (over >= 1 && !this.gold) this.pop = 1;
     this.gold = over >= 1;
@@ -221,9 +223,10 @@ export class Conjured {
     this.shine.set(COLOURS.bolt).lerp(GILDED, over < 1 ? over * 0.4 : 1).lerp(GILDED, gilt);
     u.color!.value.copy(this.shine).lerp(GOLDEN, gold);
     this.mesh.scale.setScalar(THREE.MathUtils.lerp(THREE.MathUtils.lerp(LARGER.least, LARGER.most, charge), LARGER.gold, gold));
-    const ball = (0.0145 + charge * 0.0195 + swell * 0.007 + pop * 0.01) * (1 - recoil * 0.75);
+    // Fingers that close round it press it together before it goes.
+    const ball = (0.0145 + charge * 0.0195 + swell * 0.007 + pop * 0.01) * (1 - recoil * 0.75) * (1 - closing * 0.3);
     u.ball!.value = Math.max(0.001, ball * (0.35 + 0.65 * shown));
-    u.reach!.value = (0.055 + charge * 0.065 + swell * 0.03 + pop * 0.045 + star * 0.11) * (0.6 + 0.4 * shown);
+    u.reach!.value = (0.055 + charge * 0.065 + swell * 0.03 + pop * 0.045 + star * 0.11) * (0.6 + 0.4 * shown) * (1 - closing * 0.45);
     u.behind!.value = 0.12;
     u.up!.value = shown;
     u.gather!.value = held ? this.up : 1;
