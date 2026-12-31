@@ -89,8 +89,8 @@ STEPS.forEach(([heel, tip, blow, sole, speed], i) => {
   save(`step-${i + 1}`, mix(
     [even(above(above(hit(heels, heel, 0.12, 0.11, speed), 1300), 1300)), 0.8],
     [even(above(hit(dance, tip, 0.03, 0.05, speed), 1800)), 0.8],
-    [even(above(hit(dance, blow, 0.08, 0.06, speed), 160)), 0.6],
-    [even(below(below(hit(dance, blow, 0.08, 0.05, speed), 260), 260)), 0.35],
+    [even(above(hit(dance, blow, 0.08, 0.06, speed), 160)), 0.3],
+    [even(below(below(hit(dance, blow, 0.08, 0.05, speed), 260), 260)), 0.12],
     [even(below(above(hit(dance, next[2], 0.08, 0.06, speed * 1.08), 300), 3500)), 0.2, sole],
   ));
 });
