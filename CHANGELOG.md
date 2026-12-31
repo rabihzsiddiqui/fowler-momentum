@@ -8,6 +8,13 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 8.10 (December 31, 2026, 11:55 AM)
+
+- Opponents she can target carry a mark above their heads. Lock on, and it turns into the lock-on mark
+- Aiming at a locked opponent holds the crosshair on them, with a little room to move it. Lock on while she aims, and the crosshair goes to them
+- Quick casts look like the aimed ones and fly as fast. They do the same damage as before
+- New controller layout: right stick click targets, LT aims, RT fires, left stick click sprints. LB rolls and slides again
+
 ## 8.00 (December 31, 2026, 4:01 AM)
 
 - Aiming as in Peak Fowler: hold E (LB or Y on a controller, the spell itself on a phone) and Kestrel aims her hand over her shoulder. Left click (RT or X, the Fire button) fires, and holding it charges the bolt up to gold
