@@ -8,6 +8,10 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 6.91 (December 30, 2026, 5:07 PM)
+
+- Footsteps from recordings of real heels
+
 ## 6.90 (December 30, 2026, 5:01 PM)
 
 - Double jump: her arms sweep down once in a calm circle, no more flapping
