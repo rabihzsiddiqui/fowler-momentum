@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, DataTexture, DataUtils, DoubleSide, Group, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh,
+  BufferAttribute, BufferGeometry, DataTexture, DataUtils, DoubleSide, Group, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial,
   PlaneGeometry, RGBAFormat, RedFormat, RepeatWrapping, ShaderMaterial, type Texture, Vector2, Vector3,
 } from 'three';
 import { clamp, lerp, smoothstep } from '../core/math';
@@ -7,9 +7,8 @@ import { AIR, LIGHT, airUniforms } from '../render/mood';
 import { Beyond } from './beyond';
 import { type Land, beyondEdge, bumps, heightOf } from './peakGround';
 import { blotches, scatter } from './relief';
-import { type FarShadow, surface } from './surface';
 import { Motes } from './surroundings';
-import { type Skins, TILE } from './textures';
+import { type Skins, weatherMap } from './textures';
 
 /*
  * What lies around the mountain top: its cliffs, a sea of clouds with nothing under it, other peaks that come up through the
@@ -98,12 +97,12 @@ export function edgeAround(land: Land, count: number): Float32Array {
   });
 }
 
-/** A steep side of rock, from its rim down into the clouds. `reach` and `top` go around it once. */
-function crag(x: number, z: number, reach: ArrayLike<number>, top: (i: number) => number, deep: number, seed: number, cap: boolean): BufferGeometry {
+/** A steep side of rock, from its rim down into the clouds. `reach` and `top` go around it once. A lone rock is narrower at its top, and has one. */
+function crag(x: number, z: number, reach: ArrayLike<number>, top: (i: number) => number, deep: number, seed: number, alone: boolean): BufferGeometry {
   const n = reach.length;
-  const rows = Math.round(deep / 1.7);
+  const rows = Math.round(deep / 1.5);
   const pos: number[] = [];
-  const uv: number[] = [];
+  const hollow: number[] = [];
   const index: number[] = [];
   let mean = 0;
   for (let i = 0; i < n; i++) mean += reach[i] / n;
@@ -112,52 +111,92 @@ function crag(x: number, z: number, reach: ArrayLike<number>, top: (i: number) =
   const ring = (i: number, k: number, y: number, s: number) => {
     const t = i / n;
     const a = bumps(t * around * k, y, seed + s);
-    return t < 0.96 ? a : lerp(a, bumps((t - 1) * around * k, y, seed + s), smoothstep(0.96, 1, t));
+    return t < 0.94 ? a : lerp(a, bumps((t - 1) * around * k, y, seed + s), smoothstep(0.94, 1, t));
   };
   const ridge = (v: number) => 1 - Math.abs(v) * 2;
+  const rough = alone ? Math.min(1, mean / 14) : 1;
+  const domes = alone ? 6 : 0;
   for (let i = 0; i <= n; i++) {
     const k = i % n;
     const a = (k / n) * TAU;
     const high = top(k);
+    const [s, c] = [Math.sin(a), Math.cos(a)];
+    // The top of a lone rock, from its middle out to the rim.
+    for (let j = 0; j < domes; j++) {
+      const share = j / domes;
+      const r = share * reach[k] * 0.68;
+      const [px, pz] = [x + s * r, z + c * r];
+      const middle = lerp(deep - 46, high, share);
+      pos.push(px, middle + (1 - share * share) * mean * 0.24 + bumps(px / 4, pz / 4, seed) * 0.9 * share * (1 - share) * 4, pz);
+      hollow.push(1);
+    }
     for (let j = 0; j <= rows; j++) {
       const t = (j / rows) * deep;
       const y = high - t;
-      const grown = smoothstep(0, 5, t);
+      const grown = smoothstep(0, 4, t);
       // Pillars that run down, broken by ledges.
-      const pillar = ridge(ring(k, 1, y / 46, 1)) * 2.6 + ridge(ring(k, 2.7, y / 19, 2)) * 1.3 + ring(k, 6, y / 5, 3) * 0.55;
-      const ledge = Math.max(0, bumps(y / 4.6 + ring(k, 0.7, 0.5, 4) * 1.4, seed, seed + 5)) * 1.9;
-      const out = reach[k] + 0.35 + grown * (pillar + ledge - 0.8) + t * 0.13 + Math.max(0, t - 14) * 0.2;
-      pos.push(x + Math.sin(a) * out, y, z + Math.cos(a) * out);
-      uv.push(((i / n) * around * 8) / TILE / 1.5, y / TILE / 1.5);
+      const [p1, p2, p3] = [ridge(ring(k, 1, y / 46, 1)), ridge(ring(k, 2.7, y / 17, 2)), ring(k, 6, y / 5, 3)];
+      const step = bumps(y / 5.2 + ring(k, 0.7, 0.5, 4) * 1.6, seed + 0.5, seed + 5);
+      const ledge = smoothstep(-0.05, 0.12, step) * 1.5;
+      const off = (p1 * 2.8 + p2 * 1.5 + p3 * 0.5 + ledge - 1) * rough;
+      const narrow = alone ? 0.68 + 0.42 * smoothstep(0, deep * 0.9, t) : 1;
+      const out = reach[k] * narrow + (alone ? 0 : 0.35) + grown * off + t * 0.12 + Math.max(0, t - 14) * 0.2;
+      pos.push(x + s * out, y, z + c * out);
+      hollow.push(lerp(1, clamp(0.55 + off * 0.14, 0.25, 1), grown));
     }
   }
+  const column = domes + rows + 1;
   for (let i = 0; i < n; i++) {
-    for (let j = 0; j < rows; j++) {
-      const k = i * (rows + 1) + j;
-      index.push(k, k + 1, k + rows + 1, k + 1, k + rows + 2, k + rows + 1);
+    for (let j = 0; j < column - 1; j++) {
+      const k = i * column + j;
+      index.push(k, k + 1, k + column, k + 1, k + column + 1, k + column);
     }
-  }
-  if (cap) {
-    const c = pos.length / 3;
-    pos.push(x, top(0) + mean * 0.16, z);
-    uv.push(0, 0);
-    for (let i = 0; i < n; i++) index.push(c, i * (rows + 1), (i + 1) * (rows + 1));
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  g.setAttribute('hollow', new BufferAttribute(new Float32Array(hollow), 1));
   g.setIndex(index);
   g.computeVertexNormals();
   // The first and the last column are the same place.
   const nor = g.getAttribute('normal') as BufferAttribute;
   const [p, q] = [new Vector3(), new Vector3()];
-  for (let j = 0; j <= rows; j++) {
-    const l = n * (rows + 1) + j;
+  for (let j = 0; j < column; j++) {
+    const l = n * column + j;
     p.fromBufferAttribute(nor, j).add(q.fromBufferAttribute(nor, l)).normalize();
     nor.setXYZ(j, p.x, p.y, p.z);
     nor.setXYZ(l, p.x, p.y, p.z);
   }
   return g;
+}
+
+/** Weathered rock in layers, with grass wherever it is flat enough. */
+function cragMaterial({ rock, turf }: Skins, env: Texture): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ side: DoubleSide, roughness: 0.95, metalness: 0, envMap: env, envMapIntensity: 0.4 });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { weather: weatherMap(), rockMap: { value: rock.map }, turfMap: { value: turf.map } });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\n attribute float hollow; varying float vHollow; varying vec3 vWorld, vFace;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\n vHollow = hollow; vWorld = transformed; vFace = objectNormal;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying float vHollow; varying vec3 vWorld, vFace; uniform sampler2D weather, rockMap, turfMap;
+        vec3 onSides(sampler2D from, float size, vec3 side) {
+          return texture2D(from, vWorld.zy / size).rgb * side.x + texture2D(from, vWorld.xz / size).rgb * side.y + texture2D(from, vWorld.xy / size).rgb * side.z;
+        }`)
+      .replace('#include <map_fragment>', `
+        vec3 face = normalize(vFace), side = abs(face);
+        side = side * side * side; side /= side.x + side.y + side.z;
+        vec3 fine = onSides(rockMap, 5.5, side), broad = onSides(rockMap, 23.0, side);
+        float stain = texture2D(weather, vec2(vWorld.x + vWorld.z, vWorld.y * 0.35) / 37.0).r, layer = texture2D(weather, vec2((vWorld.x - vWorld.z) / 160.0, vWorld.y / 21.0)).r;
+        vec3 stone = (fine * 1.5 + broad * 1.9) * mix(vec3(1.05, 0.86, 0.68), vec3(0.8, 0.76, 0.74), smoothstep(0.35, 0.65, layer)) * (0.65 + 0.7 * stain);
+        stone *= mix(0.3, 1.0, vHollow);
+        float green = smoothstep(0.52, 0.74, face.y + (stain - 0.5) * 0.4 + (fine.g - 0.25) * 0.4);
+        vec3 lawn = texture2D(turfMap, vWorld.xz / 6.0).rgb * mix(vec3(0.55, 0.8, 0.16), vec3(1.1, 0.95, 0.3), stain);
+        diffuseColor.rgb = mix(stone, lawn, green);`)
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(0.45, 1.0, vHollow);');
+  };
+  m.customProgramCacheKey = () => 'crag';
+  return m;
 }
 
 /** The sea of clouds: a round sheet that swells, finer near the mountain. */
@@ -205,7 +244,7 @@ function sea(clouds: Texture, edge: Texture): Mesh<BufferGeometry, ShaderMateria
         // Fine puffs lose themselves with distance.
         float close = 1.0 - smoothstep(60.0, 420.0, far);
         vec2 slope = (a.gb - 0.5) * 1.5 + (b.gb - 0.5) * 1.1 + (c.gb - 0.5) * 0.75 * close;
-        vec3 n = normalize(vec3(-slope.x, 0.42, -slope.y));
+        vec3 n = normalize(vec3(-slope.x, 0.3, -slope.y));
         float deep = clamp(high * 1.15 - 0.1 + (c.r - 0.6) * 0.35 * close, 0.0, 1.0);
         // Swells between here and the sun throw their shade over the ones behind them.
         vec2 sunward = normalize(towards.xz);
@@ -240,9 +279,9 @@ const CLOUD_LIGHT = /* glsl */ `
 vec3 cloudColor(vec3 n, vec3 way, float deep, float sun) {
   float facing = dot(n, towards), ahead = max(0.0, dot(way, towards));
   // Light goes into a cloud and comes out all around, so the shade has a soft edge.
-  float lit = smoothstep(-0.35, 0.85, facing) * sun * (0.35 + 0.65 * deep);
-  vec3 shade = mix(vec3(0.3, 0.33, 0.52), vec3(0.5, 0.52, 0.72), deep);
-  vec3 gold = mix(vec3(1.18, 0.86, 0.66), vec3(1.7, 1.02, 0.55), pow(ahead, 3.0));
+  float lit = smoothstep(-0.15, 0.8, facing) * sun * (0.2 + 0.8 * deep);
+  vec3 shade = mix(vec3(0.15, 0.17, 0.33), vec3(0.33, 0.33, 0.53), deep);
+  vec3 gold = mix(vec3(1.0, 0.68, 0.49), vec3(1.4, 0.72, 0.33), pow(ahead, 3.0));
   return mix(shade, gold, lit) + vec3(1.0, 0.6, 0.3) * pow(ahead, 7.0) * (0.25 + 0.55 * (1.0 - abs(facing))) * sun;
 }`;
 
@@ -353,19 +392,25 @@ function peaks(): Mesh<BufferGeometry, ShaderMaterial> {
   g.computeVertexNormals();
   const m = new ShaderMaterial({
     side: DoubleSide,
-    uniforms: { towards: { value: LIGHT }, ...airUniforms },
-    vertexShader: 'attribute vec2 far; varying vec2 f; varying vec3 n; varying vec3 d; varying float y; void main() { f = far; n = normal; y = position.y; d = position - cameraPosition; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    uniforms: { towards: { value: LIGHT }, weather: weatherMap(), ...airUniforms },
+    vertexShader: 'attribute vec2 far; varying vec2 f; varying vec3 n; varying vec3 d; varying vec3 w; void main() { f = far; n = normal; w = position; d = position - cameraPosition; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
-      varying vec2 f; varying vec3 n; varying vec3 d; varying float y; uniform vec3 towards;
+      varying vec2 f; varying vec3 n; varying vec3 d; varying vec3 w; uniform vec3 towards; uniform sampler2D weather;
       ${AIR}
       void main() {
         vec3 k = normalize(n); if (k.y < 0.0) k = -k;
+        // Ribs and gullies that are too small for the mesh.
+        float size = 150.0 + 170.0 * f.x;
+        vec2 q = vec2(w.x + w.z * 0.6, w.y * 0.55 + w.z * 0.35) / size;
+        float a = texture2D(weather, q).r, b = texture2D(weather, q * 3.1 + 0.3).r, c = texture2D(weather, q * 8.3 + 0.6).r;
+        float rib = a * 0.5 + b * 0.32 + c * 0.18;
+        k = normalize(k + vec3(texture2D(weather, q + vec2(0.012, 0.0)).r - a, 0.0, texture2D(weather, q + vec2(0.0, 0.012)).r - a) * 5.0 + vec3(texture2D(weather, q * 3.1 + vec2(0.32, 0.3)).r - b, 0.0, 0.0) * 3.0);
         float sun = max(0.0, dot(k, towards));
-        float snow = smoothstep(0.16, 0.34, f.y + 0.5 * (k.y - 0.62));
-        vec3 stone = mix(vec3(0.17, 0.15, 0.16), vec3(0.86, 0.88, 0.95), snow);
-        vec3 lit = stone * (vec3(0.24, 0.32, 0.56) * (0.6 + 0.4 * k.y) + vec3(1.95, 1.22, 0.68) * sun);
+        float snow = smoothstep(0.02, 0.12, f.y - 0.36 + 0.62 * (k.y - 0.62) + (rib - 0.5) * 0.9);
+        vec3 stone = mix(vec3(0.2, 0.16, 0.16) * (0.5 + rib), vec3(0.8, 0.8, 0.86), snow);
+        vec3 lit = stone * (vec3(0.2, 0.26, 0.5) * (0.6 + 0.4 * k.y) + vec3(2.0, 1.02, 0.5) * sun);
         float haze = 1.0 - exp(-length(d) / 1500.0);
-        haze = clamp(haze + 0.75 * exp(-(y - ${SEA.toFixed(1)}) / 26.0), 0.0, 1.0);
+        haze = clamp(haze + 0.75 * exp(-(w.y - ${SEA.toFixed(1)}) / 24.0), 0.0, 1.0);
         gl_FragColor = vec4(mix(lit, airColor(d), haze), 1.0);
         #include <colorspace_fragment>
       }`,
@@ -377,7 +422,7 @@ function peaks(): Mesh<BufferGeometry, ShaderMaterial> {
 }
 
 /** Lone rocks that stand in the clouds not far away: direction (degrees), distance, width and height of the top. */
-const ROCKS = [[-14, 168, 13, 4], [-31, 236, 21, 17], [24, 205, 17, 10], [63, 152, 11, -2], [104, 178, 19, 14], [141, 150, 12, 1], [186, 196, 22, 12], [228, 146, 10, -4], [262, 185, 18, 9], [300, 160, 13, 3]] as const;
+const ROCKS = [[-12, 176, 13, 12], [-37, 250, 24, 38], [22, 215, 18, 27], [31, 188, 8, 9], [66, 158, 10, 4], [101, 190, 20, 33], [112, 165, 8, 6], [146, 152, 11, 9], [186, 205, 23, 29], [226, 150, 10, 3], [262, 195, 19, 24], [271, 168, 8, 8], [303, 164, 12, 13]] as const;
 
 /** Everything beyond the edge of the grass. */
 export class Skyland {
@@ -387,7 +432,7 @@ export class Skyland {
   private readonly pollen = new Motes(200, [[2.1, 1.5, 0.75], [1.9, 1.75, 1.3]]);
   private readonly beyond: Beyond;
 
-  constructor(land: Land, skins: Skins, env: Texture, far: FarShadow) {
+  constructor(land: Land, skins: Skins, env: Texture) {
     const clouds = cloudTops();
     const reach = edgeAround(land, 512);
     const edge = new DataTexture(Uint16Array.from(reach, (r) => DataUtils.toHalfFloat(r / 200)), reach.length, 1, RedFormat, HalfFloatType);
@@ -397,8 +442,7 @@ export class Skyland {
     this.sea = sea(clouds, edge);
     this.shreds = shreds(clouds, edge, reach);
 
-    const rock = surface({ skin: skins.rock, bare: true, color: 0xffffff, envMap: env, envMapIntensity: 0.5, side: DoubleSide, moss: 0.8 }, far);
-    rock.color.setRGB(2.5, 2.05, 1.6);
+    const rock = cragMaterial(skins, env);
     const at = (i: number) => {
       const a = (i / reach.length) * TAU;
       return heightOf(land, MIDDLE.x + Math.sin(a) * reach[i], MIDDLE.y + Math.cos(a) * reach[i]) + 0.05;

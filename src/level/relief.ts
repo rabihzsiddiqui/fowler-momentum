@@ -358,9 +358,9 @@ function turf(size: number): Shape {
   for (let i = 0; i < s.height.length; i++) {
     const strand = broad[i] > 0.5 ? lying[i] : across[i];
     const tuft = smooth(0.3, 0.7, tufts[i] * 0.7 + broad[i] * 0.3);
-    s.height[i] = tuft * 0.03 + (strand - 0.5) * 0.02;
-    const soil = smooth(0.42, 0.3, tufts[i] * 0.6 + broad[i] * 0.4);
-    const light = 0.3 + 0.34 * tuft + (strand - 0.5) * 0.4;
+    s.height[i] = tuft * 0.02 + (strand - 0.5) * 0.012;
+    const soil = smooth(0.36, 0.26, tufts[i] * 0.6 + broad[i] * 0.4);
+    const light = 0.38 + 0.2 * tuft + (strand - 0.5) * 0.22;
     s.red[i] = mix(light * mix(0.78, 1.04, broad[i]), 0.27, soil);
     s.green[i] = mix(light, 0.2, soil);
     s.blue[i] = mix(light * 0.42, 0.13, soil);

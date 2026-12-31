@@ -2,7 +2,7 @@ import { BackSide, Color, Mesh, ShaderMaterial, SphereGeometry } from 'three';
 import { AIR, DAY, airUniforms } from './mood';
 import { type Sky, vec } from './night';
 
-const COLORS = { zenith: new Color(0.075, 0.185, 0.5), middle: new Color(0.26, 0.42, 0.78), peach: new Color(1.5, 0.82, 0.5), shade: new Color(0.5, 0.46, 0.62) };
+const COLORS = { zenith: new Color(0.045, 0.13, 0.42), middle: new Color(0.2, 0.33, 0.68), peach: new Color(1.35, 0.6, 0.3), shade: new Color(0.36, 0.31, 0.5) };
 const SUN = DAY.disc;
 
 /** Late afternoon: a low sun, blue overhead, and long thin clouds that already catch the evening. */
@@ -35,10 +35,10 @@ export class DaySky implements Sky {
           vec3 v = normalize(d);
           float up = max(0.0, v.y), m = dot(v, ${vec(SUN)}), ang = acos(clamp(m, -1.0, 1.0)), near = max(0.0, m);
           vec3 air = airColor(v);
-          vec3 c = mix(air, ${vec(COLORS.middle)}, smoothstep(0.0, 0.34, up) * (1.0 - 0.45 * pow(near, 6.0)));
+          vec3 c = mix(air, ${vec(COLORS.middle)}, smoothstep(0.02, 0.4, up) * (1.0 - 0.5 * pow(near, 5.0)));
           c = mix(c, ${vec(COLORS.zenith)}, smoothstep(0.12, 0.85, up) * (1.0 - 0.3 * pow(near, 5.0)));
           // The sun, and the air around it that it lights up.
-          c += vec3(1.0, 0.62, 0.3) * (0.42 * exp(-ang * 4.5) + 0.9 * exp(-ang * 16.0)) + vec3(1.0, 0.8, 0.55) * 2.4 * exp(-ang * 60.0);
+          c += vec3(1.0, 0.5, 0.18) * (0.34 * exp(-ang * 4.0) + 0.8 * exp(-ang * 15.0)) + vec3(1.0, 0.74, 0.42) * 2.6 * exp(-ang * 60.0);
           // Long streaks high up, drawn out by the wind, and small torn clouds below them.
           vec2 p = v.xz / (up + 0.13);
           vec2 along = vec2(p.x * 0.55 + p.y * 0.35, p.y * 1.5 - p.x * 0.95);
@@ -46,7 +46,7 @@ export class DaySky implements Sky {
           float streak = smoothstep(0.5, 0.86, cloud(along * 0.85 + vec2(warp * 0.9 + time * 0.0035, warp * 0.5)) + 0.16 * cloud(along * vec2(1.4, 5.0) + time * 0.005));
           float tuft = smoothstep(0.54, 0.74, cloud(p * 0.9 + vec2(7.0 - time * 0.004, 2.0))) * smoothstep(0.03, 0.16, up) * smoothstep(0.62, 0.2, up);
           float towards = pow(near, 5.0);
-          vec3 bright = mix(vec3(1.0, 0.9, 0.86), ${vec(COLORS.peach)}, 0.35 + 0.65 * towards) * (0.86 + 0.9 * towards);
+          vec3 bright = mix(vec3(0.9, 0.68, 0.62), ${vec(COLORS.peach)}, 0.35 + 0.65 * towards) * (0.86 + 0.9 * towards);
           c = mix(c, bright, streak * 0.55 * smoothstep(0.02, 0.2, up));
           vec3 body = mix(${vec(COLORS.shade)}, bright, smoothstep(0.5, 0.78, cloud(p * 0.9 + vec2(7.0 - time * 0.004, 2.0) + ${vec(SUN)}.xz * 0.16)) * -0.75 + 0.9);
           c = mix(c, body, tuft * 0.75);

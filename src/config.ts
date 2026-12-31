@@ -946,6 +946,13 @@ const schema = {
     fogDepth: [420, 20, 1500, 5, 'Haze depth (m)'],
     motes: [0.7, 0, 3, 0.05, 'Pollen in the air'],
   },
+  meadow: {
+    density: [1, 0, 1, 0.05, 'How dense the grass is (0 turns it off)'],
+    tall: [0.55, 0.1, 1.2, 0.01, 'Longest blades (m)'],
+    reach: [95, 20, 160, 5, 'Grass grows up to this far away (m)'],
+    wind: [1, 0, 3, 0.05, 'Wind'],
+    flowers: [1, 0, 1, 0.05, 'Flowers'],
+  },
   sound: {
     volume: [0.5, 0, 1, 0.01, 'Volume'],
     voice: [1, 0, 2, 0.05, "Kestrel's voice"],
@@ -1028,6 +1035,7 @@ const schema = {
 const HANDHELD: Record<string, Record<string, number | boolean>> = {
   look: { sharpness: 1.6 },
   shading: { full: false },
+  meadow: { density: 0.4, reach: 50, flowers: 0.6 },
 };
 let handheld = false;
 

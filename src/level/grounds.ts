@@ -1,6 +1,7 @@
 import { Color, Group } from 'three';
 import { Baker } from './bake';
 import { Citadel } from './citadel';
+import { Grass } from './grass';
 import type { Kit, Scenery, Watch } from './maps';
 import { groundMesh, sow } from './meadow';
 import { ARENA, LAND, LOOP, SPOTS } from './peak';
@@ -19,6 +20,7 @@ export class Grounds implements Scenery {
   readonly built: Group;
   private readonly ruins: Citadel;
   private readonly around: Skyland;
+  private readonly grass: Grass;
 
   constructor({ level, world, renderer, far, env, skins }: Kit) {
     const ground = level.terrain!;
@@ -31,13 +33,15 @@ export class Grounds implements Scenery {
     this.ruins = new Citadel(level, world, far, env, skins, STONES);
     this.built = this.ruins.object;
     const hills = groundMesh(field, growth, skins, env, far, (p, n) => baker.open(p, n));
-    this.around = new Skyland(LAND, skins, env, far);
-    this.object.add(hills, this.built, this.around.object);
+    this.around = new Skyland(LAND, skins, env);
+    this.grass = new Grass(growth, ground, far);
+    this.object.add(hills, this.built, this.around.object, this.grass.object);
     far.draw(renderer, [...this.ruins.solid, hills], 0, 0);
   }
 
   update(dt: number, real: number, watch: Watch): void {
     this.ruins.update(dt);
+    this.grass.update(real, watch.eye, watch.bodies);
     this.around.update(real, watch.pixels, C.day.motes);
   }
 }

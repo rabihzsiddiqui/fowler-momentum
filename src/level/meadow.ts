@@ -25,8 +25,9 @@ export interface Growth {
   grass: DataTexture;
   /** Lowest corner along x and z, and the size of both pictures in metres. */
   area: Vector4;
-  /** How long the grass is somewhere, 0 to 1. */
+  /** How long the grass is somewhere, and how many flowers there are, both 0 to 1. */
   long(x: number, z: number): number;
+  blooms(x: number, z: number): number;
 }
 
 export interface Field {
@@ -87,7 +88,7 @@ export function sow({ land, ground, loop, worn, short }: Field, world: Collision
       const y = ground.height(x, z);
       // Stone keeps the grass away, and the foot of a wall is where it grows best.
       const stone = world.distance(_p.set(x, y + 0.3, z), 1.2, undefined, ground);
-      const long = (0.42 + 0.34 * broad + 0.24 * rough) * smoothstep(room * 0.45, room + 2.5, away + rough) + 0.13 + 0.16 * smoothstep(1.2, 0.3, stone);
+      const long = (0.42 + 0.34 * broad + 0.24 * rough) * smoothstep(room * 0.45, room + 2.5, away + rough) + 0.17 + 0.16 * smoothstep(1.2, 0.3, stone);
       const grows = smoothstep(0.02, 0.16, stone) * smoothstep(0.62, 0.78, steep) * smoothstep(1.6, 0.2, past + rough * 0.8) * (1 - 0.93 * bare);
       const patch = smoothstep(0.18, 0.6, bumps(x / 9, z / 9, 31) * 0.7 + bumps(x / 3.1, z / 3.1, 32) * 0.45);
       grass.set([255 * clamp(long, 0, 1) * grows, 255 * bare, 255 * patch * grows * smoothstep(1.4, 3, away), 255 * clamp(0.5 + 0.5 * bumps(x / 24, z / 24, 41) + 0.25 * rough, 0, 1)], at);
@@ -103,15 +104,17 @@ export function sow({ land, ground, loop, worn, short }: Field, world: Collision
   const map = picture(grass, mx, mz);
   map.minFilter = LinearMipmapLinearFilter;
   map.generateMipmaps = true;
+  const look = (x: number, z: number, layer: number) => {
+    const i = Math.floor((x - x0) * FINE);
+    const j = Math.floor((z - z0) * FINE);
+    return i < 0 || j < 0 || i >= mx || j >= mz ? 0 : grass[(j * mx + i) * 4 + layer] / 255;
+  };
   return {
     shape: picture(shape, nx, nz),
     grass: map,
     area: new Vector4(x0, z0, w, d),
-    long: (x, z) => {
-      const i = Math.floor((x - x0) * FINE);
-      const j = Math.floor((z - z0) * FINE);
-      return i < 0 || j < 0 || i >= mx || j >= mz ? 0 : grass[(j * mx + i) * 4] / 255;
-    },
+    long: (x, z) => look(x, z, 0),
+    blooms: (x, z) => look(x, z, 2),
   };
 }
 
