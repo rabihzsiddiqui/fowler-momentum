@@ -515,7 +515,8 @@ export class Animator {
     // Body layers
     // She dips as soon as the slide button goes down, whatever it turns into.
     const crouch = c.state === 'squat' ? C.blend.crouch * (1 - C.jump.flow) : c.state === 'ground' && c.low === 'wait' ? C.blend.crouch : 0;
-    this.body.drive(dt, localStep, view.speed, forward, yawRate, grounded ? c.grade() : 0, grounded, crouch, planted);
+    const jumping = this.leap.on && this.source === 'air';
+    this.body.drive(dt, localStep, view.speed, forward, yawRate, grounded ? c.grade() : 0, grounded, crouch, planted, jumping);
     // With somebody or something else to look at, she doesn't look where she is going.
     const { fight, intent } = c;
     const free = !fight.cast && this.rising < 0.5;
@@ -524,9 +525,10 @@ export class Animator {
     const { bend } = this.soar.on ? this.soar : this.leap;
     const air = !jumps ? 0 : this.soar.on ? this.soar.looks : this.leap.on ? this.upright(view) * C.jump.flow : 0;
     this.gaze.update({ on: this.source === 'run' && free, wish: elsewhere ? NOWHERE : intent.move, yaw: view.yaw, air, look: bend.subarray(6) }, this.gait, dt);
-    // In a jump her arms go their own quiet way.
+    // In a jump her arms go their own quiet way, and neither the push nor the landing throws her back and neck around.
+    this.soft += ((this.leap.on ? lerp(1, 0.25, C.jump.flow) : 1) - this.soft) * damp(this.leap.on ? 0.02 : 0.12, dt);
     this.striding += ((this.source === 'run' ? 1 - this.rising : 0) - this.striding) * damp(C.blend.stride, dt);
-    this.body.apply(this.pose, this.gait, this.striding, this.soar.on ? 0.2 : this.leap.on ? lerp(1, 0.25, C.jump.flow) : 1, this.gaze.weight * this.gait.run);
+    this.body.apply(this.pose, this.gait, this.striding, this.soar.on ? 0.2 : this.leap.on ? lerp(1, 0.25, C.jump.flow) : 1, this.gaze.weight * this.gait.run, this.soft);
     this.brace(this.source === 'air' && !this.soar.on ? -view.vel.y : 0, dt);
     this.model.solve(this.pose);
     this.gaze.apply(this.pose, this.model, this.body, this.gait, dt);
@@ -551,7 +553,7 @@ export class Animator {
         grounded: standing,
         standing: this.source === 'hurt' || this.source === 'settle' || (this.source === 'run' && this.gait.run < 0.3),
         velocity: view.vel,
-        stride: this.source === 'run' ? this.gait.run : 0,
+        stride: this.source === 'run' || this.source === 'wind' ? this.gait.run : 0,
         toes: planted,
       },
       world,
@@ -690,7 +692,7 @@ export class Animator {
   /** Her jump, from the wind-up to the landing. */
   private flow(c: Character, view: View, world: CollisionWorld, dt: number): void {
     const { keys } = this;
-    const flight = { vy: view.vel.y, drop: this.dropBelow(world, view.pos), lift: c.lift, y: view.pos.y };
+    const flight = { vy: view.vel.y, drop: this.dropBelow(world, view.pos), lift: c.lift, y: view.pos.y, speed: this.ahead(c) };
     this.leap.update(flight, this.wound(view), dt, keys);
     this.poser.write(keys, this.scratch.copy(this.pose));
     this.poser.bend(this.leap.bend, 1, this.scratch);
@@ -892,7 +894,10 @@ export class Animator {
   private place(view: View, grounded: boolean, dt: number, c: Character, world: CollisionWorld): void {
     const flat = LYING.has(this.source);
     this.climb.update(view, grounded, flat, world, dt);
-    if (!grounded || flat || this.source === 'trick' || FIGHT.has(this.source)) this.body.relax(dt, this.leap.on && this.source === 'air' ? C.blend.lean : undefined);
+    if (!grounded || flat || this.source === 'trick' || FIGHT.has(this.source)) {
+      const jumping = this.leap.on && this.source === 'air';
+      this.body.relax(dt, jumping ? C.blend.lean : undefined, jumping);
+    }
     _e.set(this.body.pitch, view.yaw, this.body.tiltZ.x);
     this.rotation.setFromEuler(_e);
     // Low moves lie along the slope instead of standing upright on it.
@@ -906,6 +911,7 @@ export class Animator {
     this.position.y += this.climb.offset;
   }
 
+  private soft = 1;
   private readonly flail = new Spring();
   private flailClock = 0;
   /** Long drops: arms float up and out and drift a little, they never flap. They come down again once she has something to hold on to. */

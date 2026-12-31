@@ -65,7 +65,7 @@ export class BodyLayer {
    * `crouch` is a wanted knee bend, `grade` the slope along her facing. `upright` lets go of the lean, for poses
    * that place her body and her feet themselves.
    */
-  drive(dt: number, step: Vector3, speed: number, forward: number, yawRate: number, grade: number, grounded: boolean, crouch: number, upright = false): void {
+  drive(dt: number, step: Vector3, speed: number, forward: number, yawRate: number, grade: number, grounded: boolean, crouch: number, upright = false, jumping = false): void {
     const cfg = C.lean;
     const inv = 1 / Math.max(dt, 1e-4);
     const k = damp(0.045, dt);
@@ -81,7 +81,8 @@ export class BodyLayer {
     // It builds up with her speed and a little after it, so that every bit of speed shows.
     const pace = clamp(forward / C.sprint.speed, 0, 1.1);
     const lean = cfg.speed * pace ** cfg.curve - cfg.easy * smoothstep(0, 0.2, pace) * Math.max(0, 1 - pace);
-    if (grounded) this.lean.update(upright ? 0 : lean * DEG, cfg.build, dt);
+    // In a jump out of a run she keeps leaning as her speed tells her.
+    if (grounded || jumping) this.lean.update(upright ? 0 : lean * DEG, cfg.build, dt);
     this.look.update(clamp(yawRate * 0.09 * cfg.look * Math.min(1, speed / 4), -0.6, 0.6), 0.09, dt);
 
     const o = C.overlap;
@@ -110,9 +111,9 @@ export class BodyLayer {
 
   /**
    * Adds everything to the pose. The feet are pinned afterwards, so hips can move freely here. `loose` is how much her arms trail,
-   * `led` how much of her head is left to `Gaze`.
+   * `led` how much of her head is left to `Gaze`, `soft` how much a jolt goes through her back and neck.
    */
-  apply(pose: Pose, gait: Locomotion, amount: number, loose = 1, led = 0): void {
+  apply(pose: Pose, gait: Locomotion, amount: number, loose = 1, led = 0, soft = 1): void {
     const { b } = this.sk;
     const t = C.twist;
     const run = gait.run * amount;
@@ -151,12 +152,12 @@ export class BodyLayer {
     const o = C.overlap;
     const { x, y, z } = _v.set(this.trailX.x, this.trailY.x, this.trailZ.x);
     for (const s of [b.spine_01, b.spine_02, b.spine_03]) {
-      add(pose, s, X, (z - y * 0.8) * 0.3 * o.spine);
-      add(pose, s, Z, -x * 0.25 * o.spine);
+      add(pose, s, X, (z - y * 0.8) * 0.3 * o.spine * soft);
+      add(pose, s, Z, -x * 0.25 * o.spine * soft);
     }
-    add(pose, b.neck_01, X, (z * 0.6 - y * 0.6) * 0.5 * o.head);
-    add(pose, b.head, X, (z * 0.6 - y * 0.6) * 0.5 * o.head);
-    add(pose, b.head, Z, -x * 0.4 * o.head);
+    add(pose, b.neck_01, X, (z * 0.6 - y * 0.6) * 0.5 * o.head * soft);
+    add(pose, b.head, X, (z * 0.6 - y * 0.6) * 0.5 * o.head * soft);
+    add(pose, b.head, Z, -x * 0.4 * o.head * soft);
     const arms = o.arms * loose;
     for (const side of [1, -1]) {
       const arm = side > 0 ? b.upperarm_l : b.upperarm_r;
@@ -175,11 +176,11 @@ export class BodyLayer {
     add(pose, b.neck_01, X, -bend * 0.7);
   }
 
-  /** Smoothly forgets the lean, for poses that place her body themselves. */
-  relax(dt: number, halflife = 0.06): void {
+  /** Smoothly forgets the lean, for poses that place her body themselves. In a jump out of a run the part from her speed stays. */
+  relax(dt: number, halflife = 0.06, jumping = false): void {
     this.tiltX.x = dampTo(this.tiltX.x, 0, halflife, dt);
     this.tiltZ.x = dampTo(this.tiltZ.x, 0, halflife, dt);
     // What her speed gave her goes slower.
-    this.lean.set(dampTo(this.lean.x, 0, halflife * 2, dt));
+    if (!jumping) this.lean.set(dampTo(this.lean.x, 0, halflife * 2, dt));
   }
 }

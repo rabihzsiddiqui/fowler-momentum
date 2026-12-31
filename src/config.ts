@@ -68,7 +68,7 @@ const schema = {
     kneeBend: [0.036, 0, 0.12, 0.001, 'Knee bend per m/s of impact (m)'],
     kneeMax: [0.36, 0, 0.6, 0.01, 'Deepest knee bend (m)'],
     kneeHalflife: [0.075, 0.01, 0.4, 0.005, 'Knee bend recovery half-life (s)'],
-    running: [0.65, 0, 1.5, 0.05, 'Knee bend when she runs on, as a share of the one on the spot'],
+    running: [0.42, 0, 1.5, 0.05, 'Knee bend when she runs on, as a share of the one on the spot'],
     soak: [0.018, 0.001, 0.1, 0.001, 'Time a landing takes to run through her, half-life (s)'],
   },
   vault: {
@@ -927,7 +927,7 @@ const schema = {
     trickOut: [0.07, 0.005, 0.4, 0.005, 'Out of a trick, half-life (s)'],
     jump: [0.055, 0.005, 0.4, 0.005, 'Into a jump, half-life (s)'],
     wind: [0.03, 0.005, 0.4, 0.005, 'Into the wind-up of a jump, half-life (s)'],
-    lean: [0.14, 0.01, 0.6, 0.01, 'The lean of a run fades in a jump, half-life (s)'],
+    lean: [0.14, 0.01, 0.6, 0.01, 'Leaning into a turn or a start fades in a jump, half-life (s)'],
     wings: [0.016, 0.005, 0.4, 0.001, 'Into the second jump, half-life (s)'],
     land: [0.075, 0.005, 0.4, 0.005, 'Out of a landing, half-life (s)'],
     stride: [0.05, 0.001, 0.4, 0.005, 'Turning her shoulders with her steps, half-life (s)'],

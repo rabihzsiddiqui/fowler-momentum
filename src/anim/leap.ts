@@ -2,16 +2,18 @@ import { C } from '../config';
 import { clamp, damp, lerp, saturate, smooth, smoothstep } from '../core/math';
 import { type Lift, riseLeft } from '../sim/jump';
 import { Back, type Bend, driftBend, mirrorBend, mixBend, newBend, whole } from './back';
-import { FROM_RUN, FROM_SPRINT, FROM_STAND, FROM_WALK, PEAK, QUIET, STOOD, TOUCH, WOUND } from './leapMoves';
+import { FROM_RUN, FROM_SPRINT, FROM_STAND, FROM_WALK, PEAK, QUIET, QUIET_STEP, STOOD, TOUCH, WOUND } from './leapMoves';
 import { Flow } from './low';
 import { drift, pace } from './pace';
-import { Move, mirrorChannels, mixChannels, newChannels, sampleChain } from './poser';
+import { mirrorChannels, mixChannels, newChannels, sampleChain } from './poser';
 import { type Mood, Weight } from './weight';
 
 /** Her hips lead, then her chest, and her forearms and hands come last (s). */
 const CHAIN = { hips: 0.02, torso: 0, arm: -0.02, forearm: -0.05 } as const;
-/** The jumps by the speed they come out of (m/s). In between she does a mix of both. */
-const FROM = [[0.4, FROM_STAND], [2.8, FROM_WALK], [7, FROM_RUN], [11.2, FROM_SPRINT]] as const;
+/** The jumps by the speed she goes at (m/s). In between she does a mix of both. */
+const FROM = [[0.3, FROM_STAND], [2.6, FROM_WALK], [7.6, FROM_RUN], [11.6, FROM_SPRINT]] as const;
+/** From here to here a hop is a step rather than one off both feet (m/s). */
+const STEPS = [1.5, 5] as const;
 /** Faster than this, only one foot pushes. */
 const STRIDING = 1.5;
 /** In a long fall she eases off here. */
@@ -27,12 +29,14 @@ export interface Leaping {
   lift: Lift;
   /** Height of her feet in the world (m). */
   y: number;
+  /** How fast she goes ahead (m/s). */
+  speed: number;
 }
 
 /**
  * Every jump off the ground, and every fall. Winding up, taking off, flying and landing are one line of key poses, drawn
- * for standing, walking, running and sprinting, so that a jump grows out of what she was doing. The physics decides how
- * fast she goes along it.
+ * for standing, walking, running and sprinting, and her speed at every moment decides how much of each she does. The
+ * physics decides how fast she goes along it.
  */
 export class Leap {
   on = false;
@@ -45,10 +49,11 @@ export class Leap {
   readonly bend: Bend = newBend();
   private readonly moves = FROM.map(([, keys]) => new Flow(whole(keys)));
   private readonly backs = FROM.map(([, keys]) => new Back(keys));
-  private readonly quiet = new Move(whole([QUIET, { ...QUIET, t: 1 }]));
-  private readonly easy = new Back([QUIET, { ...QUIET, t: 1 }]).sample(0, newBend());
-  /** Speed ahead at take-off. */
+  private readonly quiet = [QUIET, QUIET_STEP].map((k) => new Flow(whole([k, { ...k, t: 1 }])).sample(0, newChannels()));
+  private readonly easy = [QUIET, QUIET_STEP].map((k) => new Back([k, { ...k, t: 1 }]).sample(0, newBend()));
+  /** Speed ahead at take-off, and now. */
   private speed = 0;
+  private pace = 0;
   /** Where she left the ground. */
   private from = 0;
   /** 0 to 1: how big the jump is. */
@@ -105,14 +110,14 @@ export class Leap {
     this.on = true;
     this.stage = stage;
     this.at = at;
-    this.speed = speed;
+    this.speed = this.pace = speed;
     this.side = side;
     this.size = 1;
     this.idle = this.time = 0;
   }
 
   /** `wound` is 0 to 1 through the wind-up. */
-  update({ vy, drop, lift, y }: Leaping, wound: number, dt: number, out: Float32Array): void {
+  update({ vy, drop, lift, y, speed }: Leaping, wound: number, dt: number, out: Float32Array): void {
     const from = this.at;
     let to: number;
     if (this.stage === 'wind') to = Math.max(from, WOUND * (1 - saturate(wound)) ** 1.5);
@@ -122,6 +127,7 @@ export class Leap {
       to = Math.min(TOUCH, Math.max(0, from) + dt * rate);
       this.idle += ((vy > 0 ? 0 : saturate((0.55 - rate) / 0.4)) - this.idle) * damp(0.12, dt);
       const size = saturate((y - this.from + riseLeft(vy, lift)) / Math.max(0.1, C.jump.height));
+      this.pace += (Math.max(0, speed) - this.pace) * damp(0.1, dt);
       if (vy > 0) this.size += (Math.max(0.35, size) - this.size) * damp(0.03, dt);
     }
     this.at = to;
@@ -129,8 +135,10 @@ export class Leap {
     this.time += dt;
     const { idle, size, other } = this;
     let k = 0;
-    while (k < FROM.length - 2 && this.speed > FROM[k + 1][0]) k++;
-    const more = saturate((this.speed - FROM[k][0]) / (FROM[k + 1][0] - FROM[k][0]));
+    while (k < FROM.length - 2 && this.pace > FROM[k + 1][0]) k++;
+    const more = saturate((this.pace - FROM[k][0]) / (FROM[k + 1][0] - FROM[k][0]));
+    const step = smoothstep(...STEPS, this.pace);
+    const small = (1 - size) * 0.6;
     this.weight.run(this.time, (t, keys) => {
       const f = clamp((t - start) / Math.max(dt, 1e-5), 0, 1);
       const now = lerp(from, to, f);
@@ -138,15 +146,19 @@ export class Leap {
       sampleChain(this.moves[k], at, CHAIN, keys);
       if (more > 0) mixChannels(keys, sampleChain(this.moves[k + 1], at, CHAIN, other), more);
       // A hop has the same line, only drawn smaller.
-      if (this.stage === 'air') mixChannels(keys, this.quiet.sample(0, other), (1 - size) * 0.6 * smooth(saturate(now / 0.12)));
-      else if (this.stage === 'ground') mixChannels(keys, this.moves[0].sample(STOOD, other), (1 - size) * 0.5);
+      if (this.stage === 'air') {
+        other.set(this.quiet[0]);
+        mixChannels(keys, mixChannels(other, this.quiet[1], step), small * smooth(saturate(now / 0.12)));
+      } else if (this.stage === 'ground') mixChannels(keys, this.moves[0].sample(STOOD, other), (1 - size) * 0.5);
       drift(keys, t, idle);
     }, (_, m) => mood(this.at, m), out);
     const { bend, spare } = this;
     this.backs[k].sample(to, bend);
     if (more > 0) mixBend(bend, this.backs[k + 1].sample(to, spare), more);
-    if (this.stage === 'air') mixBend(bend, this.easy, (1 - size) * 0.6 * smooth(saturate(to / 0.12)));
-    else if (this.stage === 'ground') mixBend(bend, this.backs[0].sample(STOOD, spare), (1 - size) * 0.5);
+    if (this.stage === 'air') {
+      spare.set(this.easy[0]);
+      mixBend(bend, mixBend(spare, this.easy[1], step), small * smooth(saturate(to / 0.12)));
+    } else if (this.stage === 'ground') mixBend(bend, this.backs[0].sample(STOOD, spare), (1 - size) * 0.5);
     driftBend(bend, this.time, idle);
     if (this.side === -1) {
       mirrorChannels(out);

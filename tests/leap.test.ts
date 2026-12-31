@@ -32,8 +32,6 @@ interface Frame {
   hips: number;
   /** How far hips, chest and face point down in the world (degrees). */
   down: { hips: number; chest: number; head: number };
-  /** The bend of her back forward: lower half, upper half (degrees). */
-  back: [number, number];
 }
 
 /** What her drawn body does from just before the press until she runs or stands again. */
@@ -45,7 +43,7 @@ function jump(how: number, { held = 9, press = 0.8, after = 1.25, second = 0 } =
   intent.move.set(0, 0, Math.min(1, how));
   intent.sprint = how === SPRINT;
   her.play(press, FPS);
-  const { model, sk, rotation, leap } = her.animator;
+  const { model, sk, rotation } = her.animator;
   const { b } = sk;
   const out: Frame[] = [];
   const turn = (name: number, above: number) => model.rot[above].clone().invert().multiply(model.rot[name]);
@@ -57,7 +55,6 @@ function jump(how: number, { held = 9, press = 0.8, after = 1.25, second = 0 } =
       y: sim.c.pos.y,
       hips: model.pos[b.pelvis].y,
       down: { hips: down(b.pelvis), chest: down(b.spine_03), head: down(b.head) },
-      back: [leap.bend[0], leap.bend[3]],
       joints: {
         hips: model.rot[b.pelvis].clone(),
         chest: turn(b.spine_03, b.pelvis),
@@ -118,38 +115,41 @@ describe('Her jumps off the ground', { timeout: 60_000 }, () => {
         const air = f.filter((k) => k.state === 'air');
         for (let i = 1; i < air.length; i++) {
           const speed = Object.keys(air[i].joints).map((j) => degrees(air[i].joints[j], air[i - 1].joints[j]) * FPS);
-          expect(Math.max(...speed)).toBeGreaterThan(80);
+          expect(Math.max(...speed)).toBeGreaterThan(45);
           // And more than one part of her moves.
-          expect(speed.filter((v) => v > 30).length).toBeGreaterThan(3);
+          expect(speed.filter((v) => v > 20).length).toBeGreaterThan(2);
         }
       }
     }
   });
 
-  it('go through her back from the hips up, and never tilt her as one block', () => {
-    for (const how of ALL) {
-      const air = jump(how).filter((k) => k.state === 'air');
-      const range = (part: (k: Frame) => number) => Math.max(...air.map(part)) - Math.min(...air.map(part));
-      // Her back opens and curls again, against her hips.
-      expect(range((k) => k.down.chest - k.down.hips)).toBeGreaterThan(25);
-      // On the way her lower back is already open while the upper half is still round.
-      expect(Math.max(...air.map((k) => Math.min(-k.back[0], k.back[1])))).toBeGreaterThan(3);
-    }
-  });
-
-  it('keep her eyes on the way while her chest moves under them', () => {
+  it('keep her neck calm: her head stays level, and her back bends only as far as in a run', () => {
     for (const how of ALL) {
       const f = jump(how);
       const air = f.filter((k) => k.state === 'air');
       const range = (part: (k: Frame) => number) => Math.max(...air.map(part)) - Math.min(...air.map(part));
-      expect(range((k) => k.down.head)).toBeLessThan(range((k) => k.down.chest) * 0.7);
+      expect(range((k) => k.down.head)).toBeLessThan(20);
+      expect(range((k) => k.down.head - k.down.chest)).toBeLessThan(22);
       // Never up at the sky, and at the end down to where she lands.
-      for (const k of air) expect(k.down.head).toBeGreaterThan(-15);
-      expect(air[air.length - 1].down.head).toBeGreaterThan(10);
-      // Her neck works for that, and it never jerks.
-      expect(range((k) => k.down.head - k.down.chest)).toBeGreaterThan(25);
-      for (let i = 1; i < f.length; i++) expect(Math.abs(f[i].down.head - f[i - 1].down.head)).toBeLessThan(7);
+      for (const k of air) expect(k.down.head).toBeGreaterThan(-10);
+      expect(air[air.length - 1].down.head).toBeGreaterThan(8);
+      for (let i = 1; i < f.length; i++) expect(Math.abs(f[i].down.head - f[i - 1].down.head)).toBeLessThan(5);
     }
+  });
+
+  it('look different in a run and in a sprint', () => {
+    const [run, sprint] = [RUN, SPRINT].map((how) => {
+      const f = jump(how);
+      const air = f.filter((k) => k.state === 'air');
+      const top = air.reduce((a, b) => (b.y > a.y ? b : a));
+      return { knees: [knee(top, 'L'), knee(top, 'R')].sort((a, b) => a - b), chest: top.down.chest };
+    });
+    // In a run the knee in front stays bent and the other leg folds. In a sprint both are long.
+    expect(run.knees[0]).toBeGreaterThan(45);
+    expect(sprint.knees[0]).toBeLessThan(35);
+    expect(run.knees[1] - sprint.knees[1]).toBeGreaterThan(10);
+    // The faster, the further she leans.
+    expect(sprint.chest - run.chest).toBeGreaterThan(8);
   });
 
   it('take her chin to her chest first in a somersault, and bring her eyes back to the way before she lands', () => {
@@ -210,12 +210,12 @@ describe('The line of a jump', () => {
     const leap = new Leap();
     const out: { at: number; vy: number; keys: number[] }[] = [];
     leap.wind(speed, side);
-    for (let t = 0; t < C.jump.anticipation; t += TICK) leap.update({ vy: 0, drop: 0, lift: 'jump', y: 0 }, t / C.jump.anticipation, TICK, newChannels());
+    for (let t = 0; t < C.jump.anticipation; t += TICK) leap.update({ vy: 0, drop: 0, lift: 'jump', y: 0, speed }, t / C.jump.anticipation, TICK, newChannels());
     leap.launch(speed, side, 0);
     let [y, vy] = [0, launch];
     while (y > -floor || vy > 0) {
       const keys = newChannels();
-      leap.update({ vy, drop: y + floor, lift: 'jump', y }, 1, TICK, keys);
+      leap.update({ vy, drop: y + floor, lift: 'jump', y, speed }, 1, TICK, keys);
       out.push({ at: leap.at, vy, keys: [...keys] });
       vy -= (vy > 0 ? C.gravity.rise : C.gravity.fall) * TICK;
       y += vy * TICK;
@@ -230,6 +230,51 @@ describe('The line of a jump', () => {
         expect(f.find((k) => k.vy <= 0)!.at).toBeCloseTo(PEAK, 1);
         expect(f[f.length - 1].at).toBeGreaterThan(TOUCH - 0.05);
         for (let i = 1; i < f.length; i++) expect(f[i].at).toBeGreaterThanOrEqual(f[i - 1].at);
+      }
+    }
+  });
+
+  /** Keys at the top of a jump that starts at `from` and is at `to` by then. */
+  const atTop = (from: number, to = from) => {
+    const leap = new Leap();
+    leap.launch(from, 1, 0);
+    const keys = newChannels();
+    let [y, vy] = [0, 9];
+    while (vy > 0) {
+      leap.update({ vy, drop: y, lift: 'jump', y, speed: to }, 1, TICK, keys);
+      vy -= C.gravity.rise * TICK;
+      y += vy * TICK;
+    }
+    return keys;
+  };
+
+  it('grows with every bit of speed, and follows it in the air', () => {
+    const [legL, kneeR] = [22, 30];
+    let last = atTop(0);
+    for (let speed = 1; speed <= 11.5; speed += 0.5) {
+      const now = atTop(speed);
+      // Her back leg goes further behind her, and nothing jumps from one speed to the next.
+      expect(now[legL]).toBeLessThan(last[legL] + 0.01);
+      now.forEach((v, i) => expect(Math.abs(v - last[i])).toBeLessThan(12));
+      last = now;
+    }
+    // The leg in front opens between a run and a sprint.
+    expect(atTop(9.5)[kneeR]).toBeLessThan(atTop(7.6)[kneeR] - 10);
+    expect(atTop(11.5)[kneeR]).toBeLessThan(atTop(9.5)[kneeR] - 10);
+    const slowed = atTop(11.5, 3);
+    expect(Math.abs(slowed[legL] - atTop(3)[legL])).toBeLessThan(Math.abs(slowed[legL] - atTop(11.5)[legL]));
+  });
+
+  it('swings her arms like her run does: bent, one in front, against her legs', () => {
+    for (const speed of [7.6, 11.6]) {
+      const f = fly(speed, 1, 9).filter((k) => k.at > 0.1 && k.at < 0.6);
+      for (const { keys } of f) {
+        // The right knee leads, so the left arm is the one in front.
+        expect(keys[12]).toBeGreaterThan(keys[17] + 30);
+        for (const arm of [12, 17]) {
+          expect(keys[arm + 3]).toBeGreaterThan(50);
+          expect(keys[arm + 1]).toBeLessThan(55);
+        }
       }
     }
   });

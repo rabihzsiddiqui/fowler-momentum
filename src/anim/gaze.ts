@@ -17,6 +17,8 @@ const _e = new Euler(0, 0, 0, 'YXZ');
 const NECK = 68 * DEG;
 /** And no further than this up and down. */
 const NOD = [-48 * DEG, 58 * DEG] as const;
+/** How far she looks to the side in a jump. */
+const SIDE = 18 * DEG;
 /** Share of a turn that the neck takes, the head does the rest. */
 const SHARE = 0.4;
 /** Half-life of her eyes (s). */
@@ -168,8 +170,8 @@ export class Gaze {
     const [down, left, tilt] = this.sight;
     _v.set(0, 0, 1).applyQuaternion(model.rot[b.spine_03]).applyQuaternion(_lean);
     const bent = Math.atan2(-_v.y, Math.hypot(_v.x, _v.z));
-    // She turns her head to where she steers, as on the ground.
-    const turned = clamp(left + this.look.x, chest - NECK, chest + NECK);
+    // She looks a little to where she steers. Her body comes round slowly in the air, so a head that is there at once would only look wrung.
+    const turned = clamp(left + SIDE * Math.tanh(this.look.x / SIDE), chest - NECK, chest + NECK);
     const reach = C.head.eyes * DEG;
     if (running < 0.5) this.eyes = this.glance.update(clamp(this.target - turned, -reach, reach) * this.air, EYES, dt);
     _e.set(lerp(_e.x, bent + this.reach(down - bent), this.air), lerp(_e.y, turned, this.air), lerp(_e.z, tilt, this.air));
