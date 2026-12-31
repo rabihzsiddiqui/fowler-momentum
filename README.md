@@ -64,7 +64,7 @@ Sound starts with the first click, touch, key or controller button, because brow
 | `src/level` | The playground as plain data, its greybox look and the finished citadel built from the same parts |
 | `src/anim` | Reads the state and poses Kestrel and her opponents. Never writes back |
 | `src/render` | Stage, night sky, glow, camera, gates, lap clock, opponents' bodies, daggers, effects, help and the buttons on a phone |
-| `src/anim/aim`, `src/render/aim` | Aiming as in Peak Fowler: her body, and the look of the three spells |
+| `src/anim/aim`, `src/render/aim` | Aiming with the gestures of Peak Fowler: her body, and the look of the three spells |
 | `src/render/hud` | Health bar, spell select, weapon select and crosshair. The weapons' names are in `weapons.ts`, the look is in `src/hud.css` |
 | `src/audio` | Sounds. `cues.ts` says which recording plays when, `steps.ts` what goes with how she moves, `voice.ts` who may speak, `sound.ts` plays them and makes the rest in code. No music |
 | `src/debug` | Tuning panel and readout |
@@ -517,12 +517,22 @@ Rabih asked for an aim mode with the assets and effects of Peak Fowler: hold a b
 - **Tap or hold.** The wind-up of the quick cast starts with the press, so a tap is as quick as ever. After 0.2 s it is a hold (`C.aim.hold`), and pressing the fire button earlier starts aiming at once.
 - **The same rules** (`src/sim/combat/aiming.ts`), with the numbers of Peak Fowler under `aim` in the panel. A press fires a quick bolt, up to nine a second. Held, it charges in 0.9 s and turns to gold 0.4 s later. The ember flies in an arc, bursts, and throws her when it bursts at her feet. The ray is there at once, one every 1.1 s.
 - **Differences.** Peak Fowler looks out of her eyes and here the camera is behind her shoulder, so a spell flies from her hand to what the crosshair is on. Her own ember throws her with 13 m/s where it was 11, because gravity is stronger here, and it never takes her last health. Aimed spells have no limit in the air.
-- **Moving.** She walks any way at 5.2 m/s and faces where the camera looks, and she can jump. A roll, a slide, a wall or a blow ends it, and she aims again afterwards if the button is still down. The weapons are put away for as long as she aims. With a lock the crosshair stays on the opponent, see below.
-- **Her body** is the one of Peak Fowler from head to toe (`src/anim/aim`): how she holds each spell, the hug around a charge, the throw, the recoil, the legs. It has the same skeleton facing the other way, so its poses run on a hidden copy and are turned round (`frame.ts`). Feet, cape, skirt and wings are the ones of this game.
+- **Moving.** She walks any way at 5.2 m/s and faces where the camera looks, and she can jump. A roll, a slide, a wall or a blow ends it, and she aims again afterwards if the button is still down. What she holds in her right hand stays there, see "Her left hand". With a lock the crosshair stays on the opponent, see below.
+- **Her body** (`src/anim/aim`) has the gestures of Peak Fowler: how she holds each spell, both hands around a charge, the throw, the recoil, the legs. It has the same skeleton facing the other way, so its poses run on a hidden copy and are turned round, with left and right swapped (`frame.ts`). How she stands is described under "Her left hand". Feet, cape, skirt and wings are the ones of this game.
 - **Her spells** (`src/render/aim`) are its shaders too: the light and flame in her hand, the charge she gathers, bolts, fireballs, the beam, splashes and the blast. In the first 3.5 m a shot moves from her drawn hand onto its true path.
 - **Crosshair** (`src/render/hud/reticle.ts`): one shape for each spell, and they turn into each other. The three lines of the ember show where it lands after 14, 17 and 20 m, worked out for this camera. It turns red on somebody, small blades mark a hit, red talons the last one.
 - **Sounds and rumble** follow Peak Fowler: gathering, the gold signal and its hum, the release, the landing. Quick bolts are silent on stone.
 - `tests/aim.test.ts` has the rules and the buttons on every device, `tests/aimBody.test.ts` her body: the hand points at what the crosshair is on, planted feet stay where they are, no jerk going in or out, and the ember is where the lines say.
+
+### Her left hand
+
+Rabih asked for a more refined aiming style with the left hand, like Stellar Blade, with the hand gestures of Peak Fowler, and for the sword to stay in her right hand.
+
+- **How she stands** (`src/anim/aim/style.ts`). Side on, the left shoulder and foot in front, her chest turned about 57° away from the camera's line, and a heel off the ground behind her. The gestures are the ones from before on the other hand: open palm for the bolt, flame on the palm, pointing finger for the ray.
+- **Her right hand** keeps the sword low and out to the side. With the two knives the right one stays and the left one dissolves until the hand is free again. With bare hands she still holds a charge with both, and pushes a gold bolt out with both. With a weapon the left hand does it alone. She now holds a charge before her chest, or her back would hide it from the camera.
+- **Weight** (`Settling` in `stance.ts`). Every joint goes to a new pose on its own spring: chest first, then the arm, the elbow, and the sword arm last. That is also how she changes spells. Before, the hand jumped from one to the next within a frame. When she turns, hand and chest trail a little.
+- **Quick casts** are thrown with the left hand too (`src/anim/casts.ts`), since a tap and a hold begin the same way. The baked clips play mirrored over new hips and feet. While the button may still turn into a hold, her arm slows down on its way out, where it used to stop dead.
+- **The camera** is closer, lower and further to the side, so she fills the left of the picture from the hips up. While she aims it follows her tightly, and she stays in her place on the screen when she runs. Sliders: `aimCamera`.
 
 ### Targeting and the triggers
 

@@ -908,6 +908,7 @@ const schema = {
     height: [1.42, 0.5, 2.5, 0.01, 'Pivot height (m)'],
     shoulder: [0.78, -1.2, 1.2, 0.01, 'Looks past her right shoulder by (m)'],
     fov: [54, 25, 90, 1, 'Field of view (°)'],
+    follow: [0.02, 0.005, 0.3, 0.005, 'Follows her, half-life (s)'],
     halflife: [0.07, 0.01, 0.5, 0.01, 'Moves in, half-life (s)'],
     out: [0.11, 0.01, 0.5, 0.01, 'Moves back out, half-life (s)'],
     look: [0.7, 0.1, 1.5, 0.05, 'Camera speed while aiming'],

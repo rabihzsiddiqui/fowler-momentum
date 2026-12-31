@@ -23,12 +23,12 @@ export class Joining {
     private readonly lights: SpellLights,
   ) {}
 
-  /** `vel` is how fast she moves, the light goes with her. */
-  update(fusion: Fusion, vel: Vector3, dt: number): void {
+  /** `alone`: her left hand is casting, so there is only the blade in her right one. `vel` is how fast she moves, the light goes with her. */
+  update(fusion: Fusion, alone: boolean, vel: Vector3, dt: number): void {
     const { at, way, light } = fusion;
     const met = this.before < MEET !== at < MEET && Math.abs(at - this.before) < 0.5;
     this.before = at;
-    if (met) this.meet(vel);
+    if (met) this.meet(alone, vel);
     if (way === 0 || dt <= 0) return;
     const blade = fusion.one ? this.sword : this.daggers[1];
     if (!blade.object.visible) return;
@@ -37,7 +37,7 @@ export class Joining {
     this.due += dt * 150 * light;
     for (; this.due >= 1; this.due--) {
       const gold = Math.random() < 0.35;
-      if (fusion.one) {
+      if (fusion.one || alone) {
         // Off the point that runs outwards, or back in
         _v.randomDirection().multiplyScalar(0.7).addScaledVector(vel, 0.8);
         this.sparks.emit(blade.tip, _v, gold ? GOLD : BLUE, 0.045, 0.3, 1.5, 1.5);
@@ -52,15 +52,17 @@ export class Joining {
     }
   }
 
-  private meet(vel: Vector3): void {
-    const [other, { base, tip }] = this.daggers;
+  private meet(alone: boolean, vel: Vector3): void {
+    const [left, right] = this.daggers;
+    const { base, tip } = right;
+    const other = alone ? right : left;
     // Between the two blades
     _a.copy(base).add(tip).add(other.base).add(other.tip).multiplyScalar(0.25);
     this.flashes.add(_a, PALE, 0.8, 0.16, 1, vel);
     this.flashes.add(_a, BLUE, 1.2, 0.26, 0, vel);
     this.lights.flash(_a, BLUE, { strength: 14, reach: 9, seconds: 0.35, soft: 0.8 });
     for (let i = 0; i < 34; i++) {
-      const from = this.daggers[i % 2];
+      const from = i % 2 ? right : other;
       _a.lerpVectors(from.base, from.tip, Math.random() * 1.1);
       _v.randomDirection().multiplyScalar(0.6 + 1.8 * Math.random()).add(vel);
       this.sparks.emit(_a, _v, i % 3 ? BLUE : GOLD, 0.03 + 0.04 * Math.random(), 0.25 + 0.25 * Math.random(), 2.5, 2);

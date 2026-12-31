@@ -153,8 +153,10 @@ export class FollowCamera {
       this.camera.lookAt(this.gaze.lerp(subject.pos, damp(0.09, dt)));
       return;
     }
-    this.follow.x = dampTo(this.follow.x, subject.pos.x, cfg.followXZ, dt);
-    this.follow.z = dampTo(this.follow.z, subject.pos.z, cfg.followXZ, dt);
+    // While she aims she keeps her place in the picture, however she moves.
+    const trail = lerp(cfg.followXZ, C.aimCamera.follow, clamp(this.aim.x, 0, 1));
+    this.follow.x = dampTo(this.follow.x, subject.pos.x, trail, dt);
+    this.follow.z = dampTo(this.follow.z, subject.pos.z, trail, dt);
     this.follow.y = dampTo(this.follow.y, subject.pos.y, subject.grounded ? cfg.followY : cfg.followY * 0.7, dt);
     this.follow.y = clamp(this.follow.y, subject.pos.y - 1.2, subject.pos.y + 1.2);
     this.ahead.lerp(_pivot.copy(subject.vel).setY(0).multiplyScalar(cfg.lookAhead), damp(0.25, dt));

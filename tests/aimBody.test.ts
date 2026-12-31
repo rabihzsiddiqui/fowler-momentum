@@ -49,6 +49,77 @@ describe('her body while she aims', () => {
     }
   });
 
+  it('aims and casts with her left hand, that shoulder in front, and keeps her weapon in the right one', () => {
+    for (const arms of ['sword', 'daggers', 'hands'] as const)
+      for (const quick of [false, true]) {
+        const { s, her, intent, look } = start();
+        intent.arms = arms;
+        her.play(1.2, FPS, () => {
+          look();
+          intent.arms = null;
+        });
+        intent.cast = true;
+        intent.castHeld = !quick;
+        her.play(quick ? 0.13 : 0.8, FPS, () => {
+          look();
+          intent.cast = false;
+        });
+        const { daggers, sword } = her.animator.fighter;
+        expect([daggers[0], daggers[1], sword]).toEqual([0, arms === 'daggers' ? 1 : 0, arms === 'sword' ? 1 : 0]);
+        const ahead = (bone: string) => drawn(her, bone).z - s.c.pos.z;
+        expect(ahead('hand_l')).toBeGreaterThan(0.5);
+        expect(ahead('hand_r')).toBeLessThan(0.2);
+        expect(ahead('upperarm_l') - ahead('upperarm_r')).toBeGreaterThan(0.12);
+      }
+  });
+
+  it('keeps the point of the sword off the ground, whatever she does', () => {
+    const { s, her, intent, look } = start();
+    intent.arms = 'sword';
+    her.play(1.2, FPS, () => {
+      look();
+      intent.arms = null;
+    });
+    intent.castHeld = true;
+    const { fighter, sk } = her.animator;
+    const { axis, center } = fighter.grips[1];
+    const tip = center.clone().addScaledVector(axis, 0.9);
+    let lowest = Infinity;
+    const watch = () => {
+      look();
+      lowest = Math.min(lowest, drawn(her, sk.names[sk.b.hand_r], tip).y - s.c.pos.y);
+    };
+    her.play(0.6, FPS, watch);
+    for (const yaw of [0, 90, 180, -90]) {
+      s.move(yaw);
+      her.play(0.7, FPS, watch);
+    }
+    intent.move.set(0, 0, 0);
+    intent.attack = intent.attackHeld = true;
+    her.play(1, FPS, () => {
+      watch();
+      intent.attack = false;
+    });
+    intent.attackHeld = false;
+    her.play(0.5, FPS, watch);
+    expect(lowest).toBeGreaterThan(0.05);
+  });
+
+  it('goes from one spell to the next without a jerk', () => {
+    const { s, her, intent, look } = start();
+    intent.castHeld = true;
+    her.play(0.8, FPS, look);
+    const places: Vector3[] = [];
+    for (const spell of ['ember', 'ray', 'bolt', 'ray', 'ember'] as const) {
+      s.c.fight.spell = spell;
+      her.play(0.4, FPS, () => {
+        look();
+        places.push(drawn(her, 'hand_l').sub(s.c.pos));
+      });
+    }
+    for (let i = 2; i < places.length; i++) expect(places[i].clone().add(places[i - 2]).addScaledVector(places[i - 1], -2).length() * FPS * FPS).toBeLessThan(90);
+  });
+
   it('keeps a planted foot where it landed, whichever way she goes', () => {
     for (const yaw of [0, -90, 90, 180]) {
       const { s, her, intent, look } = start();

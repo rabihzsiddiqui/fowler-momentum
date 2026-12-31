@@ -336,7 +336,7 @@ export class Effects {
 
     this.trails.update(player, view, this.weapons(), eye, dt);
 
-    this.joining.update(this.animator.fighter.fusion, view.vel, dt);
+    this.joining.update(this.animator.fighter.fusion, this.animator.aims, view.vel, dt);
 
     // Light streams into her blades while she charges. It flies to where they are now, not to where they were when it set off.
     const weapons = this.weapons();
