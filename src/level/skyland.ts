@@ -195,7 +195,7 @@ export function cragMaterial({ rock, turf }: Skins, env: Texture, size = 1): Mes
         diffuseColor.rgb = mix(stone, lawn, green);`)
       .replace('#include <normal_fragment_maps>', `
         // The cracks in the picture stand out as if they were real.
-        float bump = (fine.g * 0.5 + broad.g * 1.6) * (1.0 - green) * 1.6;
+        float bump = (fine.g * 0.5 + broad.g * 1.6) * (1.0 - green) * ${(1.6 * size ** 1.4).toFixed(2)};
         vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx);
         float det = dot(dx, r1);
         normal = normalize(abs(det) * normal + sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2));`)

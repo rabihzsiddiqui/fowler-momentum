@@ -1,4 +1,4 @@
-import { Color, Group } from 'three';
+import { Color, FrontSide, Group } from 'three';
 import { Baker } from './bake';
 import { Citadel } from './citadel';
 import { Grass } from './grass';
@@ -37,7 +37,9 @@ export class Grounds implements Scenery {
     const hills = groundMesh(field, growth, skins, env, far, (p, n) => baker.open(p, n));
     this.around = new Skyland(LAND, skins, env);
     this.grass = new Grass(growth, ground, far);
-    const rocks = boulders(BOULDERS.map((r) => ({ ...r, y: ground.height(r.x, r.z) })), cragMaterial(skins, env, 0.35));
+    const stone = cragMaterial(skins, env, 0.35);
+    stone.side = FrontSide;
+    const rocks = boulders(BOULDERS.map((r) => ({ ...r, y: ground.height(r.x, r.z) })), stone);
     this.object.add(hills, rocks, this.built, this.around.object, this.grass.object);
     far.draw(renderer, [...this.ruins.solid, hills, rocks], 0, 0);
   }
