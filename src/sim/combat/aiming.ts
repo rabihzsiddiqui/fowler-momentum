@@ -5,7 +5,7 @@ import type { CollisionWorld } from '../../physics/world';
 import type { Character } from '../character';
 import type { Battle } from './battle';
 import type { Foe } from './foe';
-import type { SpellKind } from './shots';
+import { type SpellKind, lob as arc } from './shots';
 
 /** A bolt is let go charged from here. Less than that is still the tap of a quick one. */
 const LEAST = 0.25;
@@ -54,11 +54,15 @@ export class Aiming {
   private queued = false;
   /** The attack button is still down from aiming. It must not start a heavy strike then. */
   stale = false;
+  /** The fire button is still down from a quick cast. It does nothing here until it was up. */
+  private old = false;
+  /** Seconds since that button went down. */
+  private fired = 99;
 
   constructor(private readonly battle: Battle | null) {}
 
   reset(): void {
-    this.on = this.stale = false;
+    this.on = this.stale = this.old = false;
     this.pressed = this.cooldown = 0;
     this.lower();
   }
@@ -81,9 +85,13 @@ export class Aiming {
     this.pressed = intent.castHeld ? this.pressed + dt : 0;
     this.cooldown = Math.max(0, this.cooldown - dt);
     if (!intent.attackHeld) this.stale = false;
-    // The second button says it clearly, so nobody has to wait for the first one.
-    this.on = free && this.pressed > 0 && (was || this.pressed >= C.aim.hold || intent.attack);
+    // Both buttons say it clearly, whichever of them came first, so nobody has to wait.
+    this.fired = intent.fire ? 0 : this.fired + dt;
+    const both = intent.attack || intent.fire || (intent.fireHeld && this.fired < C.aim.hold && c.fight.cast?.released === false);
+    this.on = free && this.pressed > 0 && (was || this.pressed >= C.aim.hold || both);
     if (this.on !== was) c.events.push({ type: 'aim', on: this.on });
+    if (!intent.fireHeld) this.old = false;
+    else if (!was && !both) this.old = true;
     if (!this.on) {
       if (was) {
         this.stale = intent.attackHeld;
@@ -93,7 +101,7 @@ export class Aiming {
     }
     this.time += dt;
     this.sight(c);
-    this.fire(c, dt);
+    this.fire(c, intent.attack || intent.fire || (!was && both), intent.attackHeld || (intent.fireHeld && !this.old), dt);
   }
 
   /** She took another spell in her hand. */
@@ -103,22 +111,22 @@ export class Aiming {
     this.cooldown = Math.max(this.cooldown, CHANGE);
   }
 
-  private fire(c: Character, dt: number): void {
+  /** `press`: a button that fires went down. `held`: one is down. */
+  private fire(c: Character, press: boolean, held: boolean, dt: number): void {
     const a = C.aim;
-    const { intent } = c;
     const { spell } = c.fight;
     const ready = this.cooldown <= 0;
     if (spell !== 'bolt') {
-      if (!ready || !(intent.attackHeld || intent.attack)) return;
+      if (!ready || !(held || press)) return;
       this.release(c, spell, 0, false);
       return this.wait(spell === 'ember' ? a.emberEvery : a.rayEvery);
     }
     // A press always gives a quick one, even if it is over before the last one is done.
-    if (intent.attack) this.queued = true;
-    if (intent.attackHeld && !this.queued && ready) this.build(c, dt);
+    if (press) this.queued = true;
+    if (held && !this.queued && ready) this.build(c, dt);
     let charge = 0;
     let gold = false;
-    if (!intent.attackHeld) {
+    if (!held) {
       if (this.charge >= LEAST) {
         charge = this.charge;
         gold = this.over >= 1;
@@ -146,14 +154,14 @@ export class Aiming {
 
   private release(c: Character, spell: SpellKind, charge: number, gold: boolean): void {
     c.fight.sinceFight = 0;
-    c.events.push({ type: 'fire', spell, charge, gold });
+    c.events.push({ type: 'fire', spell, charge, gold, aimed: true });
     const { battle } = this;
     if (!battle) return;
     const hand = this.hand(c, _hand);
     battle.inFront(c.pos, hand);
-    if (spell === 'bolt') battle.bolt(hand, this.way(hand, _a), charge, gold, gold ? this.prey(c) : null);
-    else if (spell === 'ember') battle.ember(hand, this.lob(battle, hand, _a));
-    else battle.ray(hand, this.way(hand, _a));
+    if (spell === 'bolt') battle.bolt(hand, this.way(hand, this.ahead(c, hand, C.aim.boltSpeed), _a), charge, gold, gold ? this.prey(c) : null);
+    else if (spell === 'ember') battle.ember(hand, this.lob(c, battle, hand, _a));
+    else battle.ray(hand, this.way(hand, this.point, _a));
   }
 
   private hand(c: Character, out: Vector3): Vector3 {
@@ -162,9 +170,16 @@ export class Aiming {
     return out.set(s * HAND.forward - k * HAND.right, HAND.up, k * HAND.forward + s * HAND.right).add(c.pos);
   }
 
-  /** From her hand to what the crosshair is on. Right in front of her face that would be sideways, so then it is just forward. */
-  private way(hand: Vector3, out: Vector3): Vector3 {
-    out.subVectors(this.point, hand);
+  /** What the crosshair is on. When that is who she has locked on to, a little further along the way they go, or a shot would arrive behind them. */
+  private ahead(c: Character, hand: Vector3, speed: number): Vector3 {
+    const { target } = c.fight;
+    _b.copy(this.point);
+    return target && target === this.foe ? _b.addScaledVector(target.vel, (hand.distanceTo(_b) / speed) * 0.8) : _b;
+  }
+
+  /** From her hand to a point. Right in front of her face that would be sideways, so then it is just forward. */
+  private way(hand: Vector3, to: Vector3, out: Vector3): Vector3 {
+    out.subVectors(to, hand);
     if (out.dot(this.look) < 0.5) out.copy(this.look);
     return out.normalize();
   }
@@ -186,8 +201,10 @@ export class Aiming {
   }
 
   /** How to throw an ember from her hand, so that it lands where one from her eyes would. That arc is the one of the crosshair. */
-  private lob(battle: Battle, hand: Vector3, out: Vector3): Vector3 {
+  private lob(c: Character, battle: Battle, hand: Vector3, out: Vector3): Vector3 {
     const { emberSpeed, emberLift, emberGravity, emberLife } = C.aim;
+    // Locked on to somebody, the crosshair is on them and not above them, so she throws it high enough herself.
+    if (this.foe && this.foe === c.fight.target) return arc(hand, this.ahead(c, hand, emberSpeed), emberSpeed, emberGravity, out);
     const at = this.from.clone();
     const vel = out.copy(this.look).multiplyScalar(emberSpeed);
     vel.y += emberLift;

@@ -7,7 +7,7 @@ import { Character } from '../character';
 import type { HitWeight, SimEvent } from '../events';
 import { Foe, type FoeKind } from './foe';
 import { first } from './aiming';
-import { type Body, Shot, type SpellKind, lob, spellStats } from './shots';
+import { type Body, Shot, type SpellKind, lob } from './shots';
 import { type Strike, diveReach, impact } from './strikes';
 
 const _to = new Vector3();
@@ -21,6 +21,8 @@ const THIN = 0.05;
 const CHARGED = 0.3;
 const GOLD = 0.6;
 const EMBER = 0.12;
+/** Quick casts are easier to hit with, because nobody aims them. They look as thin as the others (m). */
+const QUICK = { bolt: 0.16, ember: 0.18, ray: 0.08 };
 /** A gold bolt lets go of somebody further to the side than this (rad). */
 const GIVE_UP = 0.35;
 /** What an ember can throw her out of. */
@@ -195,26 +197,32 @@ export class Battle {
     if (f === this.player.fight.target && f.dead) this.player.fight.unlock(this.player);
   }
 
-  /** A spell leaves her hand. */
+  /** A quick cast leaves her hand. It flies and looks like an aimed one and does less. */
   cast(kind: SpellKind, target: Foe | null): void {
     const c = this.player;
-    const { speed, damage, knock, radius, blast } = spellStats(kind);
+    const { boltSpeed, emberSpeed, emberGravity, emberBlast } = C.aim;
+    const { range, boltDamage, boltKnock, emberDamage, emberKnock, rayDamage, rayKnock } = C.cast;
     const from = _p.copy(HAND);
     if (kind === 'ember') from.y -= 0.3;
     from.set(from.x * Math.cos(c.yaw) + from.z * Math.sin(c.yaw), from.y, -from.x * Math.sin(c.yaw) + from.z * Math.cos(c.yaw)).add(c.pos);
     this.inFront(c.pos, from);
     const vel = new Vector3();
     if (target) {
-      // Leads a moving target a little.
-      const eta = from.distanceTo(target.pos) / speed;
+      // Leads a moving target a little. A ray is there at once.
+      const eta = kind === 'ray' ? 0 : from.distanceTo(target.pos) / (kind === 'ember' ? emberSpeed : boltSpeed);
       _at.copy(target.pos).addScaledVector(target.vel, eta * 0.8).setY(target.pos.y + target.height * 0.6);
     } else {
       _at.copy(from).add(_to.set(Math.sin(c.yaw) * 9, kind === 'ember' ? -1 : 0, Math.cos(c.yaw) * 9));
     }
-    const gravity = kind === 'ember' ? C.cast.emberGravity : 0;
-    if (gravity > 0) lob(from, _at, speed, gravity, vel);
-    else vel.subVectors(_at, from).normalize().multiplyScalar(speed);
-    this.launch(new Shot(kind, true, from.clone(), vel, gravity, damage, knock, radius, blast));
+    this.events.push({ type: 'fire', spell: kind, charge: 0, gold: false, aimed: false });
+    if (kind === 'ember') {
+      lob(from, _at, emberSpeed, emberGravity, vel);
+      this.launch(new Shot('ember', from.clone(), vel, emberGravity, emberDamage, emberKnock, QUICK.ember, emberBlast, range, { aimed: false, charge: 0, gold: false, size: EMBER, prey: null }));
+      return;
+    }
+    vel.subVectors(_at, from).normalize();
+    if (kind === 'ray') return this.beam(from, vel, range, QUICK.ray, rayDamage, rayKnock);
+    this.launch(new Shot('bolt', from.clone(), vel.multiplyScalar(boltSpeed), 0, boltDamage, boltKnock, QUICK.bolt, 0, range, { aimed: false, charge: 0, gold: false, size: 0, prey: null }));
   }
 
   /** A hand that would be on the far side of a wall stays on this side, so nothing starts behind it. */
@@ -236,25 +244,30 @@ export class Battle {
     const damage = gold ? a.goldDamage : lerp(a.boltDamage, a.chargeDamage, charge);
     const knock = gold ? a.goldKnock : lerp(a.boltKnock, a.chargeKnock, charge);
     const size = gold ? GOLD : CHARGED * charge;
-    this.launch(new Shot('bolt', true, from.clone(), dir.clone().multiplyScalar(a.boltSpeed), 0, damage, knock, Math.max(THIN, size), 0, a.range, { charge, gold, size, prey }));
+    this.launch(new Shot('bolt', from.clone(), dir.clone().multiplyScalar(a.boltSpeed), 0, damage, knock, Math.max(THIN, size), 0, a.range, { aimed: true, charge, gold, size, prey }));
   }
 
   ember(from: Vector3, vel: Vector3): void {
     const a = C.aim;
-    this.launch(new Shot('ember', true, from.clone(), vel.clone(), a.emberGravity, a.emberDamage, a.emberKnock, EMBER, a.emberBlast, Infinity, { charge: 0, gold: false, size: EMBER, prey: null }));
+    this.launch(new Shot('ember', from.clone(), vel.clone(), a.emberGravity, a.emberDamage, a.emberKnock, EMBER, a.emberBlast, Infinity, { aimed: true, charge: 0, gold: false, size: EMBER, prey: null }));
   }
 
   ray(from: Vector3, dir: Vector3): void {
     const a = C.aim;
-    const { far, foe } = first(this.world, this.foes, from, dir, a.range, 0);
+    this.beam(from, dir, a.range, 0, a.rayDamage, a.rayKnock);
+  }
+
+  /** A line of light that is there at once, and ends at the first thing within `size` of it. */
+  private beam(from: Vector3, dir: Vector3, range: number, size: number, damage: number, knock: number): void {
+    const { far, foe } = first(this.world, this.foes, from, dir, range, size);
     const to = from.clone().addScaledVector(dir, far);
-    this.events.push({ type: 'ray', from: from.clone(), to, foe, wall: !foe && far < a.range });
-    if (foe) this.hurt(foe, a.rayDamage, a.rayKnock, 'spell', from, to);
+    this.events.push({ type: 'ray', from: from.clone(), to, foe, wall: !foe && far < range });
+    if (foe) this.hurt(foe, damage, knock, 'spell', from, to);
   }
 
   /** Turns a gold bolt a little towards its prey. It gives up once they are well to the side or behind something. */
   private pull(s: Shot, dt: number): void {
-    const prey = s.aimed?.prey;
+    const prey = s.magic?.prey;
     if (!prey?.up) return;
     const speed = s.vel.length();
     _dir.copy(s.vel).multiplyScalar(1 / speed);
@@ -309,7 +322,7 @@ export class Battle {
     this.inFront(f.pos, from);
     const cfg = C.caster;
     const vel = lob(from, f.aim, cfg.orbSpeed, cfg.orbGravity, new Vector3());
-    this.launch(new Shot('orb', false, from, vel, cfg.orbGravity, cfg.damage, cfg.orbKnock, 0.2, cfg.orbRadius));
+    this.launch(new Shot('orb', from, vel, cfg.orbGravity, cfg.damage, cfg.orbKnock, 0.2, cfg.orbRadius));
   }
 
   slam(f: Foe): void {
@@ -333,9 +346,9 @@ export class Battle {
           this.hurt(f, s.damage, s.knock, 'spell', s.prev.clone().addScaledVector(s.vel, -0.1), s.pos);
           landed = true;
           s.struck = f;
-        } else if (s.aimed && s.blast > 0 && s.age > C.aim.emberLife) landed = true;
+        } else if (s.magic?.aimed && s.blast > 0 && s.age > C.aim.emberLife) landed = true;
         if (landed && s.blast > 0) {
-          if (s.aimed) this.burst(s, f ?? null);
+          if (s.magic?.aimed) this.burst(s, f ?? null);
           else this.blast(s, f ?? null);
         }
       } else {

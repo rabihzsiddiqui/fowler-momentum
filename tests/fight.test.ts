@@ -311,9 +311,21 @@ describe('light style', () => {
     s.step(0.4);
     expect(s.all('hit')).toHaveLength(3);
     expect(d.state).toBe('down');
-    // Lock-on belongs to the other style.
+  });
+
+  it('locks on as well, but keeps running freely, because there her run is the attack', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    const d = s.foe('dummy', 0, 9);
+    s.c.fight.style = 'light';
     s.lock();
-    expect(s.c.fight.target).toBeNull();
+    expect(s.c.fight.target).toBe(d);
+    s.move(90).step(1);
+    expect(s.c.speed).toBeGreaterThan(C.run.speed * 0.95);
+    expect(s.c.yaw).toBeCloseTo(Math.PI / 2, 1);
+    // And a change of weapons does not let go.
+    s.c.intent.arms = 'daggers';
+    s.step(0.1);
+    expect(s.c.fight.target).toBe(d);
   });
 });
 
@@ -398,12 +410,22 @@ const cast = (s: Sim, spell: number) => {
 };
 
 describe('spells', () => {
-  it('take time to arrive', () => {
-    const { s, d } = duel(10);
+  it('fly like the aimed ones when they are cast quickly, and do less', () => {
+    const { s, d } = duel(12);
     cast(s, 1);
     const hit = s.until(() => d.hit.count > 0, 2);
-    expect(hit).toBeGreaterThan(C.cast.release + 0.25);
-    expect(s.all('shot')[0].shot.kind).toBe('bolt');
+    expect(hit).toBeCloseTo(C.cast.release + 11 / C.aim.boltSpeed, 1);
+    const [{ shot }] = s.all('shot');
+    expect(shot.vel.length()).toBeCloseTo(C.aim.boltSpeed, 1);
+    expect(shot.magic).toMatchObject({ aimed: false, charge: 0, gold: false, size: 0 });
+    expect(d.max - d.health).toBeCloseTo(C.cast.boltDamage);
+    // A ray is a line of light that is there at once.
+    s.step(0.6);
+    cast(s, 3);
+    s.until(() => s.all('fire').length > 1, 1);
+    const [ray] = s.all('ray');
+    expect([ray.foe, s.all('shot').length]).toEqual([d, 1]);
+    expect(d.max - d.health).toBeCloseTo(C.cast.boltDamage + C.cast.rayDamage);
   });
 
   it('lobs embers in an arc that ends on the target', () => {
@@ -414,7 +436,8 @@ describe('spells', () => {
       for (const b of s.battle.shots) top = Math.max(top, b.pos.y);
       return d.hit.count > 0;
     }, 3);
-    expect(top).toBeGreaterThan(1.5);
+    // It leaves her hand at 0.92 m.
+    expect(top).toBeGreaterThan(1.1);
     s.step(0.6);
     cast(s, 3);
     s.until(() => d.hit.count > 1, 1);
@@ -437,6 +460,9 @@ describe('spells', () => {
     const s = Sim.flat({ at: [0, 0, 4], size: [6, 4, 0.5] }).place(0, 0, 0);
     const d = s.foe('dummy', 0, 7);
     cast(s, 3);
+    s.step(1);
+    expect(s.all('ray')[0]).toMatchObject({ foe: null, wall: true });
+    cast(s, 1);
     s.step(1);
     expect(s.all('burst')).toHaveLength(1);
     expect(d.hit.count).toBe(0);

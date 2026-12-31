@@ -4,7 +4,7 @@ import { Animator } from './anim/animator';
 import type { KestrelData } from './anim/kestrel';
 import { Sound } from './audio/sound';
 import { Input } from './core/input';
-import { DEG, clamp, saturate, yawOf } from './core/math';
+import { DEG, dampTo, saturate, yawOf } from './core/math';
 import { FixedLoop } from './core/loop';
 import { HUM, hum, pulse } from './core/rumble';
 import { mayTurn } from './core/screen';
@@ -19,7 +19,7 @@ import { fillSolid } from './level/solid';
 import { Surroundings } from './level/surroundings';
 import type { Skins } from './level/textures';
 import { CollisionWorld } from './physics/world';
-import { FollowCamera } from './render/camera';
+import { FollowCamera, lineTo } from './render/camera';
 import { Weapon } from './render/weapon';
 import { dress } from './render/dress';
 import { Effects } from './render/effects';
@@ -85,6 +85,9 @@ export class Game {
   private hummed = 0;
   /** Length of the current hitstop. */
   private stopped = 0;
+  /** Who the crosshair was on in the last frame, and how high up (m). */
+  private sighted: Foe | null = null;
+  private chest = 1;
   /** Lets tests drive the intent instead of the keyboard. */
   driver: ((dt: number) => void) | null = null;
 
@@ -158,7 +161,7 @@ export class Game {
     // after a picture was drawn, and a new size wipes the picture, so the change waits for the next one.
     new ResizeObserver(() => (this.resized = true)).observe(canvas);
     this.resize();
-    this.stage.prepare(this.effects.aimed.object, this.follow.camera);
+    this.stage.prepare(this.effects.hers.object, this.follow.camera);
   }
 
   /** Goes to a station and gives up the lap. */
@@ -213,30 +216,32 @@ export class Game {
     else if (e.type === 'respawn') {
       follow.snap(e.at);
       this.input.rest();
-    } else if (e.type === 'aim' && e.on && player.fight.target) this.face(player.fight.target);
-    else if (e.type === 'lock' && e.on) follow.acquire();
+    } else if (e.type === 'lock' && e.on) follow.acquire();
     else if (e.type === 'hit') follow.jolt(e.dir, kick * (e.weight === 'heavy' ? 2 : e.weight === 'finisher' ? 1.6 : e.weight === 'light' ? 0.8 : 0.35) * (1 + e.drive * 0.6));
     else if (e.type === 'hurt') follow.jolt(e.dir, kick * 2);
     else if (e.type === 'guard' && e.what !== 'up') follow.jolt(_p.subVectors(player.pos, e.at).setY(0).normalize(), kick * (e.what === 'break' ? 2.2 : 1));
     else if (e.type === 'fire') {
       // A push back from the hand, as much as she put into it.
       const k = e.gold ? 1.8 : e.charge > 0 ? 0.4 + 0.9 * e.charge : e.spell === 'bolt' ? 0.12 : 0.7;
-      follow.jolt(_p.copy(player.fight.aiming.look).negate(), kick * k);
-    } else if (e.type === 'burst' && e.shot.aimed && e.shot.blast > 0) follow.jolt(_p.set(0, -1, 0), (kick * 9) / Math.max(4, e.shot.pos.distanceTo(player.pos)));
+      follow.jolt(_p.copy(player.intent.look).negate(), kick * k * (e.aimed ? 1 : 0.5));
+    } else if (e.type === 'burst' && e.shot.magic?.aimed && e.shot.blast > 0) follow.jolt(_p.set(0, -1, 0), (kick * 9) / Math.max(4, e.shot.pos.distanceTo(player.pos)));
     else if (e.type === 'slam') follow.jolt(_p.set(0, -1, 0), (kick * 14) / Math.max(4, e.at.distanceTo(player.pos)));
     else if (e.type === 'dive' && e.landed) follow.jolt(_p.set(0, -1, 0), kick * 1.4);
     this.shake(e);
     if (e.type === 'hurt') this.ache = Math.max(this.ache, 0.45 + 0.55 * (1 - saturate(player.fight.health / C.kestrel.health)));
   }
 
-  /** She was locked on to somebody when she raised her hand, so the crosshair goes there. */
-  private face({ pos, height }: Foe): void {
-    const { height: up, shoulder } = C.aimCamera;
-    const from = this.player.pos;
-    const flat = Math.max(1, Math.hypot(pos.x - from.x, pos.z - from.z));
-    // The line of the crosshair goes past her shoulder, so it starts a little to the right of her.
-    const aside = Math.asin(clamp(shoulder / flat, -0.7, 0.7));
-    this.input.seek(yawOf(pos.x - from.x, pos.z - from.z) + aside, Math.atan2(from.y + up - pos.y - height * 0.62, flat));
+  /** While she aims, the crosshair stays on whoever she has locked on to. */
+  private sight(foe: Foe | null, dt: number): void {
+    const actor = foe && this.opponents.actors.get(foe);
+    if (!foe || !actor) return this.input.lockOn(null, 0, 0, dt);
+    const goal = foe.height * (foe.up ? 0.62 : 0.3);
+    this.chest = this.sighted === foe ? dampTo(this.chest, goal, 0.06, dt) : goal;
+    this.sighted = foe;
+    _p.subVectors(actor.position, this.view.pos);
+    _p.y += this.chest;
+    const { yaw, pitch } = lineTo(_p, this.follow.pivot);
+    this.input.lockOn(foe, yaw, pitch, dt);
   }
 
   /** What a moment does to the hands. */
@@ -281,7 +286,7 @@ export class Game {
     this.input.facing = player.yaw;
     const { aiming } = player.fight;
     this.input.aiming = aiming.on;
-    // While she aims, the view is the player's alone.
+    // While she aims, the crosshair takes care of the target.
     const target = aiming.on ? null : player.fight.target;
     this.input.bearing = target ? yawOf(target.pos.x - player.pos.x, target.pos.z - player.pos.z) : null;
     if (!this.driver) this.input.sample(player.intent, real);
@@ -326,6 +331,7 @@ export class Game {
     this.sound.update(player, this.animator.footing(), dt);
     const roll = player.state === 'wall' && player.wall!.run ? player.wall!.side * C.wall.camera * DEG : 0;
     const heavy = player.state === 'charge' ? player.fight.charge : player.state === 'strike' && player.fight.strike?.series === 'heavy' ? 1 : 0;
+    this.sight(aiming.on ? player.fight.target : null, real);
     // A blow freezes the fighters, the camera keeps breathing.
     const low = player.height < C.body.height;
     this.follow.update({ pos: view.pos, vel: view.vel, speed: view.speed, grounded: player.ground.on, low, roll, bounce: player.lastWall?.how === 'jumped' ? player.lastWall.normal : null, target: target?.pos ?? null, heavy, aiming: aiming.on, charge: aiming.charge }, this.input, this.world, real);

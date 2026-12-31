@@ -18,12 +18,12 @@ npm run build    # type check and production build in dist/
 | Action | Keys | Controller (Xbox names) | Phone and tablet |
 |---|---|---|---|
 | Move | WASD | Left stick | Left thumb, a stick comes up under it |
-| Look | Mouse (click to capture) | Right stick, click to look ahead | Drag with the right thumb, also from a button you hold |
-| Sprint | Shift | RT, or click the left stick | Push the stick past its ring |
+| Look | Mouse (click to capture) | Right stick, click to look ahead when nobody is near | Drag with the right thumb, also from a button you hold |
+| Sprint | Shift | Click the left stick | Push the stick past its ring |
 | Jump, and again in the air | Space | A | Jump |
-| Roll | Tap C | Tap B | Tap Slide |
-| Slide while running | Hold C | Hold B | Hold Slide |
-| Roll or slide out of a drop | Tap or hold C just before landing | B | Slide |
+| Roll | Tap C | Tap B or LB | Tap Slide |
+| Slide while running | Hold C | Hold B or LB | Hold Slide |
+| Roll or slide out of a drop | Tap or hold C just before landing | B or LB | Slide |
 | Vault | Run at anything up to waist height | | |
 | Climb | Jump at a wall, keep holding forward to pull up | | |
 | Wall run | Jump along a dark wall and keep moving along it | | |
@@ -36,13 +36,13 @@ npm run build    # type check and production build in dist/
 | Strike, hold for a heavy | Left click or F. Keep pressing for two sets of three | X | Strike |
 | Direction of the strike | None: thrusts. Forward: verticals. Left or right: horizontals | Left stick | Stick |
 | Guard | Right click or G | RB | Guard, there when somebody is near |
-| Lock on, flick the camera to switch | Q or middle click | LT, flick the right stick | Lock on, there when somebody is near |
-| Side hop or backflip while locked | C | B | Dodge |
+| Target somebody with a mark over them, again to let go. Flick the camera to switch | Q or middle click | Click the right stick, flick it to switch | Lock on, there when somebody is near |
+| Side hop or backflip while locked | C | B or LB | Dodge |
 | Diving strike | Attack in the air | X | Strike |
 | Momentum attacks | Bare hands: strike while running, sprinting, turning, sliding, rolling, jumping or running along a wall. Knives and sword: strike while rolling, sliding or running along a wall | X | Strike |
 | Choose bolt, ember or ray | 1, 2, 3, or the mouse wheel | D-pad left, up, right | |
-| Cast the chosen spell | Tap E | Tap LB or Y | Tap Bolt, Ember or Ray |
-| Aim it | Hold E | Hold LB or Y | Hold Bolt, Ember or Ray, then let go. Tap the lit one to stop |
+| Cast the chosen spell quickly | Tap E | Tap LT, RT or Y | Tap Bolt, Ember or Ray |
+| Aim it | Hold E | Hold LT | Hold Bolt, Ember or Ray, then let go. Tap the lit one to stop |
 | Fire while aiming. A bolt charges while it is held | Left click or F | RT or X | Fire, where Strike was |
 | Tuning panel | ` | | Sliders, top left |
 | Hide or show the list of controls | H | | |
@@ -135,8 +135,8 @@ The simulation runs in fixed ticks of 1/120 s. Drawing interpolates between tick
 Both styles are in, Tab switches between them at any time.
 
 - **Daggers and lock-on.** Twin curved daggers, lock-on with a framing camera, a three-hit series that follows the held direction (thrusts, verticals, horizontals, spin to finish), charged heavy, guard with a ward that can break, side hop, backflip, diving strike.
-- **Bare hands and feet.** No lock-on, she finds whoever she is heading for. A quick three-hit chain on the spot. Since the playtest it lives from momentum, see below.
-- Casts work in both: bolt, lobbed ember, ray. They fly, nothing hits at once. One cast per jump in the air.
+- **Bare hands and feet.** She finds whoever she is heading for. Since the targeting round she can lock on here too. A quick three-hit chain on the spot. Since the playtest it lives from momentum, see below.
+- Casts work in both: bolt, lobbed ember, ray. One cast per jump in the air.
 - Strikes have wind-up, active and recovery times, a buffer for the next press, and cancel into a dodge only during recovery.
 - Kinetic chain: hips start, torso, upper arm, forearm and blade follow, each with its own delay in the panel. The baked cast clips stay underneath.
 - Active ragdoll on hits, knockdowns and defeat, for her and for them: 16 joints that muscles pull towards the animation. Inertialization takes her back out of it. The tower drop uses it too.
@@ -364,10 +364,10 @@ The rendering look of Peak Fowler, brought over to the citadel. Nothing she can 
 
 **Controller**
 
-- Every action has a button now. LB used to be a second button for the slide, and casts and aims since the aim mode. A slide on B goes on for a moment after the thumb left it, so there is time to strike.
+- Every action has a button now. The triggers and LB have moved since, see `Targeting and the triggers`. A slide goes on for a moment after the thumb left it, so there is time to strike.
 - Moved: Menu goes back to the last gate, holding it starts a new lap. The D-pad has the three spells and the weapon.
 - Each stick has its own dead zone. The camera turns finely near the middle and faster when the stick stays at the edge.
-- The camera swings behind her sooner than with a mouse. Clicking the right stick, or LT with nobody near, does it at once.
+- The camera swings behind her sooner than with a mouse. Clicking the right stick with nobody near does it at once.
 - Rumble grows with the weight of hits, landings and guards.
 - The controller in use counts. Others that only drift are ignored.
 
@@ -517,10 +517,23 @@ Rabih asked for an aim mode with the assets and effects of Peak Fowler: hold a b
 - **Tap or hold.** The wind-up of the quick cast starts with the press, so a tap is as quick as ever. After 0.2 s it is a hold (`C.aim.hold`), and pressing the fire button earlier starts aiming at once.
 - **The same rules** (`src/sim/combat/aiming.ts`), with the numbers of Peak Fowler under `aim` in the panel. A press fires a quick bolt, up to nine a second. Held, it charges in 0.9 s and turns to gold 0.4 s later. The ember flies in an arc, bursts, and throws her when it bursts at her feet. The ray is there at once, one every 1.1 s.
 - **Differences.** Peak Fowler looks out of her eyes and here the camera is behind her shoulder, so a spell flies from her hand to what the crosshair is on. Her own ember throws her with 13 m/s where it was 11, because gravity is stronger here, and it never takes her last health. Aimed spells have no limit in the air.
-- **Moving.** She walks any way at 5.2 m/s and faces where the camera looks, and she can jump. A roll, a slide, a wall or a blow ends it, and she aims again afterwards if the button is still down. The weapons are put away for as long as she aims. A lock stays, but the camera is free. It turns to the opponent once, at the start.
+- **Moving.** She walks any way at 5.2 m/s and faces where the camera looks, and she can jump. A roll, a slide, a wall or a blow ends it, and she aims again afterwards if the button is still down. The weapons are put away for as long as she aims. With a lock the crosshair stays on the opponent, see below.
 - **Her body** is the one of Peak Fowler from head to toe (`src/anim/aim`): how she holds each spell, the hug around a charge, the throw, the recoil, the legs. It has the same skeleton facing the other way, so its poses run on a hidden copy and are turned round (`frame.ts`). Feet, cape, skirt and wings are the ones of this game.
 - **Her spells** (`src/render/aim`) are its shaders too: the light and flame in her hand, the charge she gathers, bolts, fireballs, the beam, splashes and the blast. In the first 3.5 m a shot moves from her drawn hand onto its true path.
 - **Crosshair** (`src/render/hud/reticle.ts`): one shape for each spell, and they turn into each other. The three lines of the ember show where it lands after 14, 17 and 20 m, worked out for this camera. It turns red on somebody, small blades mark a hit, red talons the last one.
 - **Sounds and rumble** follow Peak Fowler: gathering, the gold signal and its hum, the release, the landing. Quick bolts are silent on stone.
-- The aimed ray is yellow as in Peak Fowler. The quick one kept its light blue.
 - `tests/aim.test.ts` has the rules and the buttons on every device, `tests/aimBody.test.ts` her body: the hand points at what the crosshair is on, planted feet stay where they are, no jerk going in or out, and the ember is where the lines say.
+
+### Targeting and the triggers
+
+Rabih asked for a mark over everybody she can target, which turns into the lock-on mark, for quick casts that look like the aimed ones, for a crosshair that locks on to her target and can still be moved a bit, and for a new layout: click the right stick to target, LT aims, RT shoots, and no sprint button besides the left stick.
+
+- **Marks** (`src/render/foeMarks.ts`). A pale chevron hangs over everybody within 15 m whom she can see. The one the button would take is larger and nods. On a press its upper half drops onto it and it is the golden diamond as before, with the arc of what they have left. The others get fainter for as long as somebody is locked.
+- **Who gets picked.** Whoever is near and in view. While she aims, whoever is closest to the crosshair.
+- **The crosshair on a target** (`Input.lockOn`, `lineTo` in `src/render/camera.ts`). It gets there in about 0.2 s, whether she aims after the lock or locks while she aims, and then stays on their chest however both of them run. The stick, the mouse or the thumb takes it up to 9° off them, and 0.35 s after that it goes back. The same button lets go. Sliders: `aimCamera`.
+- **Shots at a target** lead somebody who moves, and an ember is thrown high enough to land on them. Off the target, everything flies where the crosshair is.
+- **Quick casts** use the same light, flight, blast and sound as the aimed ones (`src/render/aim/herSpells.ts`), so they are as fast, the ember bursts as wide, and the ray is there at once. The damage is still their own: 7, 13 and 10. The old look is left only for what casters throw.
+- **Controller.** RT shoots what she aims, and without aiming it is a quick cast like a tap on LT. It never strikes. Both triggers at once aim and fire, whichever comes first. Y still casts. LB is a second button for roll and slide again, so the thumb can stay on the right stick. With nobody near, the click on the right stick turns the camera to where she looks.
+- **Bare hands** can lock on now. She keeps running freely there instead of circling, because her run is the attack.
+- Keyboard and phone keep their buttons, and everything else is the same there.
+- The new rules are in `tests/aim.test.ts`, `tests/pad.test.ts`, `tests/fight.test.ts` and `tests/camera.test.ts`. In the browser, with a simulated controller, the crosshair was 0 to 2 pixels off a target she ran past. Not yet tried with a real one.

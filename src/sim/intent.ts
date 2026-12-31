@@ -12,6 +12,9 @@ export class Intent {
   crouchHeld = false;
   attack = false;
   attackHeld = false;
+  /** Fires the chosen spell, aimed or quickly, and never strikes. */
+  fire = false;
+  fireHeld = false;
   /** Casts the chosen spell. */
   cast = false;
   /** Held on, she aims by hand. */
@@ -39,7 +42,7 @@ export class Intent {
 
   /** Presses last one tick, holds stay. */
   clearPresses(): void {
-    this.jump = this.crouch = this.attack = this.cast = this.lock = this.style = this.weapon = false;
+    this.jump = this.crouch = this.attack = this.fire = this.cast = this.lock = this.style = this.weapon = false;
     this.spell = this.turnSpell = this.flick = 0;
     this.arms = null;
   }

@@ -367,13 +367,14 @@ body:has(.lil-gui.lil-root:not(.lil-closed)) .readout {
   visibility: hidden;
 }
 
-/* Guard and lock are there when there is somebody to fight. */
+/* Guard and lock are there when there is somebody to fight. Bare hands cannot guard. */
 #touch :is(.guard, .lock) {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s;
 }
-#touch.fight :is(.guard, .lock) {
+#touch.fight .guard,
+#touch.near .lock {
   opacity: 1;
   pointer-events: auto;
 }

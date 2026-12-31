@@ -27,7 +27,7 @@ const gem: Art = [['gold', circle(48)], ['dark', circle(42.5)], ['enamel', circl
 /** A frame for one of the weapons, as on the HUD of a computer. */
 const frame: Look = { body: [['plate', diamond(50)], ['well', diamond(43)]], tint: '#10142a' };
 
-export const LOOKS: Readonly<Record<Exclude<Action, 'sprint' | 'cast' | 'nextSpell' | 'lastSpell' | 'weapon' | 'style'>, Look>> = {
+export const LOOKS: Readonly<Record<Exclude<Action, 'sprint' | 'cast' | 'fire' | 'nextSpell' | 'lastSpell' | 'weapon' | 'style'>, Look>> = {
   // A shield that points up, with wings.
   jump: {
     sides: [

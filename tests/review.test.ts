@@ -167,7 +167,7 @@ describe('the fight', () => {
     s.c.fight.spell = spell;
     s.c.intent.cast = true;
     s.step(1.5);
-    expect(s.all('burst')).toHaveLength(1);
+    expect(s.all(spell === 'ray' ? 'ray' : 'burst')).toHaveLength(1);
     expect(d.health).toBe(d.max);
   });
 

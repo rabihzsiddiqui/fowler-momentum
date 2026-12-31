@@ -42,7 +42,7 @@ describe('tap and hold', () => {
     s.c.intent.castHeld = false;
     const wait = s.until(() => s.battle.shots.length > 0, 1);
     expect(wait + 0.06).toBeCloseTo(C.cast.release, 1);
-    expect(s.battle.shots[0].aimed).toBeNull();
+    expect(s.battle.shots[0].magic!.aimed).toBe(false);
     expect(s.battle.shots[0].damage).toBe(C.cast.boltDamage);
     s.step(1);
     expect(s.all('aim')).toHaveLength(0);
@@ -269,37 +269,89 @@ describe('the buttons for it', () => {
     expect(s.all('strike')).toHaveLength(0);
   });
 
-  it.each([3, 4])('aims with controller button %i and fires with the right trigger, which does not sprint then', (button) => {
+  /** A controller, and her on an open floor. The input hears about her aim as it does in the game. */
+  function padded() {
     const pad = fakePad();
     const h = hands(pad);
     const s = Sim.flat().place(0, 0, 0);
-    // Game tells it after every tick.
     const play = (seconds: number) => {
-      for (let t = 0; t < seconds; t += 1 / 60) {
+      for (let t = 0; t < seconds - 1e-6; t += 1 / 60) {
         h.input.aiming = s.c.fight.aiming.on;
         h.play(s, 1 / 60);
       }
     };
-    // Still sprinting when she raises her hand: that is no shot.
-    pad.axes[1] = -1;
-    pad.press(7);
-    play(0.5);
-    pad.press(button);
-    play(0.6);
+    return { pad, h, s, play };
+  }
+  const [LT, RT] = [6, 7];
+
+  it('aims with the left trigger, and fires and charges with the right one', () => {
+    const { pad, s, play } = padded();
+    pad.press(LT);
+    play(0.4);
     expect(s.c.fight.aiming.on).toBe(true);
-    expect(s.c.speed).toBeLessThan(C.aim.speed + 0.1);
-    expect(s.all('fire')).toHaveLength(0);
-    pad.let(7);
-    play(0.1);
-    pad.press(7);
+    pad.press(RT);
     play(0.6);
-    pad.let(7);
+    pad.let(RT);
     play(0.1);
-    expect(s.all('fire').map((e) => e.charge > 0)).toEqual([false, true]);
-    pad.let(button);
+    expect(s.all('fire').map((e) => [e.charge > 0, e.aimed])).toEqual([[false, true], [true, true]]);
+    pad.let(LT);
     play(0.1);
-    pad.press(7);
-    play(0.6);
+    expect(s.c.fight.aiming.on).toBe(false);
+    expect([...s.all('strike'), ...s.all('charge')]).toHaveLength(0);
+  });
+
+  it('casts quickly with a tap on either trigger, and never strikes or sprints with them', () => {
+    for (const button of [LT, RT]) {
+      const { pad, s, play } = padded();
+      s.foe('dummy', 0, 1.5);
+      pad.axes[1] = -0.5;
+      pad.press(button);
+      play(0.08);
+      pad.let(button);
+      play(0.6);
+      expect(s.all('fire').map((e) => e.aimed), String(button)).toEqual([false]);
+      expect([s.all('strike').length, s.c.intent.sprint]).toEqual([0, false]);
+    }
+  });
+
+  it('aims and fires at once when both triggers come together, whichever is first', () => {
+    for (const [first, second] of [[LT, RT], [RT, LT]]) {
+      const { pad, s, play } = padded();
+      pad.press(first);
+      play(1 / 30);
+      pad.press(second);
+      play(0.1);
+      expect(s.c.fight.aiming.on, String(first)).toBe(true);
+      expect(s.all('fire').map((e) => e.aimed)).toEqual([true]);
+    }
+  });
+
+  it('does not fire again with a right trigger that is still down from a quick cast', () => {
+    const { pad, s, play } = padded();
+    pad.press(RT);
+    play(0.5);
+    pad.press(LT);
+    play(1);
+    expect(s.c.fight.aiming.on).toBe(true);
+    expect(s.c.fight.aiming.charge).toBe(0);
+    expect(s.all('fire')).toHaveLength(1);
+    pad.let(RT);
+    play(0.05);
+    pad.press(RT);
+    play(0.05);
+    expect(s.all('fire')).toHaveLength(2);
+  });
+
+  it('sprints with a click on the left stick, and only with that', () => {
+    const { pad, s, play } = padded();
+    pad.axes[1] = -1;
+    pad.press(RT);
+    play(0.5);
+    expect(s.c.intent.sprint).toBe(false);
+    pad.press(10);
+    play(0.1);
+    pad.let(10);
+    play(0.8);
     expect(s.c.sprinting).toBe(true);
   });
 
@@ -315,20 +367,20 @@ describe('the buttons for it', () => {
     };
     tap('ember');
     h.play(s, 0.5);
-    expect(s.all('shot').map((e) => [e.shot.kind, e.shot.aimed])).toEqual([['ember', null]]);
+    expect(s.all('shot').map((e) => [e.shot.kind, e.shot.magic!.aimed])).toEqual([['ember', false]]);
     down(1, 'bolt');
     h.play(s, 0.4);
     h.input.touch.up(1);
     h.play(s, 0.3);
     expect(s.c.fight.aiming.on).toBe(true);
     tap('strike');
-    expect(s.all('fire').map((e) => e.spell)).toEqual(['bolt']);
+    expect(s.all('fire').map((e) => e.spell)).toEqual(['ember', 'bolt']);
     // Another one only changes the spell.
     tap('ray');
     expect([s.c.fight.aiming.on, s.c.fight.spell]).toEqual([true, 'ray']);
     h.play(s, 0.2);
     tap('strike');
-    expect(s.all('fire').map((e) => e.spell)).toEqual(['bolt', 'ray']);
+    expect(s.all('fire').map((e) => e.spell)).toEqual(['ember', 'bolt', 'ray']);
     // The lit one ends it, and casts nothing. Even when the thumb stays on it.
     down(1, 'ray');
     h.play(s, 0.5);
@@ -336,5 +388,121 @@ describe('the buttons for it', () => {
     h.play(s, 0.3);
     expect(s.c.fight.aiming.on).toBe(false);
     expect(s.all('cast')).toHaveLength(2);
+  });
+});
+
+describe('locked on while she aims', () => {
+  /** The crosshair is on their chest. */
+  const on = (s: Sim, x: number, z: number) => look(s, Math.atan2(x + 0.6, z), 0.02);
+
+  it('keeps the lock when she raises her hand, and lets go of it with the same button', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    const d = s.foe('dummy', 0, 8);
+    s.lock();
+    aiming('bolt', s);
+    expect(s.c.fight.target).toBe(d);
+    // The view that is moved off them is no flick to the next one.
+    s.foe('dummy', 3, 8);
+    s.c.intent.flick = -1;
+    s.step(TICK);
+    expect(s.c.fight.target).toBe(d);
+    s.lock();
+    expect(s.c.fight.target).toBeNull();
+    expect(s.c.fight.aiming.on).toBe(true);
+  });
+
+  it('takes whoever is closest to the crosshair, not whoever is closest to her', () => {
+    const s = aiming();
+    const near = s.foe('dummy', -4, 3);
+    const far = s.foe('dummy', 5, 11);
+    on(s, 5, 11);
+    s.step(TICK);
+    expect(s.c.fight.choice(s.c)).toBe(far);
+    s.lock();
+    expect(s.c.fight.target).toBe(far);
+    s.lock();
+    on(s, -4, 3);
+    s.step(TICK);
+    s.lock();
+    expect(s.c.fight.target).toBe(near);
+  });
+
+  it.each(SPELLS)('hits somebody who walks across with a %s, straight from the crosshair', (spell) => {
+    const s = aiming(spell);
+    C.dummy.health = 500;
+    const d = s.foe('dummy', -0.6, 12);
+    look(s, 0, 0.035);
+    s.step(TICK);
+    s.lock();
+    expect(s.c.fight.target).toBe(d);
+    s.c.intent.attack = true;
+    // Shots take a moment, and they do not stop for that.
+    for (let t = 0; t < 1.2 && !d.hit.count; t += TICK) {
+      d.vel.set(3, 0, 0);
+      s.step(TICK);
+    }
+    expect(d.hit.count).toBe(1);
+  });
+
+  it('knows whom she could lock on to: near, in sight and on their feet', () => {
+    const s = Sim.flat({ at: [6, 0, 6], size: [4, 4, 0.5] }).place(0, 0, 0);
+    const seen = s.foe('dummy', 0, 8);
+    const hidden = s.foe('dummy', 6, 9);
+    const away = s.foe('dummy', 0, C.lock.range + 1);
+    const { fight } = s.c;
+    expect([seen, hidden, away].map((f) => fight.targetable(s.c, f))).toEqual([true, false, false]);
+    expect(fight.choice(s.c)).toBe(seen);
+  });
+});
+
+describe('the crosshair on a target', () => {
+  /** The view as the game moves it: they are at `yaw` and `pitch`, seen from her. */
+  function sight() {
+    const pad = fakePad();
+    const { input } = hands(pad);
+    const s = Sim.flat().place(0, 0, 0);
+    const foe = {};
+    const play = (seconds: number, yaw: number, pitch = 0.1, who: object | null = foe) => {
+      for (let t = 0; t < seconds - 1e-6; t += 1 / 60) {
+        input.aiming = true;
+        input.sample(s.c.intent, 1 / 60);
+        input.lockOn(who, yaw, pitch, 1 / 60);
+      }
+    };
+    return { pad, input, play };
+  }
+
+  it('gets there quickly, by the shorter way, and then stays on them exactly', () => {
+    const { input, play } = sight();
+    input.yaw = 3;
+    play(1 / 60, -3);
+    expect(Math.abs(input.yaw - -3)).toBeGreaterThan(0.1);
+    play(0.4, -3);
+    expect(input.yaw).toBeCloseTo(-3, 2);
+    for (let i = 0; i < 60; i++) {
+      play(1 / 60, -3 + i * 0.02);
+      expect(input.yaw).toBeCloseTo(-3 + i * 0.02, 2);
+    }
+    expect(input.pitch).toBeCloseTo(0.1);
+  });
+
+  it('can be moved off them a little, and goes back', () => {
+    const { pad, input, play } = sight();
+    play(0.5, 1);
+    // The stick to the right turns the view to smaller angles.
+    pad.axes[2] = 1;
+    play(1.5, 1);
+    expect(1 - input.yaw).toBeCloseTo((C.aimCamera.leash * Math.PI) / 180, 2);
+    pad.axes[2] = 0;
+    play(C.aimCamera.stay * 0.7, 1);
+    expect(1 - input.yaw).toBeGreaterThan(0.1);
+    play(C.aimCamera.stay + 1, 1);
+    expect(input.yaw).toBeCloseTo(1, 2);
+    // Let go of, it stays where it is, and the view is free.
+    play(0.5, 2, 0.1, null);
+    expect(input.yaw).toBeCloseTo(1, 2);
+    pad.axes[2] = 1;
+    play(0.5, 2, 0.1, null);
+    expect(input.yaw).toBeLessThan(0.5);
   });
 });

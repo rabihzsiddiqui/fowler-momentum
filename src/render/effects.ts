@@ -10,7 +10,7 @@ import type { Shot } from '../sim/combat/shots';
 import { diveReach } from '../sim/combat/strikes';
 import type { SimEvent } from '../sim/events';
 import type { View } from '../sim/view';
-import { AimedSpells } from './aim/aimedSpells';
+import { HerSpells } from './aim/herSpells';
 import type { Weapon } from './weapon';
 import type { Opponents } from './opponents';
 import { BLUE, GOLD, PALE } from './colors';
@@ -18,14 +18,19 @@ import { Trails } from './trails';
 import { Sparks } from './sparks';
 import { Joining } from './joining';
 import type { Shimmer } from './shimmer';
-import { FLYING, LANDED, SpellLights } from './spellLight';
-import { Flashes, HeldOrb, LIGHT, LockMark, type Shock, Shocks, Spells, Ward } from './spells';
+import { type Flash, type Shine, SpellLights } from './spellLight';
+import { Flashes, HeldOrb, ORB, Orbs, type Shock, Shocks, Ward } from './spells';
+import { FoeMarks } from './foeMarks';
 
 const FIRE = 0xff5a1f;
 const DUST = 0x5d6379;
 const VAPOUR = 0x56649c;
 /** The air her wings throw down stirs up dust this far below her (m). */
 const GUST = 3.2;
+
+/** What an orb throws on the stone in flight and where it lands. */
+const GLOWS: Shine = { strength: 26, reach: 9 };
+const LANDS: Flash = { strength: 46, reach: 11, seconds: 0.4 };
 
 /** What flies off each kind of opponent. */
 const CHIPS: Record<FoeKind, { dust: number; spark: number; spark2: number }> = {
@@ -45,25 +50,21 @@ export class Effects {
   readonly object = new Group();
   private readonly sparks = new Sparks(1100, true);
   private readonly dust = new Sparks(500, false);
-  private readonly spells = new Spells();
+  private readonly flying = new Orbs();
   private readonly ward = new Ward();
-  private readonly mark = new LockMark();
+  private readonly marks = new FoeMarks();
   private readonly flashes = new Flashes();
   private readonly shocks = new Shocks();
   private readonly trails: Trails;
   /** What all of it throws on the stone and on everybody around. */
   readonly lights: SpellLights;
   private readonly joining: Joining;
-  /** The spells she aims, which look as they do in Peak Fowler. */
-  readonly aimed: AimedSpells;
+  /** Her own spells, which look as they do in Peak Fowler. */
+  readonly hers: HerSpells;
   private readonly orbs = new Map<Foe, HeldOrb>();
-  private readonly top = new Vector3();
-  private marked: Foe | null = null;
   private clock = 0;
   /** Where the light gathers on the blade in her left and in her right hand. Sparks go along with it. */
   private readonly hearts = [new Vector3(), new Vector3()] as const;
-  /** Her casting hand. */
-  private readonly palm = new Vector3();
   /** The ring of the last beat of her wings. */
   private ring: Shock | null = null;
 
@@ -80,8 +81,8 @@ export class Effects {
     this.trails = new Trails(animator);
     this.lights = new SpellLights(battle.world);
     this.joining = new Joining(daggers, sword, this.sparks, this.flashes, this.lights);
-    this.aimed = new AimedSpells(battle, animator, this.lights, this.sparks, this.flashes, shimmer);
-    this.object.add(this.aimed.object, this.dust.object, this.sparks.object, this.spells.object, this.ward.object, this.mark.object, this.flashes.object, this.shocks.object, this.trails.object);
+    this.hers = new HerSpells(battle, animator, this.lights, this.sparks, this.flashes, shimmer);
+    this.object.add(this.hers.object, this.dust.object, this.sparks.object, this.flying.object, this.ward.object, this.marks.object, this.flashes.object, this.shocks.object, this.trails.object);
   }
 
   private bone(name: StrikingBone, out: Vector3): Vector3 {
@@ -101,14 +102,11 @@ export class Effects {
       case 'hit':
         return this.hit(e);
       case 'shot':
-        return e.shot.aimed ? this.aimed.launch(e.shot) : this.shot(e.shot);
+        return e.shot.mine ? this.hers.launch(e.shot) : this.shot(e.shot);
       case 'burst':
-        return e.shot.aimed ? this.aimed.land(e.shot) : this.burst(e.shot);
+        return e.shot.mine ? this.hers.land(e.shot) : this.burst(e.shot);
       case 'ray':
-        return this.aimed.strike(e.from, e.to, e.foe !== null, e.wall);
-      case 'lock':
-        if (e.on) this.mark.acquire();
-        return;
+        return this.hers.strike(e.from, e.to, e.foe !== null, e.wall);
       case 'charged':
         for (const d of this.weapons()) {
           if (!d) continue;
@@ -204,8 +202,8 @@ export class Effects {
       case 'respawn':
         this.sparks.clear();
         this.dust.clear();
-        this.spells.clear();
-        this.aimed.clear();
+        this.flying.clear();
+        this.hers.clear();
         this.lights.clear();
         this.shimmer.clear();
         this.trails.clear();
@@ -299,38 +297,31 @@ export class Effects {
     return n > 0 ? sum / n : other;
   }
 
+  /** A caster throws an orb. */
   private shot(shot: Shot): void {
-    // The flash stays on the hand, which may be on its way at a sprint.
-    let hand = this.bone('hand_r', this.palm);
-    if (!shot.mine) {
-      let near = Infinity;
-      for (const [foe, actor] of this.opponents.actors) {
-        const d = foe.pos.distanceTo(shot.pos);
-        if (foe.kind !== 'caster' || d >= near) continue;
-        near = d;
-        hand = actor.hand;
-      }
+    let hand = shot.pos;
+    let near = Infinity;
+    for (const [foe, actor] of this.opponents.actors) {
+      const d = foe.pos.distanceTo(shot.pos);
+      if (foe.kind !== 'caster' || d >= near) continue;
+      near = d;
+      hand = actor.hand;
     }
-    this.spells.launch(shot, hand);
-    const l = LIGHT[shot.kind];
-    this.lights.flashOn(hand, l.halo, { strength: 16, reach: 7, seconds: 0.2 });
-    this.flashes.add(hand, l.halo, shot.kind === 'ray' ? 1 : 0.75, 0.13, 1, null, hand);
-    this.sparks.spray(hand, _d.copy(shot.vel).normalize(), { count: 9, speed: 3, spread: 1.7, color: l.halo, color2: l.core, size: 0.045, life: 0.25 });
+    this.flying.launch(shot, hand);
+    this.lights.flashOn(hand, ORB.halo, { strength: 16, reach: 7, seconds: 0.2 });
+    this.flashes.add(hand, ORB.halo, 0.75, 0.13, 1, null, hand);
+    this.sparks.spray(hand, _d.copy(shot.vel).normalize(), { count: 9, speed: 3, spread: 1.7, color: ORB.halo, color2: ORB.core, size: 0.045, life: 0.25 });
   }
 
   private burst(shot: Shot): void {
-    this.spells.land(shot);
+    this.flying.land(shot);
     if (shot.travelled > shot.range || shot.age > 6) return;
-    const l = LIGHT[shot.kind];
     _d.copy(shot.vel).normalize().multiplyScalar(-1).setY(0.4);
-    const big = shot.blast > 0;
-    this.lights.flash(_a.copy(shot.pos).addScaledVector(_d, 0.25), l.halo, LANDED[shot.kind]);
-    this.flashes.add(shot.pos, l.halo, big ? 1.2 + shot.blast * 0.9 : 0.9, big ? 0.24 : 0.14, 1);
-    this.sparks.spray(shot.pos, _d, { count: big ? 30 : 12, speed: big ? 1.4 : 2.2, spread: big ? 4.2 : 2, color: l.halo, color2: l.core, size: big ? 0.075 : 0.05, life: big ? 0.55 : 0.32, gravity: 6 });
-    if (big) {
-      this.shimmer.blast(shot.pos, shot.blast, 0.45);
-      this.shocks.add(_a.copy(shot.pos), l.halo, shot.blast * 1.1, 0.32);
-    }
+    this.lights.flash(_a.copy(shot.pos).addScaledVector(_d, 0.25), ORB.halo, LANDS);
+    this.flashes.add(shot.pos, ORB.halo, 1.2 + shot.blast * 0.9, 0.24, 1);
+    this.sparks.spray(shot.pos, _d, { count: 30, speed: 1.4, spread: 4.2, color: ORB.halo, color2: ORB.core, size: 0.075, life: 0.55, gravity: 6 });
+    this.shimmer.blast(shot.pos, shot.blast, 0.45);
+    this.shocks.add(_a.copy(shot.pos), ORB.halo, shot.blast * 1.1, 0.32);
   }
 
   /** `dt` is game time, `real` keeps running while a hit freezes the game. */
@@ -347,7 +338,6 @@ export class Effects {
 
     this.joining.update(this.animator.fighter.fusion, view.vel, dt);
 
-    this.bone('hand_r', this.palm);
     // Light streams into her blades while she charges. It flies to where they are now, not to where they were when it set off.
     const weapons = this.weapons();
     weapons.forEach((d, k) => d && this.hearts[k].lerpVectors(d.base, d.tip, 0.6));
@@ -365,13 +355,12 @@ export class Effects {
 
     this.ward.left = clamp(fight.guard / Math.max(1, C.guard.strength), 0, 1);
     this.ward.update(view.pos, view.yaw, player.state === 'guard', dt);
-    this.spells.update(alpha, eye, this.sparks, dt);
-    for (const [kind, at] of this.spells.places()) {
-      const burns = kind === 'ember' || kind === 'orb';
-      this.lights.shine(at, LIGHT[kind].halo, FLYING[kind], burns ? 0.85 + 0.15 * Math.sin(this.clock * 31) : 1);
-      if (burns) this.shimmer.warm(at, 0.7, 0.03);
+    this.flying.update(alpha, eye, this.sparks, dt);
+    for (const at of this.flying.places()) {
+      this.lights.shine(at, ORB.halo, GLOWS, 0.85 + 0.15 * Math.sin(this.clock * 31));
+      this.shimmer.warm(at, 0.7, 0.03);
     }
-    this.aimed.update(view, camera, alpha, dt);
+    this.hers.update(view, camera, alpha, dt);
     if (player.state === 'charge') for (const d of this.weapons()) if (d) this.lights.shine(d.tip, BLUE, { strength: 16, reach: 7, soft: 1 }, fight.charge);
     if (player.state === 'guard') this.lights.shine(_a.copy(view.pos).setY(view.pos.y + 1), BLUE, { strength: 7, reach: 5, soft: 1.2 });
 
@@ -392,17 +381,7 @@ export class Effects {
       }
     }
 
-    // Marker on the target
-    const t = fight.target;
-    const actor = t && this.opponents.actors.get(t);
-    if (t && actor) {
-      _a.copy(actor.position);
-      _a.y += t.state === 'down' ? t.height * 0.55 : t.height;
-      if (t === this.marked) this.top.lerp(_a, damp(0.035, real));
-      else this.top.copy(_a);
-    }
-    this.marked = t;
-    this.mark.update(t && actor ? this.top : null, t ? clamp(t.health / Math.max(1, t.max), 0, 1) : 0, real);
+    this.marks.update(player, this.opponents, real);
 
     this.lights.update(camera, real);
     this.flashes.update(real);

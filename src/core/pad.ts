@@ -8,16 +8,14 @@ export type PadBrand = 'xbox' | 'playstation' | 'nintendo';
 /** What a button does, by its place in the browser's standard layout. */
 const BUTTONS: Readonly<Record<number, Action>> = {
   0: 'jump', 1: 'slide', 2: 'strike', 3: 'cast',
-  // Casting has a second button, because the thumb that holds it cannot aim with the stick as well.
-  4: 'cast', 5: 'guard', 6: 'lock', 7: 'sprint',
-  8: 'style',
+  // The slide has a second button, so that the thumb can stay on the right stick.
+  4: 'slide', 5: 'guard', 6: 'cast', 7: 'fire',
+  8: 'style', 11: 'lock',
   12: 'ember', 13: 'weapon', 14: 'bolt', 15: 'ray',
 };
 const MENU = 9;
 const LEFT_CLICK = 10;
-const RIGHT_CLICK = 11;
-const TRIGGER = 7;
-const SLIDE = 1;
+const SLIDES = [1, 4];
 const TRIGGERS: ReadonlySet<number> = new Set([6, 7]);
 /** A stick has to go this far past its dead zone to say that somebody plays with this controller. Worn ones rest up to there. */
 const AWAKE = 0.3;
@@ -53,8 +51,6 @@ export class Pad {
   steering = false;
   /** The right stick was pushed to a side: 1 left, -1 right. For changing targets. */
   flick = 0;
-  /** The right stick was clicked. */
-  behind = false;
   /** The menu button was tapped, or held long enough. */
   menu: 'tap' | 'hold' | null = null;
   /** Somebody plays with it in this frame. A stick that only drifts does not count. */
@@ -85,11 +81,6 @@ export class Pad {
   /** The last shake: until when it goes on (ms), and how strong it is. */
   private readonly shaking = { until: 0, power: 0 };
 
-  /** The right trigger is down, whatever it does at the moment. */
-  get trigger(): boolean {
-    return this.down.has(TRIGGER);
-  }
-
   held(action: Action): boolean {
     if (action === 'sprint' && this.running) return true;
     // A slide goes on while the thumb is on its way to strike.
@@ -105,7 +96,7 @@ export class Pad {
   /** `locked`: the camera is on an opponent, so the right stick picks targets. */
   read(dt: number, locked: boolean): void {
     this.x = this.y = this.yaw = this.pitch = this.flick = 0;
-    this.used = this.pressed = this.behind = this.steering = false;
+    this.used = this.pressed = this.steering = false;
     this.menu = null;
     this.fresh.clear();
     const pad = (this.device = this.pick());
@@ -201,10 +192,9 @@ export class Pad {
         this.running = !this.running || this.away < TURN;
         this.slack = 0;
       }
-      if (i === RIGHT_CLICK) this.behind = true;
     });
     // Only a hold is a slide. A tap has to end at once, because it is a roll.
-    const sliding = this.down.has(SLIDE);
+    const sliding = SLIDES.some((i) => this.down.has(i));
     this.sinceSlide = !sliding && this.slid >= C.roll.tap ? 0 : this.sinceSlide + dt;
     this.slid = sliding ? this.slid + dt : 0;
     if (this.menuTime < 0) return;

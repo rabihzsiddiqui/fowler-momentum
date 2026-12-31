@@ -57,24 +57,20 @@ const heels = (volume: number): Cue[] => [0, 0.04].map((delay) => ({ name: 'step
 /** The recordings that belong to a moment. What has no recording is made in `sound.ts`. */
 export function cues(e: SimEvent, scene: Scene): Cue[] {
   switch (e.type) {
-    case 'shot': {
-      // Aimed ones are heard as they are fired.
-      if (e.shot.aimed) return [];
-      const at = e.shot.pos;
-      if (e.shot.kind === 'orb') return [{ name: 'ember', mix: 'foes', at, pitch: 0.82, volume: 1.5 }];
-      return [{ name: e.shot.kind, mix: 'spells', at }];
-    }
+    case 'shot':
+      // Her own are heard as they are fired.
+      return e.shot.mine ? [] : [{ name: 'ember', mix: 'foes', at: e.shot.pos, pitch: 0.82, volume: 1.5 }];
     case 'burst': {
       // It faded away in the distance.
       if (e.shot.travelled > e.shot.range) return [];
       const at = e.shot.pos;
       if (e.shot.kind === 'orb') return [{ name: 'blast', mix: 'foes', at, pitch: 1.12 }];
-      const { aimed } = e.shot;
-      if (aimed && e.shot.blast === 0) {
+      const { magic } = e.shot;
+      if (magic?.aimed && e.shot.blast === 0) {
         // Quick ones come so fast that only the hits count.
-        if (aimed.charge < CHARGED) return [];
+        if (magic.charge < CHARGED) return [];
         const blow: Cue[] = scene.direct ? [{ name: 'slam', mix: 'hits', at }] : [];
-        return [{ name: aimed.gold ? 'burst' : 'bolt-land', mix: 'spells', at }, ...blow];
+        return [{ name: magic.gold ? 'burst' : 'bolt-land', mix: 'spells', at }, ...blow];
       }
       if (e.shot.blast > 0) return [{ name: 'blast', mix: 'spells', at, volume: 1.3 }];
       return scene.direct ? [] : [{ name: 'chip', mix: 'spells', at }];

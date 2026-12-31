@@ -273,6 +273,7 @@ export class TouchControls {
     const armed = fight.style === 'lock';
     const near = locked || fight.foes.some((f) => f.up && Math.hypot(f.pos.x - player.pos.x, f.pos.z - player.pos.z) < C.lock.range * NEAR);
     this.set('fight', String(armed && near), () => this.layer.classList.toggle('fight', armed && near));
+    this.set('near', String(near), () => this.layer.classList.toggle('near', near));
     this.set('locked', String(locked), () => this.layer.classList.toggle('locked', locked));
     const { aiming, spell } = fight;
     this.set('aiming', String(aiming.on), () => this.layer.classList.toggle('aiming', aiming.on));
@@ -281,7 +282,7 @@ export class TouchControls {
     // The large button fires while she aims, and the lit one of the three puts her hand down.
     if (aiming.on) this.sign('strike', spell, 'Fire');
     else this.sign('strike', fight.arms);
-    if (locked) this.sign('slide', 'hop', 'Dodge');
+    if (locked && armed && !aiming.on) this.sign('slide', 'hop', 'Dodge');
     else this.sign('slide', 'slide');
     for (const arms of ORDER) this.set(`arms ${arms}`, String(fight.arms === arms), () => this.buttons.get(arms)!.classList.toggle('current', fight.arms === arms));
     const wound = player.state === 'charge' ? fight.charge : !aiming.on ? 0 : spell === 'bolt' ? aiming.charge : aiming.cooldown > 0 ? 1 - aiming.cooldown / aiming.pause : 0;

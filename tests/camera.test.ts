@@ -5,7 +5,7 @@ import type { Input } from '../src/core/input';
 import { TICK } from '../src/core/loop';
 import { DEG } from '../src/core/math';
 import { ARENA, LAP } from '../src/level/playground';
-import { FollowCamera } from '../src/render/camera';
+import { FollowCamera, lineTo } from '../src/render/camera';
 import { Course } from '../src/sim/course';
 import { Bot } from './bot';
 import { Sim } from './sim';
@@ -33,6 +33,30 @@ function lap(each: (s: Sim) => void): Sim {
 }
 
 describe('camera', () => {
+  it('has the target of her aim right in the middle, while both of them run', () => {
+    const { world } = Sim.flat();
+    const cam = new FollowCamera();
+    const input = { yaw: 0, pitch: 0, lookIdle: 0 } as Input;
+    const subject = { pos: new Vector3(), vel: new Vector3(5, 0, 0), speed: 5, grounded: true, low: false, roll: 0, bounce: null, target: null, heavy: 0, aiming: true, charge: 0 };
+    cam.snap(subject.pos);
+    const chest = new Vector3();
+    const line = new Vector3();
+    let worst = 0;
+    for (let i = 0; i < 240; i++) {
+      subject.pos.x += 5 * FRAME;
+      // From far away to right in front of her, across her way.
+      chest.set(12 - i * 0.05, 1, 9 - i * 0.02);
+      const to = chest.clone().sub(subject.pos);
+      Object.assign(input, lineTo(to, cam.pivot));
+      cam.update(subject, input, world, FRAME);
+      cam.camera.updateMatrixWorld();
+      cam.camera.getWorldDirection(line);
+      const past = chest.clone().sub(cam.camera.position);
+      if (i > 60 && to.length() > 2) worst = Math.max(worst, past.addScaledVector(line, -past.dot(line)).length());
+    }
+    expect(worst).toBeLessThan(0.05);
+  });
+
   it('does not jump while the view turns, anywhere on the lap', () => {
     const spots: Vector3[] = [];
     let wait = 0;

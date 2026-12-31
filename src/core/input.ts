@@ -12,8 +12,6 @@ import { Touch } from './touch';
 const LEVEL = 0.22;
 /** The camera takes this long to get behind her when it is asked to (s). */
 const BEHIND = 0.45;
-/** And this long to find the locked opponent when she begins to aim (s). */
-const SEEK = 0.25;
 /** The mouse arrow hides again after this long while a controller is in use (s). */
 const ARROW = 2;
 
@@ -25,6 +23,8 @@ const KEYS: Readonly<Record<Action, readonly string[]>> = {
   guard: ['Mouse2', 'KeyG'],
   lock: ['Mouse1', 'KeyQ'],
   cast: ['KeyE'],
+  // The key that strikes fires while she aims.
+  fire: [],
   bolt: ['Digit1'],
   ember: ['Digit2'],
   ray: ['Digit3'],
@@ -142,17 +142,16 @@ export class Input {
   bearing: number | null = null;
   /** Where she faces. */
   facing = 0;
-  /** She aims by hand, so the camera is slower and the trigger fires. */
+  /** She aims by hand, so the camera is slower. */
   aiming = false;
-  /** The trigger was up since she began to aim. One that is still down from sprinting does not fire. */
-  private cocked = false;
-  private firing = false;
   /** On the phone: the spell whose button was held, 1 to 3. She goes on aiming without the thumb, until it is tapped again. */
   private raised = 0;
   /** That tap ended it. The finger that is still down does not begin again. */
   private lowered = false;
-  /** The camera is on its way to look there. */
-  private sought: { yaw: number; pitch: number; left: number } | null = null;
+  /** Who the crosshair is locked on to, how far it still has to go to get there, and how far the player has moved it off them (rad). */
+  private on: object | null = null;
+  private readonly slip = { yaw: 0, pitch: 0 };
+  private readonly nudge = { yaw: 0, pitch: 0 };
   /** Seconds left in which the camera swings behind her, because the player asked for it. */
   private swing = 0;
   /** The lock button of the controller was pressed, and it is not known yet if there is somebody to lock on to. */
@@ -168,13 +167,41 @@ export class Input {
   private aimed = false;
 
   private turn(dx: number, dy: number): void {
+    if (this.on) {
+      const { nudge } = this;
+      nudge.yaw -= dx;
+      nudge.pitch += dy;
+      const far = Math.hypot(nudge.yaw, nudge.pitch) / Math.max(C.aimCamera.leash * DEG, 1e-6);
+      if (far > 1) (nudge.yaw /= far), (nudge.pitch /= far);
+      return;
+    }
     this.yaw -= dx;
     this.pitch = clamp(this.pitch + dy, -1.1, 1.35);
   }
 
-  /** Brings the view there by itself, unless the player moves it. */
-  seek(yaw: number, pitch: number): void {
-    this.sought = { yaw, pitch, left: SEEK };
+  /**
+   * She aims and has locked on to somebody: the view gets to them and stays there, however both of them move. The player can take it off
+   * them a little, and it comes back. `yaw` and `pitch` are where it has to look now. Call it once per frame, right before the camera moves.
+   */
+  lockOn(who: object | null, yaw: number, pitch: number, dt: number): void {
+    const { slip, nudge } = this;
+    if (who !== this.on) {
+      this.on = who;
+      slip.yaw = angleTo(yaw, this.yaw);
+      slip.pitch = this.pitch - pitch;
+      nudge.yaw = nudge.pitch = 0;
+    }
+    if (!who) return;
+    const near = 1 - damp(C.aimCamera.snap, dt);
+    slip.yaw *= near;
+    slip.pitch *= near;
+    if (this.lookIdle > C.aimCamera.stay) {
+      const back = 1 - damp(C.aimCamera.home, dt);
+      nudge.yaw *= back;
+      nudge.pitch *= back;
+    }
+    this.yaw = yaw + slip.yaw + nudge.yaw;
+    this.pitch = clamp(pitch + slip.pitch + nudge.pitch, -1.1, 1.35);
   }
 
   /** Whatever was held on the glass is over. */
@@ -241,7 +268,7 @@ export class Input {
     if (inHand && (pad.x || pad.y)) [x, y] = [pad.x, pad.y];
     if (touch.stick) [x, y] = [touch.x, touch.y];
     // The lock button brings the camera behind her when a tick found nobody to lock on to.
-    if (pad.behind || (this.asked && !intent.lock && this.bearing === null)) this.swing = BEHIND;
+    if (this.asked && !intent.lock && this.bearing === null && !this.aiming) this.swing = BEHIND;
     if (!intent.lock) this.asked = false;
     if (pad.hit('lock') && this.bearing === null) this.asked = true;
     // Clicking the stick always tilts it as well.
@@ -269,7 +296,7 @@ export class Input {
     intent.move.set(s * y - c * x, 0, c * y + s * x);
     intent.lookYaw = this.yaw;
     // A thumb that dodges around somebody goes too far all the time. It sprints again without the lock.
-    intent.sprint = this.any(...KEYS.sprint) || (pad.held('sprint') && !this.aiming) || (touch.held('sprint') && this.bearing === null);
+    intent.sprint = this.any(...KEYS.sprint) || pad.held('sprint') || (touch.held('sprint') && this.bearing === null);
     intent.jumpHeld = this.down('jump');
     intent.crouchHeld = this.down('slide');
     intent.attackHeld = this.down('strike');
@@ -278,7 +305,8 @@ export class Input {
     if (this.went('jump')) intent.jump = true;
     if (this.went('slide')) intent.crouch = true;
     if (this.went('strike')) intent.attack = true;
-    this.trigger(intent);
+    intent.fireHeld = this.down('fire');
+    if (this.went('fire')) intent.fire = true;
     intent.castHeld = this.down('cast');
     if (this.went('cast')) intent.cast = true;
     if (this.went('lock')) intent.lock = true;
@@ -309,17 +337,6 @@ export class Input {
     touch.next(dt);
   }
 
-  /** While she aims, the right trigger fires as well. Both thumbs then stay on the sticks. */
-  private trigger(intent: Intent): void {
-    const { trigger } = this.pad;
-    if (!this.aiming) this.cocked = this.firing = false;
-    else if (!trigger) this.cocked = true;
-    const now = this.cocked && trigger;
-    if (now && !this.firing) intent.attack = true;
-    this.firing = now;
-    if (now) intent.attackHeld = true;
-  }
-
   /**
    * The phone has a button for each spell. A tap casts it. Held, she aims, and goes on when the thumb leaves to turn
    * the camera and to fire. Then the other two change the spell, and the lit one ends it.
@@ -347,14 +364,7 @@ export class Input {
   }
 
   private follow(dt: number): void {
-    const to = this.sought;
-    if (to && (this.lookIdle === 0 || (to.left -= dt) <= 0)) this.sought = null;
-    else if (to) {
-      const k = damp(0.035, dt);
-      this.yaw += angleTo(this.yaw, to.yaw) * k;
-      this.pitch += (clamp(to.pitch, -1.1, 1.35) - this.pitch) * k;
-    }
-    if (this.swing <= 0 || this.bearing !== null || this.lookIdle === 0) {
+    if (this.swing <= 0 || this.bearing !== null || this.aiming || this.lookIdle === 0) {
       this.swing = 0;
       return;
     }

@@ -121,6 +121,6 @@ it('names the buttons that really do it', () => {
   expect(s.c.fight.arms).toBe('sword');
   tap(8);
   expect(s.c.fight.arms).toBe('hands');
-  expect(marksOf('pad', 'xbox')).toMatchObject({ cast: { text: 'Y' }, hands: { text: 'View' } });
+  expect(marksOf('pad', 'xbox')).toMatchObject({ cast: { text: 'LT' }, fire: { text: 'RT' }, hands: { text: 'View' } });
   expect(marksOf('keys', 'xbox')).toMatchObject({ cast: { text: 'E' }, hands: { text: 'Tab' }, blade: { text: 'X' } });
 });

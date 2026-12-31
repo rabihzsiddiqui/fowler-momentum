@@ -24,7 +24,7 @@ describe('controller', () => {
   it('gives every button its action, once per press', () => {
     const hw = fakePad();
     const pad = held(hw);
-    const table = [[0, 'jump'], [1, 'slide'], [2, 'strike'], [3, 'cast'], [4, 'cast'], [5, 'guard'], [6, 'lock'], [7, 'sprint'], [8, 'style'], [12, 'ember'], [13, 'weapon'], [14, 'bolt'], [15, 'ray']] as const;
+    const table = [[0, 'jump'], [1, 'slide'], [2, 'strike'], [3, 'cast'], [4, 'slide'], [5, 'guard'], [6, 'cast'], [7, 'fire'], [8, 'style'], [11, 'lock'], [12, 'ember'], [13, 'weapon'], [14, 'bolt'], [15, 'ray']] as const;
     for (const [i, action] of table) {
       hw.press(i);
       read(pad);
@@ -145,19 +145,19 @@ describe('controller', () => {
     const pad = held(hw);
     hw.press(7, 0.2);
     read(pad);
-    expect(pad.held('sprint')).toBe(false);
+    expect(pad.held('fire')).toBe(false);
     hw.press(7, 0.32);
     read(pad);
     hw.press(7, 0.25);
     read(pad);
-    expect(pad.held('sprint')).toBe(true);
+    expect(pad.held('fire')).toBe(true);
     hw.press(7, 0.1);
     read(pad);
-    expect(pad.held('sprint')).toBe(false);
+    expect(pad.held('fire')).toBe(false);
     // Some report the trigger as a plain button.
     hw.buttons[6] = { pressed: true, touched: true, value: 0 };
     read(pad);
-    expect(pad.held('lock')).toBe(true);
+    expect(pad.held('cast')).toBe(true);
   });
 
   it('tells a tap on menu from holding it', () => {
@@ -228,7 +228,7 @@ describe('controller', () => {
     read(pad);
     mine.connected = false;
     read(pad);
-    expect(pad.held('sprint')).toBe(false);
+    expect(pad.held('fire')).toBe(false);
   });
 
   it('does not take the triggers of an unknown controller for a stick', () => {
@@ -408,8 +408,10 @@ describe('controller in her hands', () => {
     expect(input.device).toBe('pad');
     expect(s.c.vel.x).toBeGreaterThan(C.run.speed * 0.9);
     expect(Math.abs(s.c.vel.z)).toBeLessThan(0.2);
-    hw.press(7);
-    play(s, 1.2);
+    hw.press(10);
+    play(s, 0.1);
+    hw.let(10);
+    play(s, 1.1);
     expect(s.c.speed).toBeGreaterThan(C.sprint.speed * 0.97);
     hw.press(0);
     play(s, 0.1);
@@ -432,7 +434,7 @@ describe('controller in her hands', () => {
     const s = Sim.flat().place(0, 0, 0);
     s.c.fight.style = 'light';
     hw.axes[1] = -1;
-    hw.press(7);
+    hw.press(10);
     play(s, 1.2);
     hw.press(1);
     play(s, 0.3);
@@ -445,17 +447,28 @@ describe('controller in her hands', () => {
     expect(s.all('strike').map((e) => e.strike.rush)).toEqual(['slide']);
   });
 
-  it('brings the camera behind her with a click on the right stick, and with the lock button when nobody is near', () => {
-    for (const button of [11, 6]) {
+  it('brings the camera behind her with a click on the right stick when nobody is near', () => {
+    const hw = fakePad();
+    const { input, play } = hands(hw);
+    const s = Sim.flat().place(0, 0, 0, 90);
+    input.yaw = -1;
+    hw.press(11);
+    play(s, 0.1);
+    hw.let(11);
+    play(s, 0.5);
+    expect(input.yaw).toBeCloseTo(s.c.yaw, 1);
+  });
+
+  it('slides with the left shoulder button too, so the thumb can stay on the right stick', () => {
+    for (const button of [1, 4]) {
       const hw = fakePad();
-      const { input, play } = hands(hw);
-      const s = Sim.flat().place(0, 0, 0, 90);
-      input.yaw = -1;
+      const { play } = hands(hw);
+      const s = Sim.flat().place(0, 0, 0);
+      hw.axes[1] = -1;
+      play(s, 0.8);
       hw.press(button);
-      play(s, 0.1);
-      hw.let(button);
-      play(s, 0.5);
-      expect(input.yaw).toBeCloseTo(s.c.yaw, 1);
+      play(s, 0.4);
+      expect(s.c.state, String(button)).toBe('slide');
     }
   });
 
@@ -467,7 +480,7 @@ describe('controller in her hands', () => {
       const middle = s.foe('dummy', 0, 9);
       s.foe('dummy', 5.2, 7.4);
       input.yaw = 0;
-      hw.press(6);
+      hw.press(11);
       play(s, 2 * DT);
       expect(s.c.fight.target, String(facing)).toBe(middle);
       expect(input.yaw).toBe(0);
@@ -483,7 +496,7 @@ describe('controller in her hands', () => {
     input.yaw = 1.2;
     hw.axes[2] = 1;
     while (input.yaw > 0.05) play(s, DT);
-    hw.press(6);
+    hw.press(11);
     play(s, 0.08);
     hw.axes[2] = 0;
     play(s, 0.5);

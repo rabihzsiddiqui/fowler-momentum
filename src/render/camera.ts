@@ -44,6 +44,18 @@ export interface CameraSubject {
 }
 
 /** Orbit camera that follows softly, widens with speed and never clips into walls. */
+/**
+ * Where the camera has to look so that the middle of the picture is on `to`. `pivot` is the point beside her shoulder that it looks past now.
+ * Both are counted from her feet. The shoulder moves as the view turns, so this gets there over a few frames.
+ */
+export function lineTo(to: Vector3, pivot: Vector3): { yaw: number; pitch: number } {
+  // Somebody who stands right in front of her is on neither side of her shoulder.
+  const past = smoothstep(0.9, 1.6, Math.hypot(to.x, to.z));
+  const x = to.x - pivot.x * past;
+  const z = to.z - pivot.z * past;
+  return { yaw: yawOf(x, z), pitch: -Math.atan2(to.y - pivot.y, Math.max(0.5, Math.hypot(x, z))) };
+}
+
 export class FollowCamera {
   readonly camera = new PerspectiveCamera(62, 1, 0.1, 1500);
   private readonly follow = new Vector3();
@@ -64,6 +76,8 @@ export class FollowCamera {
   private apart = 0;
   /** Which of her shoulders it looks past: 1 or -1. */
   private side: 1 | -1 = 1;
+  /** The point it looks past, counted from her feet. The line of the crosshair goes through it. */
+  readonly pivot = new Vector3();
   /** Keeps swinging to a new target even while the player still moves the camera. */
   private eager = 0;
   /** Share of the arm that fits between the walls. */
@@ -234,6 +248,7 @@ export class FollowCamera {
     // In at once when something is in the way, out slowly afterwards.
     this.arm = Math.min(arm, soon < this.arm ? Math.max(soon, this.arm - cfg.comeIn * 1.2 * dt) : dampTo(this.arm, soon, 0.16, dt));
 
+    this.pivot.subVectors(_pivot, subject.pos);
     const cam = this.camera;
     cam.position.copy(_pivot).addScaledVector(_back, this.arm).add(this.shaken);
     cam.up.set(0, 1, 0).addScaledVector(_right, this.roll.x);

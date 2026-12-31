@@ -18,7 +18,8 @@ const calm: Scene = { beaten: false, armed: true, charge: 0, direct: false };
 const names = (e: SimEvent, scene: Partial<Scene> = {}) => cues(e, { ...calm, ...scene }).map((c) => c.name);
 const foe = (kind: FoeKind, state: FoeState = 'idle', dead = false) => ({ kind, state, dead, pos: O }) as Foe;
 const hit = (kind: FoeKind, weight: HitWeight, drive = 0, state: FoeState = 'stun', dead = false): SimEvent => ({ type: 'hit', foe: foe(kind, state, dead), at: O, dir: O, power: 5, weight, drive });
-const shot = (kind: ShotKind, travelled = 5) => Object.assign(new Shot(kind, kind !== 'orb', new Vector3(), new Vector3(), 0, 1, 1, 0.1, kind === 'ember' ? 1.5 : 0), { travelled });
+const magic = (charge: number, gold = false, aimed = true) => ({ aimed, charge, gold, size: 0.1, prey: null });
+const shot = (kind: ShotKind, travelled = 5) => Object.assign(new Shot(kind, new Vector3(), new Vector3(), 0, 1, 1, 0.1, kind === 'ember' ? 1.5 : 0, C.cast.range, kind === 'orb' ? null : magic(0, false, false)), { travelled });
 const hurt = (down: boolean): SimEvent => ({ type: 'hurt', at: O, dir: O, power: 5, down });
 
 describe('recordings', () => {
@@ -29,7 +30,9 @@ describe('recordings', () => {
 
 describe('what plays when', () => {
   it('gives each spell its own sound', () => {
-    expect((['bolt', 'ember', 'ray', 'orb'] as const).map((k) => names({ type: 'shot', shot: shot(k) }))).toEqual([['bolt'], ['ember'], ['ray'], ['ember']]);
+    // Hers are heard as they leave her hand, and not a second time as the shot appears.
+    expect((['bolt', 'ember', 'ray'] as const).map((spell) => names({ type: 'fire', spell, charge: 0, gold: false, aimed: false }))).toEqual([['bolt'], ['ember'], ['ray']]);
+    expect((['bolt', 'ember', 'orb'] as const).map((k) => names({ type: 'shot', shot: shot(k) }))).toEqual([[], [], ['ember']]);
   });
 
   it('chips the stone only where a spell meets nobody, and lets it fade in the distance', () => {
@@ -40,17 +43,15 @@ describe('what plays when', () => {
   });
 
   it('gives aimed spells the sounds of Peak Fowler, from the hand to where they land', () => {
-    const fire = (spell: 'bolt' | 'ember' | 'ray', charge = 0, gold = false) => names({ type: 'fire', spell, charge, gold });
+    const fire = (spell: 'bolt' | 'ember' | 'ray', charge = 0, gold = false) => names({ type: 'fire', spell, charge, gold, aimed: true });
     expect([fire('bolt'), fire('bolt', 0.3), fire('bolt', 0.8), fire('bolt', 1, true), fire('ember'), fire('ray')]).toEqual([['bolt'], ['bolt'], ['bolt-full'], ['bolt-release'], ['ember'], ['ray']]);
-    const aimed = (charge: number, gold = false, kind: ShotKind = 'bolt') => Object.assign(shot(kind), { aimed: { charge, gold, size: 0.1, prey: null } });
-    // Not a second time as the shot appears.
-    expect(names({ type: 'shot', shot: aimed(0) })).toEqual([]);
+    const aimed = (charge: number, gold = false, kind: ShotKind = 'bolt') => Object.assign(shot(kind), { magic: magic(charge, gold) });
     // Quick ones come nine times a second, so stone stays silent.
     expect(names({ type: 'burst', shot: aimed(0) })).toEqual([]);
     expect(names({ type: 'burst', shot: aimed(0.8) })).toEqual(['bolt-land']);
     expect(names({ type: 'burst', shot: aimed(1, true) }, { direct: true })).toEqual(['burst', 'slam']);
     expect(names({ type: 'burst', shot: aimed(0, false, 'ember') })).toEqual(['blast']);
-    expect([0.2, 0.8, 1].map((charge) => herLine({ type: 'fire', spell: 'bolt', charge, gold: charge === 1 }, calm)?.line)).toEqual([undefined, 'cast', 'overcast']);
+    expect([0.2, 0.8, 1].map((charge) => herLine({ type: 'fire', spell: 'bolt', charge, gold: charge === 1, aimed: true }, calm)?.line)).toEqual([undefined, 'cast', 'overcast']);
   });
 
   it('makes a charged strike sound charged, from the swing to the blow', () => {

@@ -29,7 +29,7 @@ const MOUSE = { shape: 'M0-9.500C4.500-9.500 6.500-6.500 6.500-3V3C6.500 7 4 9.5
 
 const KEYS: Marks = { spells: [{ text: '1' }, { text: '2' }, { text: '3' }], cast: { text: 'E' }, fire: MOUSE, hands: { text: 'Tab' }, blade: { text: 'X' } };
 const pad = (cast: string, fire: string, hands: string): Marks => ({ spells: [LEFT, UP, RIGHT], cast: { text: cast }, fire: { text: fire }, hands: { text: hands }, blade: DOWN });
-const PADS: Readonly<Record<PadBrand, Marks>> = { xbox: pad('Y', 'RT', 'View'), playstation: pad('△', 'R2', 'Share'), nintendo: pad('X', 'ZR', '−') };
+const PADS: Readonly<Record<PadBrand, Marks>> = { xbox: pad('LT', 'RT', 'View'), playstation: pad('L2', 'R2', 'Share'), nintendo: pad('ZL', 'ZR', '−') };
 
 export const marksOf = (device: Device, brand: PadBrand): Marks => (device === 'pad' ? PADS[brand] : KEYS);
 

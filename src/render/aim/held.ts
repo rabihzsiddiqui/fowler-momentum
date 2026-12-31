@@ -20,6 +20,8 @@ const LEAST = { reach: 0.009, tall: 0.0095 };
 const LAMP: Record<SpellKind, number> = { bolt: 0.42, ember: 0.5, ray: 0.42 };
 /** Seconds until a spell that was just taken up burns at its full size, and until it is out after a final blow. */
 const COMES_UP = 0.25, GOES_OUT = 0.2;
+/** And to come up for a quick cast, which leaves the hand right away. */
+const SOON = 0.09;
 /** Sparks around the ball, and the pieces that each of their tails is made of. */
 const SPARKS = 5, STEPS = 7;
 const GILDED = new THREE.Color(OVERCHARGED);
@@ -143,6 +145,8 @@ export interface Hold {
   gathering: Gathering;
   /** How many metres fit on the screen from top to bottom where she stands. */
   span: number;
+  /** She casts without aiming, so the light has to be there at once. */
+  quick: boolean;
 }
 
 const { clamp, smoothstep } = THREE.MathUtils;
@@ -170,13 +174,13 @@ export class Held {
     this.group.add(this.light, this.flame.mesh);
   }
 
-  /** `on` is whether she still aims. The light goes out when she stops. */
-  update(on: boolean, { spell, charge, over, ready, lit, hug, flash, gilt, gathering, span }: Hold, dt: number): void {
+  /** `on` is whether she still aims or casts. The light goes out when she stops. */
+  update(on: boolean, { spell, charge, over, ready, lit, hug, flash, gilt, gathering, span, quick }: Hold, dt: number): void {
     // It warms as an overcharge nears, then turns all at once.
     const color = this.color.value.set(COLOURS[spell]).lerp(GILDED, spell === 'ember' ? 0 : over < 1 ? over * 0.4 : 1).lerp(GILDED, gilt);
     if (spell !== this.spell) this.up = 0;
     this.spell = spell;
-    this.up = clamp(this.up + (on ? dt / COMES_UP : -dt / GOES_OUT), 0, 1);
+    this.up = clamp(this.up + (on ? dt / (quick ? SOON : COMES_UP) : -dt / GOES_OUT), 0, 1);
     this.clock = (this.clock + dt) % 1000;
     this.group.visible = this.up > 0;
     const much = lit * smoothstep(this.up, 0, 1), ember = spell === 'ember';

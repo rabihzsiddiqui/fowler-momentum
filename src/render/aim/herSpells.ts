@@ -54,11 +54,16 @@ interface Launch {
   held: number;
 }
 
+/** How bright a quick Bolt flares in her hand as it leaves, as in `AimBody`, and how fast that goes out (1/s). */
+const FLARE = 0.4;
+const FADES = 16;
+
 /**
- * Everything that can be seen of the spells she aims: the one in her hand, the light she gathers for a charge, and the shots
- * and what they leave behind. All of it is the magic of Peak Fowler, see the files next to this one. It only reads the game.
+ * Everything that can be seen of her spells: the one in her hand, the light she gathers for a charge, and the shots and what they
+ * leave behind. Aimed or cast quickly makes no difference. All of it is the magic of Peak Fowler, see the files next to this one.
+ * It only reads the game.
  */
-export class AimedSpells {
+export class HerSpells {
   readonly object = new Group();
   private readonly held = new Held();
   private readonly gathering = new Gathering();
@@ -72,6 +77,8 @@ export class AimedSpells {
   private readonly focus = new Vector3();
   private readonly gleam: Required<Shine> = { strength: 0, reach: 6, soft: 1.2 };
   private clock = 0;
+  /** The light that a quick cast leaves in her hand. */
+  private flare = 0;
 
   constructor(
     private readonly battle: Battle,
@@ -92,18 +99,25 @@ export class AimedSpells {
     this.fireballs.clear();
   }
 
+  /** The one in her hand. */
+  private get spell(): SpellKind {
+    const { aiming, cast, spell } = this.battle.player.fight;
+    return aiming.on || !cast ? spell : cast.spell;
+  }
+
   /** The hand as it is drawn. */
   private hand(): Vector3 {
-    const { rig, sk, aimBody } = this.animator;
-    const { x, y, z } = aimBody.focus;
+    const { rig, sk, aimBody, aims } = this.animator;
+    const { x, y, z } = aims ? aimBody.focus : aimBody.heart(this.spell, _b);
     return this.focus.set(-x, y, -z).applyMatrix4(rig.bones[sk.b.hand_r].matrixWorld);
   }
 
   /** The rules let go at once. The picture waits until the hand is out there. */
   launch(shot: Shot): void {
-    const { charge, gold } = shot.aimed!;
+    const { charge, gold, aimed } = shot.magic!;
     const force = forceOf(charge, gold);
-    this.launches.set(shot, { hand: this.hand().clone(), start: shot.pos.clone(), held: shot.kind === 'ember' ? LOB.release : force === 'quick' ? 0 : releaseOf(force) });
+    if (!aimed && shot.kind === 'bolt') this.flare = FLARE;
+    this.launches.set(shot, { hand: this.hand().clone(), start: shot.pos.clone(), held: !aimed ? 0 : shot.kind === 'ember' ? LOB.release : force === 'quick' ? 0 : releaseOf(force) });
   }
 
   /** A place next to one that was struck, for a light that must not sit in the stone. */
@@ -112,7 +126,7 @@ export class AimedSpells {
   }
 
   land(shot: Shot): void {
-    const { charge, gold } = shot.aimed!;
+    const { charge, gold } = shot.magic!;
     const { pos } = shot;
     this.launches.delete(shot);
     if (shot.kind === 'ember') {
@@ -167,10 +181,13 @@ export class AimedSpells {
   }
 
   private inHand(view: View, camera: PerspectiveCamera, dt: number): void {
-    const { aimBody } = this.animator;
-    const { spell, aiming } = this.battle.player.fight;
+    const { aimBody, aims } = this.animator;
+    const { aiming, cast } = this.battle.player.fight;
+    const { spell } = this;
     const { charge, over } = aiming;
-    const on = aiming.on || (spell === 'ember' && aimBody.lobbing);
+    const quick = !aiming.on && cast?.released === false;
+    const on = aiming.on || quick || (aims && spell === 'ember' && aimBody.lobbing);
+    this.flare *= Math.exp(-dt * FADES);
     const at = this.hand();
     const { gathering, held } = this;
     gathering.group.position.copy(view.pos);
@@ -179,11 +196,12 @@ export class AimedSpells {
     const s = Math.sin(view.yaw);
     const k = Math.cos(view.yaw);
     DRIFT.set(view.vel.z * s - view.vel.x * k, view.vel.y, -(view.vel.x * s + view.vel.z * k));
-    gathering.update({ charge: aiming.on && spell === 'bolt' ? charge : 0, over, held: aimBody.hug, from: at, drift: DRIFT, dt });
+    gathering.update({ charge: aiming.on && spell === 'bolt' ? charge : 0, over, held: aims ? aimBody.hug : 0, from: at, drift: DRIFT, dt });
     held.group.position.copy(at);
     const span = 2 * Math.tan((camera.fov * DEG) / 2) * camera.position.distanceTo(at);
-    const ready = spell === 'ray' ? clamp(1 - aiming.cooldown / Math.max(C.aim.rayEvery, 1e-3), 0, 1) : 1;
-    held.update(on, { spell, charge, over, ready, lit: spell === 'ember' ? aimBody.held : 1, hug: aimBody.hug, flash: aimBody.flash, gilt: aimBody.gilt, gathering, span }, dt);
+    const ready = spell === 'ray' && !quick ? clamp(1 - aiming.cooldown / Math.max(C.aim.rayEvery, 1e-3), 0, 1) : 1;
+    const { hug, flash, gilt } = aims ? aimBody : { hug: 0, flash: this.flare, gilt: 0 };
+    held.update(on, { spell, charge, over, ready, lit: aims && spell === 'ember' ? aimBody.held : 1, hug, flash, gilt, gathering, span, quick }, dt);
     if (on) held.flame.waver(this.shimmer);
 
     // A little light while it waits there, and much more as it is charged.
@@ -213,7 +231,7 @@ export class AimedSpells {
         launch.start.copy(place);
         if (launch.held > 0) continue;
       }
-      const { charge, gold, size } = shot.aimed!;
+      const { charge, gold, size } = shot.magic!;
       const joined = Math.min(1, place.distanceTo(launch.start) / JOINS);
       // Her hand would be bleached by a spell that has only just left it.
       const much = 0.35 + 0.65 * Math.min(1, joined * 3);

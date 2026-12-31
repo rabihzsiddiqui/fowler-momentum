@@ -192,6 +192,12 @@ export class AimBody {
     return this.thrown < LOB.release ? 1 : Math.max(0, kindle(lobKindled(this.thrown)).flame);
   }
 
+  /** Where magic sits in a hand that casts without aiming first, like `focus`. */
+  heart(spell: SpellKind, out: THREE.Vector3): THREE.Vector3 {
+    const { tip, palm } = this.arms[1]!.arm;
+    return out.lerpVectors(tip, palm, HAND_POSES[spell].palm);
+  }
+
   /** An Ember has been cast and is still in the hand, or the hand is still on its way through. */
   get lobbing(): boolean {
     return this.thrown < LOB.release + 0.06;

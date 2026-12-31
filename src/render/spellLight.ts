@@ -2,7 +2,6 @@ import { type Camera, Color, type ColorRepresentation, Frustum, Line3, Matrix4, 
 import { C } from '../config';
 import { BLUR, freeAround } from '../level/solid';
 import type { CollisionWorld } from '../physics/world';
-import type { ShotKind } from '../sim/combat/shots';
 
 /*
  * Spells light up what is around them: walls, floors, opponents and her. Three.js needs new shaders whenever the number of
@@ -25,14 +24,6 @@ export interface Shine {
 /** A light that is gone after some seconds. */
 export type Flash = Shine & { seconds: number };
 const SOFT = 0.35;
-
-/** Spells in flight, and where they land. */
-export const FLYING: Record<ShotKind, Shine> = {
-  bolt: { strength: 20, reach: 8 }, ember: { strength: 26, reach: 9 }, ray: { strength: 24, reach: 9 }, orb: { strength: 26, reach: 9 },
-};
-export const LANDED: Record<ShotKind, Flash> = {
-  bolt: { strength: 34, reach: 10, seconds: 0.36 }, ember: { strength: 90, reach: 14, seconds: 0.6 }, ray: { strength: 42, reach: 10, seconds: 0.4 }, orb: { strength: 46, reach: 11, seconds: 0.4 },
-};
 
 interface Light extends Shine {
   /** Lights are lines. Most have the same place for both ends. */

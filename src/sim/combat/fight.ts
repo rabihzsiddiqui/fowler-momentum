@@ -9,7 +9,7 @@ import type { Foe } from './foe';
 import { SPELLS, type SpellKind } from './shots';
 import { type Arms, type Rush, type Series, type Strike, following, makeHeavy, makeRush, makeStrike, rushNumbers } from './strikes';
 
-/** `lock`: daggers or sword, lock-on, guard and heavies. `light`: bare hands and feet, where the way she moves decides the attack and her speed how hard it hits. */
+/** `lock`: daggers or sword, guard and heavies, and locked on to somebody she circles them. `light`: bare hands and feet, where the way she moves decides the attack and her speed how hard it hits. */
 export type Style = 'light' | 'lock';
 
 export type WeaponKind = Exclude<Arms, 'hands'>;
@@ -27,6 +27,8 @@ export type Direction = 'none' | 'forward' | 'back' | 'left' | 'right';
 const _to = new Vector3();
 const _eye = new Vector3();
 const _hit = new RayHit();
+/** While she aims, an opponent this far away counts as much as one that is a radian further from the crosshair (m). */
+const FAR = 200;
 /** Her hands are free for a spell. */
 const CASTS: ReadonlySet<string> = new Set(['ground', 'squat', 'air']);
 const SAFE_STATES = new Set(['down', 'rise']);
@@ -129,7 +131,7 @@ export class Fight {
     if (intent.spell) this.spell = SPELLS[intent.spell - 1];
     if (intent.turnSpell) this.spell = SPELLS[(SPELLS.indexOf(this.spell) + intent.turnSpell + SPELLS.length) % SPELLS.length];
     if (spell !== this.spell) this.aiming.change();
-    this.castBuffer = intent.cast ? 0.2 : Math.max(0, this.castBuffer - dt);
+    this.castBuffer = intent.cast || intent.fire ? 0.2 : Math.max(0, this.castBuffer - dt);
     this.aiming.tick(c, CASTS.has(c.state) && !this.beaten, dt);
     if (this.aiming.on) {
       // The buttons belong to her hand now, and what she had begun to throw stays in it.
@@ -163,7 +165,6 @@ export class Fight {
     this.style = arms === 'hands' ? 'light' : 'lock';
     this.asked = null;
     if (!COMMITTED.has(c.state)) this.strike = null;
-    if (arms === 'hands') this.unlock(c);
     if (arms === 'hands' && (c.state === 'guard' || c.state === 'charge')) {
       this.charge = 0;
       c.go('ground');
@@ -175,15 +176,15 @@ export class Fight {
 
   private watch(c: Character): void {
     const { intent } = c;
-    if (this.style !== 'lock') return;
     if (this.target) {
       const gone = !this.target.up && this.target.dead;
       const far = Math.hypot(this.target.pos.x - c.pos.x, this.target.pos.z - c.pos.z) > C.lock.breakRange;
       const released = C.lock.hold ? !intent.lockHeld : intent.lock;
       if (gone || far || released) this.unlock(c);
-      else if (intent.flick) this.switchTarget(c, intent.flick);
+      // While she aims, the same movement only takes the crosshair off the middle of them.
+      else if (intent.flick && !this.aiming.on) this.switchTarget(c, intent.flick);
     } else if (intent.lock) {
-      this.target = this.nearest(c, C.lock.range, intent.lookYaw, 180, 1.1);
+      this.target = this.choice(c);
       if (this.target) c.events.push({ type: 'lock', on: true });
     }
   }
@@ -192,6 +193,27 @@ export class Fight {
     if (!this.target) return;
     this.target = null;
     c.events.push({ type: 'lock', on: false });
+  }
+
+  /** Whether she could lock on to them now. */
+  targetable(c: Character, f: Foe): boolean {
+    return f.up && Math.hypot(f.pos.x - c.pos.x, f.pos.z - c.pos.z) <= C.lock.range && Math.abs(f.pos.y - c.pos.y) <= 6 && this.sees(c, f);
+  }
+
+  /** Who the lock button takes now: somebody near who is in view. While she aims, whoever is closest to the crosshair. */
+  choice(c: Character): Foe | null {
+    if (!this.aiming.on) return this.nearest(c, C.lock.range, c.intent.lookYaw, 180, 1.1);
+    const { from, look } = this.aiming;
+    let best: Foe | null = null;
+    let least = Infinity;
+    for (const f of this.foes) {
+      const away = _to.copy(f.pos).setY(f.pos.y + f.height * 0.6).sub(from).length();
+      const score = _to.angleTo(look) + away / FAR;
+      if (score >= least || !this.targetable(c, f)) continue;
+      least = score;
+      best = f;
+    }
+    return best;
   }
 
   /** Closest opponent, counting those away from `yaw` as further off. */
@@ -242,9 +264,9 @@ export class Fight {
     return yawOf(f.pos.x - c.pos.x, f.pos.z - c.pos.z);
   }
 
-  /** Locked on and not running off. Decides whether she strafes. */
+  /** Locked on and not running off. Decides whether she strafes. With bare hands she never does, because there her run is the attack. */
   engaged(c: Character): Foe | null {
-    return this.target && !this.aiming.on && !(c.intent.sprint && c.intent.move.lengthSq() > 0.25) ? this.target : null;
+    return this.style === 'lock' && this.target && !this.aiming.on && !(c.intent.sprint && c.intent.move.lengthSq() > 0.25) ? this.target : null;
   }
 
   /** Who a strike or spell is meant for: the locked target, else whoever is in front of where she is heading. */

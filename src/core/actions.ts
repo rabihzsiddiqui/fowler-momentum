@@ -2,7 +2,8 @@
 export type Action =
   | 'jump' | 'slide' | 'sprint'
   | 'strike' | 'guard' | 'lock'
-  | 'cast' | 'bolt' | 'ember' | 'ray'
+  // Fire never strikes. It shoots what she aims, or casts quickly.
+  | 'cast' | 'fire' | 'bolt' | 'ember' | 'ray'
   // Turn to another spell without casting it.
   | 'nextSpell' | 'lastSpell'
   // The other blade, bare hands and back, or one of the three by name.

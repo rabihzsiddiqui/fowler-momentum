@@ -352,12 +352,17 @@ export class Animator {
         this.aimBody.begin(this.aimed, (this.gait.phase + 0.6) % 1);
         break;
       case 'fire':
-        this.aimBody.cast(e.spell, e.charge, forceOf(e.charge, e.gold));
+        if (e.aimed) this.aimBody.cast(e.spell, e.charge, forceOf(e.charge, e.gold));
         break;
       case 'respawn':
         this.reset(c);
         break;
     }
+  }
+
+  /** Her body is the one from Peak Fowler that aims. */
+  get aims(): boolean {
+    return this.source === 'aim';
   }
 
   /** Which way around she does an attack: it goes on with the turn, the wall or the leap it comes from. */

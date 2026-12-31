@@ -13,7 +13,7 @@ const KEYS: Rows = [
   ['C', 'Tap to roll or dodge, hold to slide'],
   ['Left click', 'Strike, hold for a heavy'],
   ['Right click', 'Guard'],
-  ['Q', 'Lock on'],
+  ['Q', 'Target, or let go. Also while aiming'],
   ['E', 'Tap to cast, hold to aim'],
   ['Aiming', 'Left click fires, held it charges a bolt'],
   ['1 2 3', 'Choose a spell, or with the wheel'],
@@ -33,16 +33,15 @@ const NAMES: Readonly<Record<PadBrand, readonly string[]>> = {
 function padRows(brand: PadBrand): Rows {
   const [down, right, left, up, l1, r1, l2, r2, , menu] = NAMES[brand];
   return [
-    ['Left stick', 'Move'],
-    [r2, 'Sprint, or click the stick'],
+    ['Left stick', 'Move, click to sprint'],
     [down, 'Jump, again in the air and on dark rune walls'],
-    [right, 'Tap to roll or dodge, hold to slide'],
-    ['Right stick', 'Look, click to look ahead'],
+    [`${right} or ${l1}`, 'Tap to roll or dodge, hold to slide'],
+    ['Right stick', 'Look, click to target or let go'],
+    [l2, 'Hold to aim, tap for a quick spell'],
+    [r2, 'Fire. Aiming, hold it to charge a bolt'],
     [left, 'Strike, hold for a heavy'],
     [r1, 'Guard'],
-    [l2, 'Lock on'],
-    [`${l1} or ${up}`, 'Tap to cast, hold to aim'],
-    ['Aiming', `${r2} or ${left} fires, held it charges a bolt`],
+    [up, 'Quick spell'],
     ['D-pad', 'Choose a spell, down for the weapon'],
     [menu, 'Last gate, hold for a new lap'],
   ];
