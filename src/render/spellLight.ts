@@ -96,7 +96,7 @@ const TONE = new Color();
 
 /** Gathers what every spell gives off, and hands it to the surfaces. */
 export class SpellLights {
-  private flashes: (Light & { age: number; seconds: number })[] = [];
+  private flashes: (Light & { age: number; seconds: number; on: Vector3 | null })[] = [];
   private steady: Light[] = [];
   /** What lights up the island in this frame. */
   shown: readonly Light[] = [];
@@ -117,7 +117,14 @@ export class SpellLights {
   /** Lights a place, or everything between two, and fades. */
   flash(from: Vector3, color: number, { strength, reach, seconds, soft }: Flash, to: Vector3 = from): void {
     if (C.shading.spells <= 0) return;
-    this.flashes.push({ from: from.clone(), to: to.clone(), color: new Color(color), strength, reach, soft, seconds, age: 0 });
+    this.flashes.push({ from: from.clone(), to: to.clone(), color: new Color(color), strength, reach, soft, seconds, age: 0, on: null });
+  }
+
+  /** The same on a place that moves and is kept up to date, such as the point of a blade. */
+  flashOn(on: Vector3, color: number, flash: Flash): void {
+    const before = this.flashes.length;
+    this.flash(on, color, flash);
+    if (this.flashes.length > before) this.flashes[before].on = on;
   }
 
   /** Call once a frame, after everything that shines has said so and the camera is in place. */
@@ -126,6 +133,7 @@ export class SpellLights {
     const lights = this.steady;
     this.steady = [];
     for (const f of this.flashes) {
+      if (f.on) (f.from.copy(f.on), f.to.copy(f.on));
       lights.push({ ...f, strength: f.strength * (1 - f.age / f.seconds) ** 2 });
       f.age += dt;
     }

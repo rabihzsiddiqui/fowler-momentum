@@ -57,6 +57,10 @@ export class Effects {
   private readonly top = new Vector3();
   private marked: Foe | null = null;
   private clock = 0;
+  /** Where the light gathers on the blade in her left and in her right hand. Sparks go along with it. */
+  private readonly hearts = [new Vector3(), new Vector3()] as const;
+  /** Her casting hand. */
+  private readonly palm = new Vector3();
   /** The ring of the last beat of her wings. */
   private ring: Shock | null = null;
 
@@ -102,9 +106,10 @@ export class Effects {
       case 'charged':
         for (const d of this.weapons()) {
           if (!d) continue;
-          lights.flash(d.tip, BLUE, { strength: 24, reach: 9, seconds: 0.35 });
-          flashes.add(d.tip, BLUE, 0.9, 0.3, 1);
-          sparks.spray(d.tip, UP, { count: 14, speed: 0.6, spread: 2.4, color: BLUE, color2: GOLD, size: 0.05, life: 0.45 });
+          // On the blade, wherever it goes.
+          lights.flashOn(d.tip, BLUE, { strength: 24, reach: 9, seconds: 0.35 });
+          flashes.add(d.tip, BLUE, 0.9, 0.3, 1, null, d.tip);
+          sparks.spray(d.tip, UP, { count: 14, speed: 0.6, spread: 2.4, color: BLUE, color2: GOLD, size: 0.05, life: 0.45, on: d.tip });
         }
         return;
       case 'guard': {
@@ -288,20 +293,21 @@ export class Effects {
   }
 
   private shot(shot: Shot): void {
-    let hand = this.bone('hand_r', _a);
+    // The flash stays on the hand, which may be on its way at a sprint.
+    let hand = this.bone('hand_r', this.palm);
     if (!shot.mine) {
       let near = Infinity;
       for (const [foe, actor] of this.opponents.actors) {
         const d = foe.pos.distanceTo(shot.pos);
         if (foe.kind !== 'caster' || d >= near) continue;
         near = d;
-        hand = _a.copy(actor.hand);
+        hand = actor.hand;
       }
     }
     this.spells.launch(shot, hand);
     const l = LIGHT[shot.kind];
-    this.lights.flash(hand, l.halo, { strength: 16, reach: 7, seconds: 0.2 });
-    this.flashes.add(hand, l.halo, shot.kind === 'ray' ? 1 : 0.75, 0.13, 1);
+    this.lights.flashOn(hand, l.halo, { strength: 16, reach: 7, seconds: 0.2 });
+    this.flashes.add(hand, l.halo, shot.kind === 'ray' ? 1 : 0.75, 0.13, 1, null, hand);
     this.sparks.spray(hand, _d.copy(shot.vel).normalize(), { count: 9, speed: 3, spread: 1.7, color: l.halo, color2: l.core, size: 0.045, life: 0.25 });
   }
 
@@ -334,16 +340,19 @@ export class Effects {
 
     this.joining.update(this.animator.fighter.fusion, view.vel, dt);
 
-    // Light streams into the daggers while she charges.
+    this.bone('hand_r', this.palm);
+    // Light streams into her blades while she charges. It flies to where they are now, not to where they were when it set off.
+    const weapons = this.weapons();
+    weapons.forEach((d, k) => d && this.hearts[k].lerpVectors(d.base, d.tip, 0.6));
     if (player.state === 'charge' && dt > 0) {
-      for (const d of this.weapons()) {
+      for (const [k, d] of weapons.entries()) {
         if (!d) continue;
         if (Math.random() > dt * (24 + 50 * fight.charge)) continue;
         _d.set(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5).normalize();
         const life = 0.34;
         const r = 0.5 + Math.random() * 0.35;
-        _a.lerpVectors(d.base, d.tip, 0.6);
-        this.sparks.emit(_b.copy(_a).addScaledVector(_d, r), _d.multiplyScalar(-r / life), Math.random() < 0.3 ? GOLD : BLUE, 0.05, life);
+        const heart = this.hearts[k];
+        this.sparks.emit(_b.copy(heart).addScaledVector(_d, r), _d.multiplyScalar(-r / life), Math.random() < 0.3 ? GOLD : BLUE, 0.05, life, 0, 0, heart);
       }
     }
 

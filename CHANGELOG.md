@@ -8,6 +8,10 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 6.96 (December 30, 2026, 6:07 PM)
+
+- The light of a charged attack stays on the blades while she moves. Sparks used to fly to where the blade had been when they set off, up to 2.4 m away
+
 ## 6.95 (December 30, 2026, 6:03 PM)
 
 - A quick tap of the slide button is a roll, holding it is a slide. Same on keyboard, controller and phone, and when she lands from a small drop
