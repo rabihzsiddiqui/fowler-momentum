@@ -17,6 +17,13 @@ const TITLES: Record<string, string> = {
   flyKick: 'Momentum: flying kick',
   wallKick: 'Momentum: kick off a wall',
   heelDrop: 'Momentum: heel drop',
+  rollCut: 'Knives: out of a roll',
+  slideCut: 'Knives: in a slide',
+  wallCut: 'Knives: off a wall run',
+  swordRollCut: 'Sword: out of a roll',
+  swordSlideCut: 'Sword: out of a slide',
+  swordWallCut: 'Sword: off a wall run',
+  head: 'Head in a run',
 };
 /** swordThrust becomes Sword thrust. */
 const titled = (group: string) => group[0].toUpperCase() + group.slice(1).replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);

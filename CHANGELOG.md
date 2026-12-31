@@ -8,6 +8,11 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 7.00 (December 30, 2026, 6:25 PM)
+
+- Six new attacks, for knives and sword each one out of a roll, one out of a slide and one off a wall run. They grow out of the move and keep her speed
+- Her head moves in a run: it goes along with her shoulders, nods and tilts with her steps, and looks into a corner before her body turns, eyes first
+
 ## 6.96 (December 30, 2026, 6:07 PM)
 
 - The light of a charged attack stays on the blades while she moves. Sparks used to fly to where the blade had been when they set off, up to 2.4 m away
