@@ -124,6 +124,7 @@ export class Game {
     this.stirring = new Stirring(this.world);
     this.stage.scene.add(this.effects.object, this.gates.object);
     this.sound = new Sound(this.follow.camera);
+    this.sound.music.set(this.map.music);
     this.input.onPad = () => this.sound.wake();
     this.input.onCommand = (command) => this.command(command);
     this.input.onLoose = () => this.pause();
@@ -175,6 +176,7 @@ export class Game {
       bestOf: (map) => (map === this.map ? this.course.best : loadBest(map))?.time ?? null,
       look: () => (this.framing = 0.8),
       taste: (name, voice) => this.sound.taste(name, voice),
+      tune: () => this.sound.music.taste(),
       fill: canFill() ? fill : null,
     });
 
@@ -281,6 +283,7 @@ export class Game {
     this.map = map;
     rememberMap(map);
     this.lay();
+    this.sound.music.set(map.music);
     this.course.lay(map.lap, loadBest(map));
     this.gates.lay();
     this.signpost();

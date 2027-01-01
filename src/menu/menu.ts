@@ -28,6 +28,8 @@ export interface MenuHooks {
   /** A slider that moves the camera was changed. */
   look(): void;
   taste(name: SoundName, voice: boolean): void;
+  /** Lets the music be heard for a moment. */
+  tune(): void;
   /** Null where the browser has no fullscreen. */
   fill: (() => void) | null;
 }
@@ -269,6 +271,10 @@ export class Menu {
     };
     this.shows.push(
       slider(page, 'Volume', percent, () => sound.volume, (v) => heard('swing-sword', false, () => (sound.volume = v))),
+      slider(page, 'Music', { ...percent, max: 2 }, () => sound.music, (v) => {
+        this.set(() => (sound.music = v));
+        hooks.tune();
+      }),
       slider(page, 'Effects', { ...percent, max: 1.5 }, () => sound.effects, (v) => heard('swing-sword', false, () => (sound.effects = v))),
       slider(page, 'Voices', { ...percent, max: 1.5 }, () => sound.voices, (v) => heard('voice-kick', true, () => (sound.voices = v))),
       slider(page, 'Field of view', { min: 50, max: 90, step: 1, says: (v) => `${v}°` }, () => camera.fov, (v) => framed(() => (camera.fov = v))),

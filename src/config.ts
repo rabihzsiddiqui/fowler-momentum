@@ -997,7 +997,8 @@ const schema = {
   },
   sound: {
     volume: [0.5, 0, 1, 0.01, 'Volume'],
-    effects: [1, 0, 1.5, 0.05, 'Everything but voices'],
+    music: [1, 0, 2, 0.05, 'Music'],
+    effects: [1, 0, 1.5, 0.05, 'Everything but music and voices'],
     voices: [1, 0, 1.5, 0.05, 'All voices'],
     voice: [1, 0, 2, 0.05, "Kestrel's voice"],
     spells: [1, 0, 2, 0.05, 'Spells and charging'],

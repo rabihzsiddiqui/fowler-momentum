@@ -10,6 +10,7 @@ import type { CourseEvent } from '../sim/course';
 import { GroundCollider } from '../physics/ground';
 import type { SimEvent } from '../sim/events';
 import { type Cue, type Scene, bruteLine, cues, herLine } from './cues';
+import { Music } from './music';
 import { Samples, type SoundName } from './samples';
 import { Footfalls, type Footing, rush, scrape, step } from './steps';
 import { type Line, Voice } from './voice';
@@ -85,9 +86,10 @@ const STRAIN = 0.45;
 /**
  * Everything that can be heard. Most of it are recordings: `cues.ts` says what plays when something happens, `steps.ts`
  * what goes with how she moves.
- * Fists, ward, lock-on and gates have none and are made here from noise and simple waves. There is no music.
+ * Fists, ward, lock-on and gates have none and are made here from noise and simple waves. The music of a map is in `music.ts`.
  */
 export class Sound {
+  readonly music = new Music();
   private ctx: AudioContext | null = null;
   private out!: GainNode;
   /** Sounds that are made here. */
@@ -134,11 +136,13 @@ export class Sound {
   /** Holds every sound where it is, until `resume`. */
   pause(): void {
     this.paused = true;
+    this.music.run(false);
     void this.ctx?.suspend();
   }
 
   resume(): void {
     this.paused = false;
+    this.music.run(true);
     this.wake();
   }
 
@@ -165,6 +169,7 @@ export class Sound {
   /** Call when the player did something. */
   wake(): void {
     if (document.hidden) return;
+    this.music.follow();
     this.ctx ??= this.open();
     if (this.paused) return void (this.ctx?.state === 'running' && this.ctx.suspend());
     // iPhones have a third state, after a call or another app took the sound away.
@@ -449,6 +454,7 @@ export class Sound {
     this.made.gain.value = C.sound.made * C.sound.effects;
     this.tape.gain.value = LEVEL * C.sound.effects;
     this.speech.gain.value = LEVEL * C.sound.voices;
+    this.music.follow();
   }
 
   /** What builds up and what is made here. */

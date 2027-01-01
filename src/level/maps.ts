@@ -1,4 +1,5 @@
 import { Group, type Material, type Mesh, type Object3D, Texture, type WebGLRenderer } from 'three';
+import type { TrackName } from '../audio/music';
 import type { CollisionWorld } from '../physics/world';
 import { DAY, type Mood, NIGHT } from '../render/mood';
 import type { Gate } from '../sim/course';
@@ -49,6 +50,8 @@ export interface GameMap {
   /** What it says below the name in the menu. */
   about: string;
   mood: Mood;
+  /** What plays there, or nothing. */
+  music: TrackName | null;
   lap: readonly Gate[];
   arena: Ring;
   /** Where its best lap is kept. */
@@ -60,11 +63,11 @@ export interface GameMap {
 /** The first one is where a new player starts. */
 export const MAPS: readonly GameMap[] = [
   {
-    id: 'peak', name: 'Training grounds', about: 'A grassy mountain top near sunset', mood: DAY, lap: PEAK_LAP, arena: PEAK_ARENA, best: 'kestrel.best.peak', build: buildPeak,
+    id: 'peak', name: 'Training grounds', about: 'A grassy mountain top near sunset', mood: DAY, music: 'expanses', lap: PEAK_LAP, arena: PEAK_ARENA, best: 'kestrel.best.peak', build: buildPeak,
     scenery: (kit) => new Grounds(kit),
   },
   {
-    id: 'citadel', name: 'Night citadel', about: 'Stone towers in the moonlight', mood: NIGHT, lap: LAP, arena: { ...ARENA, y: 0 }, best: 'kestrel.best', build: buildPlayground,
+    id: 'citadel', name: 'Night citadel', about: 'Stone towers in the moonlight', mood: NIGHT, music: null, lap: LAP, arena: { ...ARENA, y: 0 }, best: 'kestrel.best', build: buildPlayground,
     scenery({ level, world, renderer, far, env, skins }) {
       const citadel = new Citadel(level, world, far, env, skins);
       const around = new Surroundings(skins, env, far);
