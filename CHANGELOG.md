@@ -8,6 +8,11 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 10.70 (December 31, 2026, 10:34 PM)
+
+- "Optimize first" on the loading screen: loads everything before the game begins, to prevent stutters. After that it happens by itself
+- The same as an option in the settings, "Optimize before you play"
+
 ## 10.60 (December 31, 2026, 8:15 PM)
 
 - Music: the training grounds have a track now. It repeats, and waits while the game is paused
