@@ -261,7 +261,7 @@ describe('her body while she aims', () => {
       her.play(1, FPS, () => {
         look();
         const now = ['foot_l', 'foot_r'].map((b) => drawn(her, b, new Vector3(0, -0.06, 0.125)));
-        const { contact } = her.animator.aimBody;
+        const { contact } = her.animator.gait;
         if (last) for (const k of [0, 1]) if (contact[k]) slips.push(now[k].distanceTo(last[k]) * FPS);
         last = now;
       });

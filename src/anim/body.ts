@@ -33,6 +33,8 @@ export class BodyLayer {
   /** Speed of a landing that has yet to reach her knees, and of a jolt up or down that has yet to reach the rest of her. */
   private blow = 0;
   private jolt = 0;
+  /** Speed of a push against her front that has yet to go through her. */
+  private push = 0;
   private accelF = 0;
   private accelL = 0;
   private readonly sk: Skeleton;
@@ -43,7 +45,7 @@ export class BodyLayer {
 
   reset(): void {
     for (const s of [this.tiltX, this.tiltZ, this.lean, this.trailX, this.trailY, this.trailZ, this.look, this.bend]) s.set(0);
-    this.blow = this.jolt = 0;
+    this.blow = this.jolt = this.push = 0;
     this.accelF = this.accelL = 0;
   }
 
@@ -58,6 +60,12 @@ export class BodyLayer {
     // Peak travel of a critically damped spring that starts with speed v is v / (y e).
     const y = (2 * Math.LN2) / Math.max(C.land.kneeHalflife, 1e-3);
     this.blow += peak * y * Math.E;
+  }
+
+  /** Something throws her back at this speed (m/s), as a Bolt does that leaves her hand. Her chest and her free arm take it, and her knees give. */
+  shove(speed: number): void {
+    this.push += speed;
+    this.blow += speed * 0.12;
   }
 
   /**
@@ -95,7 +103,8 @@ export class BodyLayer {
     this.jolt -= this.jolt * soak;
     this.bend.v += this.blow * soak;
     this.blow -= this.blow * soak;
-    this.trailZ.v -= step.z;
+    this.trailZ.v -= step.z + this.push * soak;
+    this.push -= this.push * soak;
     this.trailX.updateBouncy(0, o.halflife, o.bounce, dt);
     this.trailY.updateBouncy(0, o.halflife, o.bounce, dt);
     this.trailZ.updateBouncy(0, o.halflife, o.bounce, dt);

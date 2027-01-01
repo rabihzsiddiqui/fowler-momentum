@@ -18,6 +18,12 @@ class Offset {
   }
 }
 
+/** The same constants for every joint of a switch that takes this long. */
+const decayOf = (halflife: number, dt: number) => {
+  const y = (2 * Math.LN2) / Math.max(halflife, 1e-3);
+  return { y, e: Math.exp(-y * dt) };
+};
+
 /**
  * Inertialization. A switch never crossfades two poses. The new pose plays at once
  * and the difference to what was on screen, with its velocity, is carried over and
@@ -101,8 +107,7 @@ export class Inertializer {
     if (dt <= 0) dt = 1e-4;
     const n = pose.pos.length;
     const rots = pose.allRot;
-    const y = (2 * 0.6931471805599453) / Math.max(this.halflife, 1e-3);
-    const e = Math.exp(-y * dt);
+    const { y, e } = decayOf(this.halflife, dt);
 
     if (this.settle) {
       // One frame later the speed of the new source is known, so take it out of the carried velocity.
@@ -151,6 +156,69 @@ export class Inertializer {
 
     this.shownBefore.copy(this.shown);
     this.shown.copy(pose);
+    this.shownDt = dt;
+    this.frames++;
+  }
+}
+
+/**
+ * The same for one limb that is placed after everything else has moved her body. What takes it over and what gives it back may be
+ * as far apart as they like: the limb goes on from where it was on screen, as fast as it was going.
+ */
+export class LimbBlend {
+  private readonly off: Offset[];
+  private readonly shown: Quaternion[];
+  private readonly shownBefore: Quaternion[];
+  private readonly sourceBefore: Quaternion[];
+  private shownDt = 1 / 60;
+  private frames = 0;
+  private pending = false;
+  private settle = false;
+  private halflife = 0.1;
+
+  constructor(private readonly bones: readonly number[]) {
+    this.off = bones.map(() => new Offset());
+    [this.shown, this.shownBefore, this.sourceBefore] = [0, 1, 2].map(() => bones.map(() => new Quaternion())) as [Quaternion[], Quaternion[], Quaternion[]];
+  }
+
+  /** Something else places the limb from the next `apply` on. */
+  transition(halflife: number): void {
+    this.halflife = halflife;
+    this.pending = true;
+  }
+
+  /** Forget everything, for teleports. */
+  reset(): void {
+    this.frames = 0;
+    this.pending = this.settle = false;
+    for (const o of this.off) {
+      o.x.set(0, 0, 0);
+      o.v.set(0, 0, 0);
+    }
+  }
+
+  apply(pose: Pose, dt: number): void {
+    if (dt <= 0) dt = 1e-4;
+    const { y, e } = decayOf(this.halflife, dt);
+    const start = this.pending && this.frames >= 2;
+    this.bones.forEach((i, n) => {
+      const now = pose.rot[i];
+      const { x, v } = this.off[n];
+      const [shown, before, source] = [this.shown[n], this.shownBefore[n], this.sourceBefore[n]];
+      // One picture after the switch the speed of the new source is known.
+      if (this.settle) v.addScaledVector(quatLog(_q.copy(source).invert().premultiply(now), _v), -1 / dt).clampLength(0, MAX_SPIN);
+      if (start) {
+        quatLog(_q.copy(now).invert().premultiply(shown), x);
+        quatLog(_q.copy(before).invert().premultiply(shown), v).multiplyScalar(1 / this.shownDt).clampLength(0, MAX_SPIN);
+      }
+      source.copy(now);
+      this.off[n].decay(y, e, dt);
+      now.premultiply(quatExp(x, _q));
+      before.copy(shown);
+      shown.copy(now);
+    });
+    this.settle = start;
+    this.pending = false;
     this.shownDt = dt;
     this.frames++;
   }

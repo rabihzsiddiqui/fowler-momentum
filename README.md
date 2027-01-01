@@ -94,10 +94,11 @@ Each drawn frame goes through these steps in `src/anim/animator.ts`:
 2. Inertialization, which absorbs every switch between clips
 3. Body layers: lean, counter swing, trailing limbs, knee bend
 4. Foot locking and leg IK
-5. Planted hands and feet for tricks, with the body moved until the arms reach
-6. Skirt: baked movement plus trailing, hanging, leg contact and solid geometry. It keeps the drawn cloth itself off her legs, steps and slopes, not only its bones
-7. Cape: real cloth (`src/anim/cape.ts`), sewn to her suit around the collar, that slides over her body, the skirt, the ground and walls
-8. Wings: on the second jump the cloth is drawn as two wings for a moment (`src/anim/wings.ts`, `src/anim/wingMesh.ts`)
+5. The arm that holds a bolt while she runs or jumps (`src/anim/bearing.ts`): its hand has a place of its own, the arm bends to reach it, and it leaves and rejoins the run by inertialization
+6. Planted hands and feet for tricks, with the body moved until the arms reach
+7. Skirt: baked movement plus trailing, hanging, leg contact and solid geometry. It keeps the drawn cloth itself off her legs, steps and slopes, not only its bones
+8. Cape: real cloth (`src/anim/cape.ts`), sewn to her suit around the collar, that slides over her body, the skirt, the ground and walls
+9. Wings: on the second jump the cloth is drawn as two wings for a moment (`src/anim/wings.ts`, `src/anim/wingMesh.ts`)
 
 Tricks have no baked clip. They are key poses in `src/anim/moves.ts`, written in body language (bend, turn, lean, lift, elbow) and mirrored for the other side. The simulation fixes the contact points when a trick starts, and hands and feet are pinned to them.
 
@@ -544,7 +545,7 @@ Rabih asked for an aim mode with the assets and effects of Peak Fowler: hold a b
 - **The same rules** (`src/sim/combat/aiming.ts`), with the numbers of Peak Fowler under `aim` in the panel. A press fires a quick bolt, up to nine a second. Held, it charges in 0.9 s and turns to gold 0.4 s later. The ember flies in an arc, bursts, and throws her when it bursts at her feet. The ray is there at once, one every 1.1 s.
 - **Differences.** Peak Fowler looks out of her eyes and here the camera is behind her shoulder, so a spell flies from her hand to what the crosshair is on. Her own ember throws her with 13 m/s where it was 11, because gravity is stronger here, and it never takes her last health. Aimed spells have no limit in the air.
 - **Moving.** She walks any way at 5.2 m/s and faces where the camera looks, and she can jump. A roll, a slide, a wall or a blow ends it, and she aims again afterwards if the button is still down. What she holds in her right hand stays there, see "Her left hand". With a lock the crosshair stays on the opponent, see below.
-- **Her body** (`src/anim/aim`) has the gestures of Peak Fowler: how she holds each spell, the throw, the recoil, the legs. It has the same skeleton facing the other way, so its poses run on a hidden copy and are turned round, with left and right swapped (`frame.ts`). How she stands is described under "Her left hand", and the hand with a bolt in it under "The bolt in her hand". Feet, cape, skirt and wings are the ones of this game.
+- **Her body** (`src/anim/aim`) has the gestures of Peak Fowler: how she holds each spell, the throw, the recoil, how she stands. It has the same skeleton facing the other way, so its poses run on a hidden copy and are turned round, with left and right swapped (`frame.ts`). How she stands is described under "Her left hand", and the hand with a bolt in it under "The bolt in her hand". When she moves, hips and legs are her baked runs in all four directions, see "Her run with a charge". Feet, cape, skirt and wings are the ones of this game.
 - **Her spells** (`src/render/aim`) are its shaders too: the light and flame in her hand, the charge she gathers, bolts, fireballs, the beam, splashes and the blast. In the first 3.5 m a shot moves from her drawn hand onto its true path.
 - **Crosshair** (`src/render/hud/reticle.ts`): one shape for each spell, and they turn into each other. The three lines of the ember show where it lands after 14, 17 and 20 m, worked out for this camera. It turns red on somebody, small blades mark a hit, red talons the last one.
 - **Sounds** follow Peak Fowler: gathering, the gold signal and its hum, the release, the landing. Quick bolts are silent on stone. The rumble has its own steps, see "Charging on the run".
@@ -580,9 +581,22 @@ Rabih asked for the bolt to charge while she runs around without aiming, and for
 - **Where it goes.** Like a quick cast: to her target, or else to whoever is ahead of her, or else straight on. Standing still, she turns to them.
 - **What keeps it.** A roll, a slide, a wall or a ledge needs that hand, so the charge waits, small in her palm, and goes on afterwards. One that is let go of there leaves as soon as the hand is free. A strike, a guard, another spell or a hit on her ends it.
 - **Into the aim and out of it.** LT while she charges raises her hand to aim with the charge in it. Letting go of LT first keeps it too.
-- **How she looks** (`bear` in `src/anim/fighter.ts`). The left arm and hand are the ones from the aim, with that shoulder ahead, on top of whatever her legs and hips do. The other arm swings on with what it holds. With the two knives the left one is gone until the hand is free. The chest goes along with the throw and takes its kick.
+- **How she looks.** The left arm and hand are the ones from the aim, on top of whatever the rest of her does, see below. With the two knives the left one is gone until the hand is free.
 - **Rumble** (`src/core/rumble.ts`). A blue charge heaves about a quarter softer than before. Past full it climbs, gold comes with a jolt and shakes on without a pause, two to four times as strong as blue at its fullest, with a quick flutter. The release starts with both motors at full power and dies away over half a second, which a controller gets in ten steps because it only knows on and off. A blue one has a smaller burst. Sliders: `chargeRumble`, `goldRumble` and `burstRumble` under `pad`.
 - Checked with a simulated controller, with the strength it was told at every moment. Not yet felt on a real one.
+
+### Her run with a charge
+
+Rabih asked for the run with a held charge to follow the rule for every animation here: the baked clips stay the base, and corrections, IK, warping and inertialization go on top. Measured next to her plain run it did not. Her legs ran, but the rest of her was held in the fighting stance, also for 2.5 s after the shot: the free hand swung 25 cm instead of 56, her chest turned 34° instead of 46°. The press replaced her whole upper body with a cast made for standing. And while she aimed, her steps were made in code.
+
+- **The run is the baked one,** at any speed and in any direction, with or without a charge. Hips and legs are the same with and without one. Her chest turns and the free arm swings as far as ever. What is added is small: the shoulder with the bolt a little ahead, a slight lean into a full charge, and the free arm a bit further out, so that a blade never crosses her face.
+- **The arm with the bolt** (`src/anim/bearing.ts`) comes after everything else that moves her. Its hand has a place that follows her shoulder slowly, so the light floats while her chest turns and bobs behind it. It is carried to her left, where the camera behind her sees it past the cape. For the throw the hand goes onto the line to whoever it is for.
+- **No jumps.** `LimbBlend` in `src/anim/inertialize.ts` is the inertialization of the whole body for a single limb. The arm leaves the run, pauses for a roll, comes back and rejoins the swing with the speed it has at that moment.
+- **The quick bolt on the run** that starts a charge is thrown by the arm alone. Standing still it keeps its full cast.
+- **The shot pushes her.** A charged bolt goes through the springs that carry her body, harder for gold, and her steps go on.
+- **While she aims** she runs on the same baked legs, ahead, sideways and backwards, and her spine turns her chest to where she aims. The phase of her steps carries over in both directions, so raising the hand no longer restarts them. The steps made in code are gone.
+- `tests/charge.test.ts` compares her with the plain run, at a run and a sprint, with each weapon: legs, free arm, chest, how calm the light is, and that the arm never jerks at the start, while it grows, at the shot, on the way back, in jumps, slides and in and out of the aim.
+- Sliders: `bear`.
 
 ### Targeting and the triggers
 

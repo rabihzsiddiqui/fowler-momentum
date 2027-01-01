@@ -9,15 +9,14 @@ import { follow, type Keys, kindle, LOB, lobArm, lobDrawn, lobKindled, lobPush }
 import { openHand, Palm } from './palm';
 import { burst, pain, RECOILED, wristOf } from './recoil';
 import { between, mix, Settling, type Stance } from './stance';
-import { type Footing, Steps } from './steps';
-import { HAND_POSES, STYLE, type Way } from './style';
+import { HAND_POSES, STYLE } from './style';
 import { type Arc, reach, swung } from './swing';
 
 /*
- * How she stands, runs, jumps and casts while she aims. Hands, casts, legs and leaps are those of the third person body in Peak
- * Fowler. The hand that holds a Bolt moves as it does there in first person, see `Palm`. How she holds herself is after Stellar Blade:
- * side on, the casting shoulder in front, and what she holds in her other hand low and behind. Feet are placed on the ground first and
- * the legs bend to reach them, so the body can crouch, lean and twist above them in any direction of travel.
+ * How she stands, jumps and casts while she aims. Hands, casts and leaps are those of the third person body in Peak Fowler. The hand
+ * that holds a Bolt moves as it does there in first person, see `Palm`. How she holds herself is after Stellar Blade: side on, the
+ * casting shoulder in front, and what she holds in her other hand low and behind. On the move her hips and legs are the ones of her
+ * baked runs, in step with everything else she does, and the rest of this goes on top, see `write`.
  *
  * Everything in here is told the way it is in Peak Fowler: she faces -z, right is +x, pitch is positive upwards, and she casts with
  * her right hand. `Frame` turns it round and swaps the sides, so in this game that is her left hand, and "right" in here means the
@@ -30,6 +29,8 @@ export interface Aimed {
   charge: number;
   over: number;
   grounded: boolean;
+  /** Where she is in her two steps, from 0 to 1, counted from the moment her real left foot lands. */
+  phase: number;
   /** Velocity in her own space: x to the side of the hand that casts, -z forward. */
   drift: THREE.Vector3;
   /** Where her hand has to point: up, and away from the side of the hand that casts. */
@@ -52,6 +53,8 @@ const frame = (along: THREE.Vector3, ahead: THREE.Vector3) => {
 };
 const AHEAD = new THREE.Vector3(0, 0, -1);
 const ACROSS = new THREE.Vector3(1, 0, 0);
+/** How far into two steps she is right over the first foot, as an angle. */
+const OVER_FOOT = 0.2 * Math.PI;
 /** How long before a foot lands its knee is furthest ahead, as a share of two steps. */
 const LEAD = 0.2;
 /** Seconds and the shape of a second jump: knees tucked up, arms thrown up, arms beaten down, legs kicked down, and how far the back arches. */
@@ -85,10 +88,8 @@ export class AimBody {
   readonly frame: Frame;
   /** Where magic gathers, on the bone of her left hand as this game has it: at her fingertip for Ray, before her palm for the others. */
   readonly focus = new THREE.Vector3();
-  /** Whether each foot is on the ground, her real left and right. */
-  readonly contact: [boolean, boolean] = [true, true];
   /** How much she runs rather than stands, from 0 to 1. */
-  moving = 0;
+  private moving = 0;
   /** Where the weapon in her other hand points, as this game has it: to her left, up, forward. */
   readonly blade = new THREE.Vector3(0, -1, 0);
   /** Her casting hand while it has a Bolt in it, and how much it has, from 0 to 1. */
@@ -124,9 +125,6 @@ export class AimBody {
   /** How much there is in her other hand, from 0 to 1, and how far she lags behind as she turns. */
   private armed = 0;
   private readonly lag = new Spring();
-  private readonly steps: Record<Way, Steps>;
-  /** How far she is through two steps, from the moment the right foot lands. */
-  private phase = 0;
   private way = new THREE.Vector2(0, -1);
   private face = 0;
   private backwards = false;
@@ -145,18 +143,13 @@ export class AimBody {
   private landed = true;
   private time = 0;
 
-  constructor(sk: Skeleton) {
+  constructor(private readonly sk: Skeleton) {
     this.frame = new Frame(sk);
     this.arms = [-1, 1].map((side) => ({ arm: new Arm(this.frame, side), pose: { swing: 0, splay: 0, twist: 0, elbow: 0 }, base: new THREE.Quaternion(), shoulder: [0, 0] }));
-    const start = (name: string) => this.frame.rest.get(name)!.start;
-    const hip = start('thigh_r'), knee = start('calf_r'), ankle = start('foot_r');
-    const leg = { hip: hip.y - ankle.y - SINK, thigh: hip.distanceTo(knee), shin: knee.distanceTo(ankle) };
-    const { run, strafe, back } = STYLE.gaits;
-    this.steps = { run: new Steps(run, leg), strafe: new Steps(strafe, leg), back: new Steps(back, leg, true) };
   }
 
-  /** She raises her hand. `phase` is where she is in her steps, from the moment her real left foot lands. */
-  begin({ grounded, drift, armed, charge }: Aimed, phase: number): void {
+  /** She raises her hand. */
+  begin({ grounded, drift, armed, charge }: Aimed): void {
     this.raised = 0.35;
     this.sinceCast = 9;
     this.thrown = this.jumped = Infinity;
@@ -168,7 +161,6 @@ export class AimBody {
     this.stand.set({ ...STYLE.enter, left: armed ? STYLE.carry.enter : STYLE.enter.left });
     this.lag.set(0);
     Object.assign(this.hand, HAND_POSES.run);
-    this.phase = phase;
     const pace = Math.hypot(drift.x, drift.z);
     this.moving = Math.min(1, pace / 6);
     if (pace > 0.5) this.way.set(drift.x / pace, drift.z / pace);
@@ -231,15 +223,18 @@ export class AimBody {
 
   /**
    * The arm that holds a Bolt she charges without aiming, while the rest of her runs or jumps. `chest` is how her chest is turned in the
-   * pose she has, seen from the way she faces, and `aside` and `rise` where the Bolt goes. Writes that arm, for `palm` as it is now.
+   * pose she has, seen from the way she faces, and `aside` and `rise` where the Bolt goes. `away` moves the hand from where it is when she
+   * aims, as this game has it. Writes that arm, for `palm` as it is now.
    */
-  lend(chest: THREE.Quaternion, aside: number, rise: number, out: Pose): void {
+  lend(chest: THREE.Quaternion, aside: number, rise: number, away: THREE.Vector3, out: Pose): void {
     const { palm } = this, { arm, pose, base, shoulder } = this.arms[1]!, { ahead, drawn, struck, up } = STYLE.reaches;
-    base.set(-chest.x, -chest.y, chest.z, chest.w).invert().multiply(turn(0, -aside)).multiply(turn(rise));
+    const aim = turn(0, -aside).multiply(turn(rise));
+    base.set(-chest.x, -chest.y, chest.z, chest.w).invert().multiply(aim);
     shoulder[0] = lerp(lerp(ahead, drawn, palm.opened), struck, clamp(palm.flick.arm.ahead / REACH, 0, 1));
     shoulder[1] = up;
     arm.pose(pose, this.hand, base, shoulder);
-    arm.reach(palm, base, shoulder, 1);
+    const wrist = new THREE.Vector3(away.x, away.y, -away.z).applyQuaternion(aim.invert()).add(palm.wrist);
+    arm.reach({ wrist, along: palm.along, turned: palm.turned, fingers: palm.fingers }, base, shoulder, 1);
     this.frame.write(out);
   }
 
@@ -274,7 +269,7 @@ export class AimBody {
 
   /** Poses all of her. */
   update(p: Aimed, dt: number): void {
-    const { drift, pitch } = p;
+    const { drift, pitch, phase } = p;
     const time = (this.time += dt);
     const style = STYLE;
     const near = (rate: number) => 1 - Math.exp(-dt * rate);
@@ -314,13 +309,11 @@ export class AimBody {
     this.face += (heading * this.moving - this.face) * near(11);
     if (!p.grounded && this.landed) {
       this.landed = false;
-      this.drive = this.lead = this.moving > 0.5 && this.stepAt(this.phase) < 0 ? -1 : 1;
+      this.drive = this.lead = this.moving > 0.5 && this.stepAt(phase) < 0 ? -1 : 1;
       this.falling = 0;
     } else if (p.grounded && !this.landed) {
       this.landed = true;
       this.squash = 0.13;
-      // Out of a leap she runs on from the leg that was ahead.
-      if (this.moving > 0.5) this.phase = this.drive > 0 ? 0.94 : 0.44;
     }
     this.lead += (this.drive - this.lead) * near(16);
     // On the ground she stays the way she came down.
@@ -334,26 +327,21 @@ export class AimBody {
     const { moving, face, air, raised } = this;
     const running = moving * (1 - air), still = 1 - moving;
 
-    // Which of the three ways to move her steps are made of.
+    // How much of it goes ahead, to a side and backwards.
     const toSide = pace > 0.5 ? (drift.x / pace) ** 2 : this.aside;
     this.aside += (toSide - this.aside) * near(14);
     const back = 1 - (forwards + 1) / 2, aside = (1 - back) * this.aside, ahead = 1 - back - aside;
-    const shares: [Steps, number][] = [[this.steps.run, ahead], [this.steps.strafe, aside], [this.steps.back, back]];
-    const blend = (value: (steps: Steps) => number) => shares.reduce((sum, [steps, share]) => sum + value(steps) * share, 0);
     // Only a run ahead swings both arms freely. Going sideways or backwards they stay ready to cast at the opponent.
     const free = ahead + aside * 0.35 + back * 0.15, sprint = moving * free, ready = 1 - sprint;
     this.sprinting = sprint;
 
-    // ---- Her steps ----
-    // Slower movement takes shorter steps, so that a foot on the ground still stays where it is.
-    const cycle = blend((s) => s.gait.cycle), contact = blend((s) => s.contact);
-    if (p.grounded) this.phase = (this.phase + (pace * dt) / (cycle * Math.max(0.4, moving))) % 1;
-    const beat = this.phase * Math.PI * 2, middleOfStep = contact * Math.PI;
+    // ---- What her steps do to the rest of her ----
+    const beat = phase * Math.PI * 2;
     // The knee is furthest ahead well before its foot lands. The arms and shoulders turn with it, not with the landing.
     // The hips turn to bring that leg forwards, and the chest turns the other way, to bring the opposite arm forwards.
     // In a leap they stay as far apart as they get, and come together again on the way down.
     const { falling } = this;
-    const knees = lerp(this.stepAt(this.phase), this.lead * lerp(1.2, 0.5, falling), air) * forwards, passing = this.stepAt(this.phase + 0.25) * forwards * (1 - air);
+    const knees = lerp(this.stepAt(phase), this.lead * lerp(1.2, 0.5, falling), air) * forwards, passing = this.stepAt(phase + 0.25) * forwards * (1 - air);
     const step = knees * moving;
     /** An arm that swings with the legs, or only part of the way. The left one goes with the right knee. */
     const swinging = (arms: Arc, side: number, much = 1) => swung(arms, -side * knees * much, -side * passing * much);
@@ -398,12 +386,10 @@ export class AimBody {
     const onward = Math.max(0, -way.y) * into;
     const hips = lerp(body[0], face * lerp(0.6, 0.36, aside), moving) + step * 0.2;
     const chest = lerp(body[1], body[1] * 0.75 + face * 0.18, moving) - step * 0.26 * (1 - raised * 0.6);
-    const pelvis = turn(-lean * 0.35 - onward * 0.5, hips, -way.x * into * 0.35 + Math.cos(beat - middleOfStep) * style.run.roll * running + shift * 0.03 * still);
-    const upper = turn(-lean - onward + breath * 0.012, chest, -way.x * into * 0.5 - Math.cos(beat - middleOfStep) * style.run.roll * 0.6 * running);
-    const sink = lerp(body[3], SINK + blend((s) => s.gait.low ?? 0), moving) + this.squash + breath * style.restless.bob * still;
-    // The body is lowest over a foot on the ground, and highest in the air between steps.
-    const bounce = -Math.cos((beat - middleOfStep) * 2) * style.run.bounce * running;
-    const middle = rest('pelvis').clone().add(new THREE.Vector3(shift * style.restless.sway * still, -sink * (1 - air * 0.6) + bounce, (lean * 0.12 - lunge * 0.13 - clamp(this.strike, 0, 1) * 0.035 + this.braced * effort.brace * 0.8) * still));
+    const pelvis = turn(-lean * 0.35 - onward * 0.5, hips, -way.x * into * 0.35 + shift * 0.03 * still);
+    const upper = turn(-lean - onward + breath * 0.012, chest, -way.x * into * 0.5 - Math.cos(beat - OVER_FOOT) * style.run.roll * 0.6 * running);
+    const sink = lerp(body[3], SINK, moving) + this.squash + breath * style.restless.bob * still;
+    const middle = rest('pelvis').clone().add(new THREE.Vector3(shift * style.restless.sway * still, -sink * (1 - air * 0.6), (lean * 0.12 - lunge * 0.13 - clamp(this.strike, 0, 1) * 0.035 + this.braced * effort.brace * 0.8) * still));
     bone('pelvis').position.copy(middle);
     bone('pelvis').quaternion.copy(pelvis);
     const third = new THREE.Quaternion().slerp(pelvis.clone().invert().multiply(upper), 1 / 3);
@@ -416,7 +402,7 @@ export class AimBody {
     bone('neck_01').quaternion.copy(neck);
     bone('head').quaternion.copy(neck.invert().multiply(look));
 
-    // ---- Legs ----
+    // ---- Legs, standing and in the air ----
     const { feet, run } = style;
     const hipBack = rest('thigh_r').z - rest('pelvis').z;
     for (const side of [-1, 1]) {
@@ -428,14 +414,8 @@ export class AimBody {
       at.y += Math.sin(feet.heel) * HEEL * behind;
       if (side < 0) at.add(new THREE.Vector3(-0.3, Math.sin(this.braced * Math.PI) * 0.35, 1).multiplyScalar(this.braced * effort.brace));
 
-      const foot: Footing = { along: 0, up: 0, tilt: 0 }, turnOf = this.phase + (side > 0 ? 0 : 0.5);
-      for (const [steps, share] of shares) if (share > 0.001) steps.add(turnOf, share, foot);
       const beside = facing(face).cross(new THREE.Vector3(0, 1, 0)).multiplyScalar(side * run.narrow);
-      const stepping = new THREE.Vector3(middle.x + beside.x + way.x * foot.along * forwards, ankle.y + foot.up, middle.z + hipBack + beside.z + way.y * foot.along * forwards);
-      at.lerp(stepping, moving);
       toes = lerp(toes, face * lerp(0.75, 0.5, aside), moving);
-      tilt = lerp(tilt, foot.tilt, moving);
-      this.contact[side > 0 ? 0 : 1] = p.grounded && (moving < 0.12 || turnOf % 1 < contact);
 
       // In the air one knee drives up while the other leg trails, and both reach down to land.
       const first = 0.5 + (side * this.lead) / 2;
@@ -505,9 +485,21 @@ export class AimBody {
     this.blade.applyAxisAngle(ACROSS, -(this.arms[0]!.pose.swing - lerp(carry.ready[0], carry.run.past[0], moving)) * 0.6).normalize();
   }
 
-  /** Puts all of it into a pose of this game. */
-  write(out: Pose): void {
+  /**
+   * Puts all of it into a pose of this game. With `legs`, hips and legs are taken from there, as her baked runs have them, and her back
+   * bends so that her chest still faces where it did. Nothing above it notices.
+   */
+  write(out: Pose, legs: Pose | null): void {
     this.frame.write(out);
+    if (!legs) return;
+    const { b } = this.sk, spine = [b.spine_01, b.spine_02, b.spine_03];
+    const chest = spine.reduce((q, i) => q.multiply(out.rot[i]), out.rot[b.pelvis].clone());
+    for (const i of [b.pelvis, b.thigh_l, b.calf_l, b.foot_l, b.thigh_r, b.calf_r, b.foot_r]) {
+      out.rot[i].copy(legs.rot[i]);
+      out.pos[i].copy(legs.pos[i]);
+    }
+    const third = new THREE.Quaternion().slerp(out.rot[b.pelvis].clone().invert().multiply(chest), 1 / 3);
+    for (const i of spine) out.rot[i].copy(third);
   }
 
   /** Each spell has its own gesture. */

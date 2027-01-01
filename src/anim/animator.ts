@@ -11,7 +11,8 @@ import { type TrickKind, hipsOver } from '../sim/trick';
 import type { View } from '../sim/view';
 import { Airborne } from './airborne';
 import { AimBody, type Aimed } from './aim/aimBody';
-import { forceOf } from './aim/flick';
+import { forceOf, releaseOf } from './aim/flick';
+import { Bearing } from './bearing';
 import { BodyLayer, add } from './body';
 import { Cape } from './cape';
 import { Climb } from './climb';
@@ -44,6 +45,8 @@ type Source = 'run' | 'wind' | 'air' | 'settle' | 'trick' | 'hang' | 'slide' | '
 const DEEP = [23, 30] as const;
 /** Where a jump says what she looks at. */
 const LEAPING: ReadonlySet<string> = new Set(['wind', 'air', 'settle']);
+/** Where an arm is free to hold a Bolt. */
+const BEARING: ReadonlySet<Source> = new Set<Source>(['run', 'wind', 'air', 'settle']);
 /** States with a pose source of their own in the fight. */
 const FIGHT: ReadonlySet<string> = new Set(['strike', 'rush', 'dodge', 'dive', 'hurt', 'down', 'rise']);
 
@@ -103,8 +106,15 @@ export class Animator {
   readonly fighter: Fighter;
   /** All of her while she aims. */
   readonly aimBody: AimBody;
+  /** The arm with a Bolt in it while she doesn't. */
+  readonly bearing: Bearing;
+  /** A charged Bolt throws her back in so many seconds, this hard (m/s). */
+  private readonly recoil = { wait: 0, speed: 0 };
+  private golden = false;
+  /** She aims with her feet on the ground. */
+  private treads = true;
   private readonly stride: Stride = { run: 0, phase: 0, turning: 0 };
-  private readonly aimed: Aimed = { spell: 'bolt', charge: 0, over: 0, grounded: true, drift: new Vector3(), pitch: 0, aside: 0, turning: 0, armed: false };
+  private readonly aimed: Aimed = { spell: 'bolt', charge: 0, over: 0, grounded: true, phase: 0, drift: new Vector3(), pitch: 0, aside: 0, turning: 0, armed: false };
   readonly ragdoll: Ragdoll;
   /** Lying on her front rather than on her back. */
   private prone = false;
@@ -188,6 +198,7 @@ export class Animator {
     this.holds = new RollHolds(this.sk, this.poser, this.plants, this.scratchB);
     this.ragdoll = new Ragdoll(this.sk);
     this.aimBody = new AimBody(this.sk);
+    this.bearing = new Bearing(this.sk, this.aimBody);
     const model = new ModelSpace(this.sk);
     const pose = new Pose(this.sk);
     const strike = (keys: Float32Array) => {
@@ -244,6 +255,7 @@ export class Animator {
     if (c.fight.aiming.on && (e.type === 'jump' || e.type === 'land')) {
       if (e.type === 'jump' && (e.wings || e.wall)) this.aimBody.leap();
       if (e.type === 'jump' && e.wings) this.wings.flap();
+      if (e.type === 'land' && c.speed > 1.5) this.gait.stepInto(this.ankles[1].z > this.ankles[0].z ? 1 : 0);
       if (this.source === 'aim') return;
     }
     switch (e.type) {
@@ -366,12 +378,16 @@ export class Animator {
         if (!e.on || this.source === 'aim') break;
         this.fighter.drop();
         this.point(c, view, 0);
-        // Her steps in there are counted from the moment the left foot lands, and the runs here from the middle of its step.
-        this.aimBody.begin(this.aimed, (this.gait.phase + 0.1) % 1);
+        this.aimBody.begin(this.aimed);
         break;
       case 'fire':
         if (e.aimed) this.aimBody.cast(e.spell, e.charge, forceOf(e.charge, e.gold));
-        else if (e.charge > 0) this.fighter.loose(e.charge, forceOf(e.charge, e.gold));
+        else if (e.charge > 0) {
+          const force = forceOf(e.charge, e.gold);
+          this.fighter.loose(e.charge, force);
+          this.recoil.wait = releaseOf(force);
+          this.recoil.speed = force === 'gold' ? C.bear.goldKick : C.bear.kick * e.charge;
+        }
         break;
       case 'respawn':
         this.reset(c);
@@ -421,6 +437,8 @@ export class Animator {
     this.soar.stop();
     this.plants.clear();
     this.fighter.reset();
+    this.bearing.reset();
+    this.recoil.speed = 0;
     this.ragdoll.stop();
     this.surface.copy(UP);
     this.wallRun.stop();
@@ -506,9 +524,16 @@ export class Animator {
       if (wall) this.wallRun.write(this.pose, this.poser, view);
       else this.getUp(dt);
     } else if (this.source === 'aim') {
+      // Standing and in the air all of her is her aim. On the move she runs as ever from the hips down.
+      if (grounded !== this.treads) this.blend.transition(grounded ? C.blend.land : C.blend.jump);
+      this.treads = grounded;
       this.gait.evaluate(this.pose);
       this.aimBody.update(this.point(c, view, dt), dt);
-      this.aimBody.write(this.pose);
+      if (grounded && this.gait.run > 0.001) {
+        this.aimBody.write(this.scratchB.copy(this.pose), null);
+        this.gait.evaluate(this.scratch, this.scratchB);
+        this.aimBody.write(this.pose, this.scratch);
+      } else this.aimBody.write(this.pose, null);
       this.fighter.carry(this.aimBody.blade, this.pose);
       this.strain(c.fight.aiming.charge);
     } else if (this.source === 'strike') {
@@ -551,7 +576,7 @@ export class Animator {
       const foot = k === 0 ? b.foot_l : b.foot_r;
       this.ankles[k].copy(this.model.pos[foot]);
       this.soles[k].copy(this.model.rot[foot]);
-      if (this.source === 'run') {
+      if (this.source === 'run' || (this.source === 'aim' && grounded)) {
         this.warpWeight = Math.min(1, this.warpWeight + dt / 0.12);
         this.warp[k].copy(this.ankles[k]);
         this.gait.warp(this.warp[k], k);
@@ -579,6 +604,7 @@ export class Animator {
     const aims = this.source === 'aim';
     const crouch = c.state === 'squat' ? C.blend.crouch * (aims ? 0.6 : 1 - C.jump.flow) : c.state === 'ground' && c.low === 'wait' ? C.blend.crouch : 0;
     const jumping = this.leap.on && this.source === 'air';
+    this.jolts(c, dt);
     this.body.drive(dt, localStep, view.speed, forward, yawRate, grounded ? c.grade() : 0, grounded, crouch, planted || aims, jumping);
     // With somebody or something else to look at, she doesn't look where she is going.
     const { fight, intent } = c;
@@ -612,11 +638,11 @@ export class Animator {
         stance: this.yawTurn,
         ankles: this.ankles,
         soles: this.soles,
-        contact: this.source === 'run' ? this.gait.contact : aims ? this.aimBody.contact : this.source === 'wind' ? this.leap.pushing : planted ? this.stands : BOTH,
+        contact: this.source === 'run' || aims ? this.gait.contact : this.source === 'wind' ? this.leap.pushing : planted ? this.stands : BOTH,
         grounded: standing,
-        standing: this.source === 'hurt' || this.source === 'settle' || (this.source === 'run' && this.gait.run < 0.3) || (aims && this.aimBody.moving < 0.12),
+        standing: this.source === 'hurt' || this.source === 'settle' || ((this.source === 'run' || aims) && this.gait.run < 0.3),
         velocity: view.vel,
-        stride: aims ? this.aimBody.moving : this.source === 'run' || this.source === 'wind' ? this.gait.run : 0,
+        stride: aims || this.source === 'run' || this.source === 'wind' ? this.gait.run : 0,
         toes: planted,
       },
       world,
@@ -624,6 +650,7 @@ export class Animator {
     );
     this.offWall = this.source === 'wall' ? 0 : this.offWall + dt;
     this.stepOnWall(dt);
+    this.bear(dt);
     this.sinceTrick = this.source === 'trick' ? 0 : this.sinceTrick + dt;
     if (c.trick && this.sinceTrick < 0.4) this.plants.clearLegs(this.pose, this.model, this.position, this.rotation, c.trick.over);
     this.plants.solve(this.pose, this.model, this.position, this.rotation, dt, world);
@@ -684,6 +711,27 @@ export class Animator {
     });
   }
 
+  /** The force of a Bolt that she doesn't aim, when it leaves her hand and, much less, when it turns to gold in there. */
+  private jolts(c: Character, dt: number): void {
+    const { recoil } = this;
+    if (recoil.speed > 0 && (recoil.wait -= dt) <= 0) {
+      this.body.shove(recoil.speed);
+      recoil.speed = 0;
+    }
+    const golden = c.fight.aiming.carries && c.fight.aiming.over >= 1;
+    if (golden && !this.golden && this.fighter.bears) this.body.shove(C.bear.goldKick * 0.3);
+    this.golden = golden;
+  }
+
+  /** The arm with a Bolt in it, after everything else has moved her. */
+  private bear(dt: number): void {
+    const { fighter } = this;
+    const borne = fighter.borne(this.source === 'run' ? this.gait.run : 1);
+    borne.hurry = !BEARING.has(this.source);
+    borne.on = fighter.bears && !borne.hurry;
+    this.bearing.update(this.pose, this.model, _q.copy(this.yawTurn).invert().multiply(this.rotation), borne, dt);
+  }
+
   /** What she aims at, told the way `AimBody` has it, with left and right swapped. Her hand points there, and with `dt` it gets there softly. */
   private point(c: Character, view: View, dt: number): Aimed {
     const { aimed } = this;
@@ -692,6 +740,8 @@ export class Animator {
     aimed.charge = aiming.charge;
     aimed.over = aiming.over;
     aimed.grounded = c.ground.on;
+    // The runs are counted from the middle of the step that is the left foot's.
+    aimed.phase = (this.gait.phase + 0.1) % 1;
     const s = Math.sin(view.yaw);
     const k = Math.cos(view.yaw);
     aimed.drift.set(view.vel.x * k - view.vel.z * s, view.vel.y, -(view.vel.x * s + view.vel.z * k));
@@ -721,7 +771,10 @@ export class Animator {
     const { state } = c;
     // An ember that is already on its way round is thrown to the end.
     if (UPRIGHT.has(state) && (c.fight.aiming.on || (this.source === 'aim' && this.aimBody.lobbing))) {
-      if (this.source !== 'aim') this.use('aim', C.blend.aim);
+      if (this.source === 'aim') return;
+      if (!BEARING.has(this.source) && c.speed > 1.5) this.gait.stepInto(this.ankles[1].z > this.ankles[0].z ? 1 : 0);
+      this.treads = c.ground.on;
+      this.use('aim', C.blend.aim);
       return;
     }
     // Guard, charge and both styles stand differently, and none of them may pop in.
@@ -775,8 +828,8 @@ export class Animator {
       const front = this.source === 'slide' || (this.source === 'trick' && (c.trick?.kind === 'vault' || c.trick?.kind === 'kong')) ? 1 : 0;
       const cut = this.source === 'strike' && this.lastStrike?.rush ? strikePose(this.lastStrike).into : undefined;
       if (cut !== undefined) this.gait.stepInto((this.fighter.side === 1 ? cut : 1 - cut) as 0 | 1);
-      else if (this.source === 'aim' && c.speed > 1.5) this.gait.stepInto(this.ankles[1].z > this.ankles[0].z ? 1 : 0);
-      else if (c.speed > 1.5) this.gait.stepInto((this.side === 1 ? front : 1 - front) as 0 | 1);
+      // Out of her aim she runs on in the same step.
+      else if (c.speed > 1.5 && this.source !== 'aim') this.gait.stepInto((this.side === 1 ? front : 1 - front) as 0 | 1);
       this.use('run', low || (this.source === 'aim' ? C.blend.aimOut : FIGHT.has(this.source) ? C.blend.strikeOut : C.blend.trickOut));
     }
   }
