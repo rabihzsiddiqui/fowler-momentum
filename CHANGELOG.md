@@ -8,6 +8,11 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 10.60 (December 31, 2026, 8:15 PM)
+
+- Music: the training grounds have a track now. It repeats, and waits while the game is paused
+- A Music slider in the pause menu
+
 ## 10.50 (December 31, 2026, 5:38 PM)
 
 - Attacks follow the same rule as the rolls: what stands on the ground stays there, and the baked run carries her in and out
