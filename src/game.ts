@@ -17,7 +17,7 @@ import { buildGreybox } from './level/greybox';
 import { type GameMap, MAPS, type Scenery, chosenMap, discard, rememberMap } from './level/maps';
 import { fillSolid } from './level/solid';
 import type { Skins } from './level/textures';
-import { coverAgain, drawn, pressEnter, showLoading, uncover } from './loading';
+import { coverAgain, drawn, showLoading, steer, uncover } from './loading';
 import { Menu } from './menu/menu';
 import { CollisionWorld } from './physics/world';
 import { FollowCamera, lineTo } from './render/camera';
@@ -71,8 +71,10 @@ export class Game {
   private scenery!: Scenery;
   /** Pictures that both maps use. */
   private readonly kept: ReadonlySet<Texture>;
-  /** The map is changing. */
+  /** The loading screen is back, for another map or to optimize. */
   private travelling = false;
+  /** What everything was last made ready for, see `optimize`. */
+  private ready = '';
   private readonly menu: Menu;
   /** Seconds in which the camera goes on moving behind the menu, because a slider changed where it belongs. */
   private framing = 0;
@@ -236,6 +238,7 @@ export class Game {
 
   resume(): void {
     if (this.travelling) return;
+    if (C.look.optimize && this.ready !== this.needs) return void this.optimizeFirst();
     const { input } = this;
     this.menu.hide();
     document.documentElement.classList.remove('paused');
@@ -258,6 +261,44 @@ export class Game {
     this.stage.remeasure();
   }
 
+  /** The map, and the settings that need other shaders. */
+  private get needs(): string {
+    return [this.map.id, C.look.shadows > 0, C.look.smooth].join();
+  }
+
+  /**
+   * Loads everything that would otherwise wait until it is first needed, and hold up the picture in the middle of a run or a fight: shaders,
+   * shapes, pictures and sounds. For this the loading screen has to be there. `from` is how far its wing is filled already.
+   */
+  async optimize(from = 0): Promise<void> {
+    const step = (share: number) => {
+      showLoading(from + (1 - from) * share, 'Optimizing');
+      return drawn();
+    };
+    try {
+      await step(0.1);
+      await this.stage.rehearse(this.follow.camera, (share) => step(0.1 + 0.7 * share));
+      // A sound that does not arrive should not keep anybody waiting.
+      await Promise.race([this.sound.ready(), new Promise((late) => setTimeout(late, PATIENCE))]);
+    } catch (error) {
+      // The game plays fine without it.
+      console.warn(error);
+    }
+    await step(1);
+    await this.settled();
+    this.ready = this.needs;
+  }
+
+  /** The player turned it on in the menu, or changed something that needs it again. */
+  private async optimizeFirst(): Promise<void> {
+    this.travelling = true;
+    await coverAgain('Optimizing');
+    await this.optimize(0.15);
+    this.travelling = false;
+    uncover();
+    this.resume();
+  }
+
   /** Goes to another map. It is built on the spot, which takes a moment. */
   async travel(map: GameMap): Promise<void> {
     if (map === this.map || this.travelling) return;
@@ -269,7 +310,8 @@ export class Game {
     showLoading(0.8, `To the ${map.name}`);
     await drawn();
     await this.settled();
-    showLoading(1, `To the ${map.name}`);
+    if (C.look.optimize) await this.optimize(0.8);
+    else showLoading(1, `To the ${map.name}`);
     this.travelling = false;
     uncover();
     if (playing) this.resume();
@@ -280,6 +322,7 @@ export class Game {
     discard(this.scenery.object, this.kept);
     if (this.greybox) discard(this.greybox, this.kept);
     this.greybox = null;
+    this.ready = '';
     this.map = map;
     rememberMap(map);
     this.lay();
@@ -420,7 +463,7 @@ export class Game {
     if (this.loop.paused) {
       this.input.idle(raw);
       if (this.menu.active) this.menu.update(this.input.device, raw);
-      else if (this.input.pad.pressed) pressEnter();
+      else steer(this.input.pad, raw);
     } else if (!this.driver) this.input.sample(player.intent, real);
     // She aims from the picture that the player sees.
     const { camera } = this.follow;

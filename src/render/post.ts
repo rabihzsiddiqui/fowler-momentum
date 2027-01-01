@@ -2,6 +2,7 @@ import {
   DepthTexture, HalfFloatType, LinearFilter, type Object3D, type PerspectiveCamera, type Scene, ShaderMaterial, Vector2, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { bringOut } from './rehearse';
 import { HOT, type Shimmer } from './shimmer';
 
 const VERTEX = 'varying vec2 p; void main() { p = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -84,6 +85,31 @@ export class Post {
     renderer.setRenderTarget(this.scene);
     renderer.compile(object, camera, scene);
     renderer.setRenderTarget(null);
+  }
+
+  /** Builds all shaders of a scene. The page goes on meanwhile where the browser can do that. */
+  compile(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): Promise<unknown> {
+    renderer.setRenderTarget(this.scene);
+    const built = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    return built;
+  }
+
+  /** Draws everything there is once, into a corner that nobody sees, and waits until the graphics card is done with it. */
+  rehearse(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void {
+    const putBack = bringOut(scene);
+    const { viewport, width, height } = this.scene;
+    viewport.set(0, 0, 4, 4);
+    try {
+      renderer.setRenderTarget(this.scene);
+      renderer.render(scene, camera);
+    } finally {
+      viewport.set(0, 0, width, height);
+      renderer.setRenderTarget(null);
+      putBack();
+    }
+    const gl = renderer.getContext();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   }
 
   /** Edges without steps cost memory and time on a weak graphics card. */

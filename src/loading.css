@@ -87,15 +87,27 @@
 #loading .fresh {
   animation: tip-in 0.5s ease-out;
 }
-/* The button keeps its place while it is out of sight, so that nothing jumps when it appears. */
+/* The buttons keep their place while they are out of sight, so that nothing jumps when they appear. */
 #loading .actions {
+  align-items: center;
   justify-content: center;
   margin-top: 20px;
   transition: opacity 0.4s;
 }
-#loading:not(.ready) .actions {
+#loading .note {
+  margin-top: 12px;
+  font-size: 0.85em;
+  color: #cbb284;
+  transition: opacity 0.4s;
+}
+#loading:not(.ready) :is(.actions, .note),
+#loading.ready:not(.optional) .note {
   opacity: 0;
   visibility: hidden;
+}
+/* Once everything is loaded there is nothing left to offer. */
+#loading.ready:not(.optional) .optimize {
+  display: none;
 }
 #loading.failed .ring {
   animation: none;
@@ -138,6 +150,11 @@
   }
   #loading .actions {
     margin-top: 12px;
+  }
+  /* Here everything starts at the left, and would move over without its width. */
+  #loading.ready:not(.optional) .optimize {
+    display: block;
+    visibility: hidden;
   }
 }
 
