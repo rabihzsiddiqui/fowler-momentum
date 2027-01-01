@@ -65,6 +65,8 @@ Sound starts with the Enter button on the loading screen, because browsers do no
 | `src/core/bindings.ts` | Which key or button does what: the defaults, what players change, and what can't be used |
 | `src/menu` | The pause menu. What the graphics page sets is in `graphics.ts`, the screen for keys and buttons is `remap.ts`, moving around with a controller is `navigator.ts` |
 | `src/loading.ts` | The loading screen and its tips |
+| `src/offline` | Keeps the game on the device. `worker.js` runs next to the page, `tools/offline.ts` adds the list of files to it at every build |
+| `public` | The app's manifest and icons, copied into the build as they are |
 | `src/tuning.ts` | Keeps changed values in this browser, for the menu and the tuning panel |
 | `src/sim` | Movement state machine and physics. No rendering in here |
 | `src/sim/combat` | Strikes, spells, aiming, opponents and who hits whom |
@@ -715,3 +717,17 @@ Rabih asked for phone controls that fit the way she casts now: a button to aim, 
 - The buttons are laid out for the height between notch and home bar, and the size slider stops where they would run into the weapons.
 - New sliders under `touch`: `open` and `flick`.
 - The rules are in `tests/touch.test.ts`. Pressed in a browser with simulated fingers, on pages from 640 to 1180 pixels wide, sideways and upright. Not yet tried on a real phone.
+
+### Installable as an app
+
+Rabih asked for PWA support. The game can be installed from its own site, and after the first visit it starts without a connection.
+
+- **Installing.** Chrome and Edge offer it in the address bar or their menu. On an iPhone or iPad it is Share, then Add to Home Screen. The app opens without the browser around it, on Android in full screen and sideways. `public/manifest.webmanifest` says all this, and the icon is the wing from the loading screen.
+- **Offline** (`src/offline/worker.js`). Once the game is loaded, the browser keeps all of its files, about 23 MB. They come out of its cache, so the first visit downloads nothing twice. Every later start reads them from the device.
+- **Updates.** With a connection the newest version opens at once. The files it changed are kept for the next start, the others are carried over. When the connection takes longer than 3 seconds, the kept version opens.
+- **A new version waits** until every window of the old one is closed, so a game that is running never loses its files.
+- A new file needs nothing extra: whatever the build puts into `assets` is kept (`tools/offline.ts`).
+- The page on claude.ai shows the game inside a frame, where it can't be installed. There all of this stays off.
+- `npm run dev` has none of it. To try it: `npm run build`, then `npm run preview`.
+- On an iPhone the installed app has its own storage, so best times and settings from Safari don't come along.
+- `tests/offline.test.ts` covers keeping, updating and starting offline. In Chromium: no complaints about installing, a start and a run with the server gone, and an update that downloaded only the page and the code. Not yet tried on a real phone.

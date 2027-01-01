@@ -8,6 +8,12 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 10.80 (December 31, 2026, 11:10 PM)
+
+- The game can be installed as an app from its site, on a computer, a phone or a tablet, with an icon of its own
+- After the first visit it also starts without a connection
+- With a connection it always opens in the newest version, and only downloads what has changed
+
 ## 10.70 (December 31, 2026, 10:34 PM)
 
 - "Optimize first" on the loading screen: loads everything before the game begins, to prevent stutters. After that it happens by itself
