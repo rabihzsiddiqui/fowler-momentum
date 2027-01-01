@@ -65,6 +65,8 @@ Sound starts with the Enter button on the loading screen, because browsers do no
 | `src/core/bindings.ts` | Which key or button does what: the defaults, what players change, and what can't be used |
 | `src/menu` | The pause menu. What the graphics page sets is in `graphics.ts`, the screen for keys and buttons is `remap.ts`, moving around with a controller is `navigator.ts` |
 | `src/loading.ts` | The loading screen and its tips |
+| `src/offline` | Keeps the game on the device. `worker.js` runs next to the page, `tools/offline.ts` adds the list of files to it at every build |
+| `public` | The app's manifest and icons, copied into the build as they are |
 | `src/tuning.ts` | Keeps changed values in this browser, for the menu and the tuning panel |
 | `src/sim` | Movement state machine and physics. No rendering in here |
 | `src/sim/combat` | Strikes, spells, aiming, opponents and who hits whom |
@@ -694,8 +696,11 @@ Rabih asked for a pause menu, graphics settings, controller binds and a loading 
 - **Keys and buttons** (`src/core/bindings.ts`, `src/menu/remap.ts`). Two places for each action, for the keyboard with the mouse and for the controller. A key that already does something trades places with the old one, so nothing is left without a key by accident. Reset can be taken back. Dead zones, rumble, and swapped or inverted sticks have a page too. Esc and Menu are fixed, so the menu can always be reached. The HUD and both lists of controls are written from the bindings.
 - **Graphics** (`src/menu/graphics.ts`). Low, Medium and High set everything at once: resolution, smooth edges, shadows, stone and wood, grass, ground fog, light from spells, hot air and glow. Each can be set alone too. Computers start on High and phones on Medium. In the first picture of the training grounds Low draws 0.47 million triangles, Medium 0.89 and High 1.24.
 - **Settings.** Volume, music, effects and voices, field of view, distance and shake of the camera, the HUD, full screen and the tuning panel, which is no longer a button of its own on phones.
-- **All of these are values in `src/config.ts`**, so the tuning panel shows and saves the same ones. New: `look.scale`, `look.smooth`, `look.shadows`, `look.glow`, `look.brightness`, `sound.effects`, `sound.voices`, `camera.invert`, `pad.speed`, `pad.swap`, `hud.show`, `hud.fps`.
+- **All of these are values in `src/config.ts`**, so the tuning panel shows and saves the same ones. New: `look.scale`, `look.smooth`, `look.shadows`, `look.glow`, `look.brightness`, `sound.effects`, `sound.voices`, `camera.invert`, `pad.speed`, `pad.swap`, `hud.show`, `hud.fps`, `look.optimize`.
 - **Loading screen** (`src/loading.ts`, drawn by `index.html` before any code arrives). Kestrel's wing fills with light as things load, with a tip below. It waits for the first pictures to run smoothly, so the game does not begin with a stutter. Enter starts it, and with that click the browser allows sound and the mouse.
+- **Optimize.** Rabih asked for a button that loads everything up front to prevent stutters, on the loading screen and in the settings. It works like the one in Peak Fowler: "Optimize first" stands next to Enter, and pressing it also turns on "Optimize before you play" in the settings. With that on, every visit and every change of map does it by itself. Turned on in the menu, or after shadows were turned on or off, it runs when the game goes on. It never changes the graphics settings.
+- **What it loads** (`optimize` in `src/game.ts`, `src/render/rehearse.ts`). All shaders are built, and then everything in the scene is drawn once into a corner nobody sees: what is hidden, what is out of sight and what nobody has thrown yet. It also waits until every sound is unpacked. Before, a run through the training grounds and a fight with every weapon and spell stopped for 15 shaders and 185 buffers, and the citadel for 14 and 159. Now it is none on both maps. The slowest frame of the processor went from 65 to 19 ms. With a software renderer it takes 2.5 s. Not yet measured on a real graphics card.
+- New things that only show in a fight should be in the scene from the start, hidden, like the lights in `src/render/spells.ts`. Then Optimize finds them.
 - **On a controller** the stick or the D-pad moves, A selects, B goes back and the shoulder buttons change the page. Arrow keys work as well.
 - For tests, `?play` skips Enter and `?manual` leaves the clock to the test.
 - `tests/menu.test.ts` covers the bindings, pausing, the graphics levels and the way around a page. In the browser: mouse and keyboard, a simulated controller, and simulated fingers on a phone held upright and sideways. Not yet tried on a real controller, a real phone or a real graphics card.
@@ -712,3 +717,17 @@ Rabih asked for phone controls that fit the way she casts now: a button to aim, 
 - The buttons are laid out for the height between notch and home bar, and the size slider stops where they would run into the weapons.
 - New sliders under `touch`: `open` and `flick`.
 - The rules are in `tests/touch.test.ts`. Pressed in a browser with simulated fingers, on pages from 640 to 1180 pixels wide, sideways and upright. Not yet tried on a real phone.
+
+### Installable as an app
+
+Rabih asked for PWA support. The game can be installed from its own site, and after the first visit it starts without a connection.
+
+- **Installing.** Chrome and Edge offer it in the address bar or their menu. On an iPhone or iPad it is Share, then Add to Home Screen. The app opens without the browser around it, on Android in full screen and sideways. `public/manifest.webmanifest` says all this, and the icon is the wing from the loading screen.
+- **Offline** (`src/offline/worker.js`). Once the game is loaded, the browser keeps all of its files, about 23 MB. They come out of its cache, so the first visit downloads nothing twice. Every later start reads them from the device.
+- **Updates.** With a connection the newest version opens at once. The files it changed are kept for the next start, the others are carried over. When the connection takes longer than 3 seconds, the kept version opens.
+- **A new version waits** until every window of the old one is closed, so a game that is running never loses its files.
+- A new file needs nothing extra: whatever the build puts into `assets` is kept (`tools/offline.ts`).
+- The page on claude.ai shows the game inside a frame, where it can't be installed. There all of this stays off.
+- `npm run dev` has none of it. To try it: `npm run build`, then `npm run preview`.
+- On an iPhone the installed app has its own storage, so best times and settings from Safari don't come along.
+- `tests/offline.test.ts` covers keeping, updating and starting offline. In Chromium: no complaints about installing, a start and a run with the server gone, and an update that downloaded only the page and the code. Not yet tried on a real phone.

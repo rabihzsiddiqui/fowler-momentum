@@ -974,6 +974,7 @@ const schema = {
     shadows: [2, 0, 2, 1, 'Her shadow and those around her (0 off, 1 soft, 2 sharp)'],
     glow: [true, 'Bright things glow'],
     brightness: [1, 0.5, 1.6, 0.05, 'Brightness'],
+    optimize: [false, 'Load everything before the game begins, so that it does not stutter'],
   },
   day: {
     exposure: [1, 0.2, 4, 0.01, 'Exposure'],

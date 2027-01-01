@@ -118,6 +118,7 @@ export class Sound {
   private spell: SpellKind | null = null;
   private readonly feet = new Footfalls();
   private sliding = false;
+  private unpacked: Promise<void> | null = null;
   /** A menu is open, so everything waits where it is. */
   private paused = false;
   /** Plays a sample of a volume while the rest is paused. */
@@ -166,6 +167,12 @@ export class Sound {
     source.start();
   }
 
+  /** Resolves when every sound can be played at once. Before that, one that is still on its way stays silent. */
+  async ready(): Promise<void> {
+    this.ctx ??= this.open();
+    await this.unpacked;
+  }
+
   /** Call when the player did something. */
   wake(): void {
     if (document.hidden) return;
@@ -187,7 +194,7 @@ export class Sound {
       this.tape = ctx.createGain();
       this.speech = ctx.createGain();
       for (const bus of [this.made, this.tape, this.speech]) bus.connect(this.out);
-      void this.samples.unpack(ctx);
+      this.unpacked = this.samples.unpack(ctx);
       this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;

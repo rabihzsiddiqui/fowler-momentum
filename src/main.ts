@@ -2,14 +2,15 @@ import './style.css';
 import './hud.css';
 import './menu.css';
 import { loadKestrel } from './anim/kestrel';
-import { startHandheld } from './config';
+import { C, startHandheld } from './config';
 import { loadBinds } from './core/bindings';
 import { learnKeyboard } from './core/keycaps';
 import { handheld, mayTurn } from './core/screen';
 import { Game } from './game';
 import { loadSkins } from './level/textures';
 import { drawn, failLoading, showLoading, uncover, waitToEnter } from './loading';
-import { loadTuning } from './tuning';
+import { keepOffline } from './offline/offline';
+import { loadTuning, saveTuning } from './tuning';
 import { VERSION } from './version';
 
 const version = document.createElement('div');
@@ -59,7 +60,18 @@ try {
     game.wait();
     game.start();
     await game.settled();
-    await waitToEnter();
+    if (C.look.optimize) await game.optimize(BUILT);
+    keepOffline();
+    await waitToEnter(
+      C.look.optimize
+        ? null
+        : () => {
+            // From now on it happens by itself.
+            C.look.optimize = true;
+            saveTuning();
+            return game.optimize();
+          },
+    );
     uncover();
     game.resume();
   }
