@@ -1,64 +1,36 @@
-import { BackSide, Color, Mesh, ShaderChunk, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
+import { BackSide, Color, Mesh, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
+import { AIR, NIGHT, airUniforms } from './mood';
 
-/** Direction of the moonlight, and where the moon stands in the sky. It hangs lower than it shines, so she can see it. */
-export const MOONLIGHT = new Vector3(-0.38, 0.66, 0.65).normalize();
-export const MOON = new Vector3(-0.4, 0.235, 0.89).normalize();
+const COLORS = { haze: NIGHT.haze, glow: NIGHT.glow, zenith: new Color(0x070b20), middle: new Color(0x18234f) };
+const MOON = NIGHT.disc;
 
-const COLORS = {
-  /** Haze at the horizon, away from the moon and below it. */
-  haze: new Color(0x2c3c6c),
-  glow: new Color(0x7288c4),
-  zenith: new Color(0x070b20),
-  middle: new Color(0x18234f),
-};
+/** What a map has above it. */
+export interface Sky {
+  readonly object: Mesh<SphereGeometry, ShaderMaterial>;
+  update(dt: number): void;
+}
 
 export const vec = (v: { r: number; g: number; b: number } | Vector3) => {
   const [a, b, c] = v instanceof Vector3 ? [v.x, v.y, v.z] : [v.r, v.g, v.b];
   return `vec3(${a.toFixed(5)}, ${b.toFixed(5)}, ${c.toFixed(5)})`;
 };
 
-/** Color of far away air in a direction. Sky and fog share it, so there is no seam between them. */
-export const AIR = `
-vec3 airColor(vec3 d) {
-  float m = max(0.0, dot(normalize(d + vec3(0.0, 0.0001, 0.0)), ${vec(MOON)}));
-  return mix(${vec(COLORS.haze)}, ${vec(COLORS.glow)}, 0.55 * pow(m, 4.0) + 0.35 * pow(m, 24.0));
-}`;
-
-/** Fog that glows towards the moon and thickens in the depth below the island. Goes for every material, so call it before any is used. */
-export function brewFog(): void {
-  ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vAir;\n#endif';
-  // Back from view to world space, relative to the eye.
-  ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vAir = mvPosition.xyz * mat3(viewMatrix);\n#endif';
-  ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
-    uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; varying vec3 vAir;
-    ${AIR}
-    float fogAmount() {
-      float d = length(vAir);
-      float y = cameraPosition.y + vAir.y;
-      float deep = clamp(-(y + 1.5) / 16.0, 0.0, 3.0);
-      return 1.0 - exp(-max(0.0, d - fogNear) / fogFar * (1.0 + 2.5 * deep) - deep * 0.55);
-    }
-  #endif`;
-  ShaderChunk.fog_fragment = `#ifdef USE_FOG
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, airColor(vAir) * fogColor, fogAmount());
-  #endif`;
-}
-
-/** Night sky with moon, stars and slow clouds. Drawn behind everything. */
-export class Sky {
+/** Night sky with moon, stars and slow clouds, behind everything. */
+export class NightSky implements Sky {
   readonly object: Mesh<SphereGeometry, ShaderMaterial>;
 
   constructor() {
     const material = new ShaderMaterial({
       side: BackSide,
       depthWrite: false,
-      depthTest: false,
-      uniforms: { time: { value: 0 }, haze: { value: 1 } },
+      uniforms: { time: { value: 0 }, haze: { value: 1 }, ...airUniforms },
       vertexShader: `
         varying vec3 d;
         void main() {
           d = position;
           gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+          // As far away as anything can be.
+          gl_Position.z = gl_Position.w * 0.999999;
         }`,
       fragmentShader: `
         varying vec3 d; uniform float time; uniform float haze;
@@ -109,7 +81,8 @@ export class Sky {
     });
     this.object = new Mesh(new SphereGeometry(10, 48, 24), material);
     this.object.frustumCulled = false;
-    this.object.renderOrder = -100;
+    // After everything solid, so that its clouds are only worked out where they show.
+    this.object.renderOrder = 50;
   }
 
   update(dt: number): void {

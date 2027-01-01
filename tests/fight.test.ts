@@ -2,7 +2,8 @@ import { Vector3 } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { C, resetConfig } from '../src/config';
 import { TICK } from '../src/core/loop';
-import { angleTo } from '../src/core/math';
+import { strikePose } from '../src/anim/strikes';
+import { DEG, angleTo } from '../src/core/math';
 import { Sim } from './sim';
 
 afterEach(resetConfig);
@@ -106,11 +107,30 @@ describe('dagger strikes', () => {
     }
   });
 
-  it('alternates into the partner series while attack keeps coming', () => {
+  it('goes through both sets of a series and back while attack keeps coming', () => {
+    for (const [yaw, series] of [[null, 'thrust'], [0, 'chop'], [90, 'left'], [-90, 'right']] as const) {
+      const { s } = duel();
+      s.move(yaw);
+      combo(s, 7, yaw);
+      expect(s.all('strike').map(({ strike: k }) => `${k.series}${k.set}${k.step}`)).toEqual(['00', '01', '02', '10', '11', '12', '00'].map((n) => series + n));
+    }
+  });
+
+  it('starts the first set of another series when the direction changes', () => {
     const { s } = duel();
-    expect(combo(s, 7)).toEqual(['thrust0', 'thrust1', 'thrust2', 'chop0', 'chop1', 'chop2', 'thrust0']);
-    const b = duel().s.move(-90);
-    expect(combo(b, 7, -90).join(' ')).toBe('right0 right1 right2 left0 left1 left2 right0');
+    combo(s, 4);
+    s.move(-90);
+    combo(s, 1, -90);
+    const { strike } = s.all('strike').at(-1)!;
+    expect([strike.series, strike.set, strike.step]).toEqual(['right', 0, 0]);
+  });
+
+  it('stays in front of the target through a whole sideways series', () => {
+    const { s, d } = duel();
+    s.move(-90);
+    const from = s.c.fight.bearing(s.c, d);
+    combo(s, 6, -90);
+    expect(Math.abs(angleTo(from, s.c.fight.bearing(s.c, d)))).toBeLessThan(45 * DEG);
   });
 
   it('starts over after letting go', () => {
@@ -184,6 +204,102 @@ describe('dagger strikes', () => {
   });
 });
 
+describe('the sword', () => {
+  /** The same with the sword drawn. */
+  const armed = (at?: number) => {
+    const d = duel(at);
+    d.s.c.intent.weapon = true;
+    d.s.step(TICK);
+    return d;
+  };
+
+  it('takes the place of the daggers and gives them back', () => {
+    const { s } = armed();
+    expect(s.c.fight.arms).toBe('sword');
+    s.c.intent.weapon = true;
+    s.step(TICK);
+    expect(s.c.fight.arms).toBe('daggers');
+    expect(s.all('style').map((e) => e.arms)).toEqual(['sword', 'daggers']);
+  });
+
+  it('can be picked by name, also from bare hands', () => {
+    const { s } = armed();
+    for (const arms of ['hands', 'daggers', 'daggers', 'hands', 'sword'] as const) {
+      s.c.intent.arms = arms;
+      s.step(TICK);
+      expect(s.c.fight.arms).toBe(arms);
+    }
+    // Picking what she holds already is no change.
+    expect(s.all('style').map((e) => `${e.from} ${e.arms}`)).toEqual(['daggers sword', 'sword hands', 'hands daggers', 'daggers hands', 'hands sword']);
+  });
+
+  it('waits with the change until a strike is over', () => {
+    const { s } = duel();
+    s.attack().step(0.05);
+    s.c.intent.weapon = true;
+    s.step(0.05);
+    expect(s.c.fight.arms).toBe('daggers');
+    s.until((c) => c.state === 'ground');
+    s.step(0.05);
+    expect(s.c.fight.arms).toBe('sword');
+  });
+
+  it('goes through two sets of its own in every direction', () => {
+    const seen = new Set<unknown>();
+    for (const [yaw, series] of [[null, 'thrust'], [0, 'chop'], [90, 'left'], [-90, 'right']] as const) {
+      const { s } = armed();
+      s.move(yaw);
+      combo(s, 7, yaw);
+      const strikes = s.all('strike').map((e) => e.strike);
+      expect(strikes.map((k) => `${k.series}${k.set}${k.step}`)).toEqual(['00', '01', '02', '10', '11', '12', '00'].map((n) => series + n));
+      // It never changes hands.
+      expect(strikes.every((k) => k.arms === 'sword' && k.side === 1)).toBe(true);
+      for (const k of strikes) seen.add(strikePose(k).move);
+    }
+    expect(seen.size).toBe(24);
+  });
+
+  it('reaches further than the daggers and strikes harder', () => {
+    const hits = [duel, armed].map((start) => {
+      const { s, d } = start(1.6);
+      // Out of the locked step, to compare the hitboxes alone
+      C.combo.lunge = 0;
+      s.place(0, 0, 0);
+      d.pos.set(0, 0, 2.1);
+      s.attack().step(0.5);
+      return 1e6 - d.health;
+    });
+    expect(hits).toEqual([0, C.swordThrust.damage]);
+    expect(C.swordThrust.damage).toBeGreaterThan(C.thrust.damage);
+  });
+
+  it('turns once around when it was charged', () => {
+    const { s, d } = armed();
+    const behind = s.foe('dummy', 0, -1.6);
+    behind.max = behind.health = 1e6;
+    s.c.intent.attackHeld = true;
+    s.attack();
+    s.until((c) => c.state === 'charge');
+    s.step(C.heavy.charge + 0.1);
+    d.health = behind.health = 1e6;
+    s.c.intent.attackHeld = false;
+    s.step(0.6);
+    expect(1e6 - d.health).toBeCloseTo(C.swordHeavy.fullDamage);
+    expect(1e6 - behind.health).toBeCloseTo(C.swordHeavy.fullDamage);
+  });
+});
+
+describe('striking out of a run', () => {
+  it('goes on into the run while the player steers', () => {
+    const s = Sim.flat().place(0, 0, 0).move(0).step(1.2);
+    s.attack();
+    s.step(0.7);
+    expect(s.all('strike')).toHaveLength(1);
+    expect(s.c.state).toBe('ground');
+    expect(s.c.speed).toBeGreaterThan(C.run.speed * 0.8);
+  });
+});
+
 describe('light style', () => {
   it('switches, closes the gap by itself and ends in a kick', () => {
     const s = Sim.flat().place(0, 0, 0);
@@ -195,9 +311,21 @@ describe('light style', () => {
     s.step(0.4);
     expect(s.all('hit')).toHaveLength(3);
     expect(d.state).toBe('down');
-    // Lock-on belongs to the other style.
+  });
+
+  it('locks on as well, but keeps running freely, because there her run is the attack', () => {
+    const s = Sim.flat().place(0, 0, 0);
+    const d = s.foe('dummy', 0, 9);
+    s.c.fight.style = 'light';
     s.lock();
-    expect(s.c.fight.target).toBeNull();
+    expect(s.c.fight.target).toBe(d);
+    s.move(90).step(1);
+    expect(s.c.speed).toBeGreaterThan(C.run.speed * 0.95);
+    expect(s.c.yaw).toBeCloseTo(Math.PI / 2, 1);
+    // And a change of weapons does not let go.
+    s.c.intent.arms = 'daggers';
+    s.step(0.1);
+    expect(s.c.fight.target).toBe(d);
   });
 });
 
@@ -219,10 +347,19 @@ describe('moving in a fight', () => {
   });
 
   it('rolls when nothing is locked', () => {
-    const s = Sim.flat().place(0, 0, 0);
+    const s = Sim.flat().place(0, 0, 0).move(0).step(0.6);
     s.c.intent.crouch = true;
     s.step(0.03);
     expect(s.c.state).toBe('roll');
+  });
+
+  it('stays on her feet behind the guard when nothing is locked', () => {
+    const s = Sim.flat().place(0, 0, 0).move(0);
+    s.c.intent.guardHeld = true;
+    s.step(0.6);
+    expect(s.c.state).toBe('guard');
+    s.c.intent.crouch = true;
+    s.step(0.4, (c) => expect(c.state).toBe('guard'));
   });
 
   it('dives out of a jump onto the target', () => {
@@ -275,26 +412,43 @@ describe('guard', () => {
   });
 });
 
+/** Chooses a spell and taps the cast button. */
+const cast = (s: Sim, spell: number) => {
+  s.c.intent.spell = spell;
+  s.c.intent.cast = true;
+};
+
 describe('spells', () => {
-  it('take time to arrive', () => {
-    const { s, d } = duel(10);
-    s.c.intent.spell = 1;
+  it('fly like the aimed ones when they are cast quickly, and do less', () => {
+    const { s, d } = duel(12);
+    cast(s, 1);
     const hit = s.until(() => d.hit.count > 0, 2);
-    expect(hit).toBeGreaterThan(C.cast.release + 0.25);
-    expect(s.all('shot')[0].shot.kind).toBe('bolt');
+    expect(hit).toBeCloseTo(C.cast.release + 11 / C.aim.boltSpeed, 1);
+    const [{ shot }] = s.all('shot');
+    expect(shot.vel.length()).toBeCloseTo(C.aim.boltSpeed, 1);
+    expect(shot.magic).toMatchObject({ aimed: false, charge: 0, gold: false, size: 0 });
+    expect(d.max - d.health).toBeCloseTo(C.cast.boltDamage);
+    // A ray is a line of light that is there at once.
+    s.step(0.6);
+    cast(s, 3);
+    s.until(() => s.all('fire').length > 1, 1);
+    const [ray] = s.all('ray');
+    expect([ray.foe, s.all('shot').length]).toEqual([d, 1]);
+    expect(d.max - d.health).toBeCloseTo(C.cast.boltDamage + C.cast.rayDamage);
   });
 
   it('lobs embers in an arc that ends on the target', () => {
     const { s, d } = duel(9);
     let top = 0;
-    s.c.intent.spell = 2;
+    cast(s, 2);
     s.until(() => {
       for (const b of s.battle.shots) top = Math.max(top, b.pos.y);
       return d.hit.count > 0;
     }, 3);
-    expect(top).toBeGreaterThan(1.5);
+    // It leaves her hand at 0.92 m.
+    expect(top).toBeGreaterThan(1.1);
     s.step(0.6);
-    s.c.intent.spell = 3;
+    cast(s, 3);
     s.until(() => d.hit.count > 1, 1);
   });
 
@@ -314,7 +468,10 @@ describe('spells', () => {
   it('stops at walls', () => {
     const s = Sim.flat({ at: [0, 0, 4], size: [6, 4, 0.5] }).place(0, 0, 0);
     const d = s.foe('dummy', 0, 7);
-    s.c.intent.spell = 3;
+    cast(s, 3);
+    s.step(1);
+    expect(s.all('ray')[0]).toMatchObject({ foe: null, wall: true });
+    cast(s, 1);
     s.step(1);
     expect(s.all('burst')).toHaveLength(1);
     expect(d.hit.count).toBe(0);

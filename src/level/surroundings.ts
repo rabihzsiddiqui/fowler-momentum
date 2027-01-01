@@ -1,14 +1,18 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Points,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Points,
   ShaderMaterial, type Texture, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { C } from '../config';
-import { AIR, MOONLIGHT, vec } from '../render/night';
+import { AIR, LIGHT, airUniforms } from '../render/mood';
+import { Beyond } from './beyond';
 import { pointedRoof, windowTexture } from './citadel';
-import { type Skins, TILE } from './textures';
+import { type FarShadow, surface } from './surface';
+import { type Skin, type Skins, TILE } from './textures';
 
 const HOME = new Vector3(8, 0, 0);
+/** Tops of the towers that birds circle: three of the keep, and one of the lone ones. */
+const SPIRES = [new Vector3(28, 74, 186), new Vector3(52, 54, 170), new Vector3(8, 46, 168), new Vector3(HOME.x + Math.sin(1.36) * 165, 40, Math.cos(1.36) * 165)];
 
 /** Repeatable random numbers, so the view never changes. */
 function dice(seed: number): () => number {
@@ -28,7 +32,7 @@ function waves(seed: number, count: number, first: number): (a: number) => numbe
 }
 
 /** The rock the citadel stands on. */
-function cliffs(skins: Skins): Mesh {
+function cliffs(skins: Skins, far: FarShadow, env: Texture): Mesh {
   const w = 75;
   const d = 78;
   const n = 260;
@@ -69,11 +73,11 @@ function cliffs(skins: Skins): Mesh {
   g.setIndex(idx);
   const flat = g.toNonIndexed();
   flat.computeVertexNormals();
-  return new Mesh(flat, new MeshStandardMaterial({ map: skins.rock.map, normalMap: skins.rock.normal, roughness: 0.95, side: DoubleSide }));
+  return new Mesh(flat, surface({ skin: skins.rock, bare: true, color: 0xffffff, envMap: env, side: DoubleSide }, far));
 }
 
 /** The rest of the citadel: spires on rocks of their own, out of reach. */
-function skyline(skins: Skins): Group {
+function skyline(skins: Skins, far: FarShadow, env: Texture): Group {
   const r = dice(77);
   const walls: BufferGeometry[] = [];
   const roofs: BufferGeometry[] = [];
@@ -159,10 +163,10 @@ function skyline(skins: Skins): Group {
   }
 
   const group = new Group();
-  const add = (list: BufferGeometry[], skin: Skins['ashlar'], tint: number) => {
+  const add = (list: BufferGeometry[], skin: Skin, tint: number) => {
     const g = mergeGeometries(list);
     g.computeVertexNormals();
-    group.add(new Mesh(g, new MeshStandardMaterial({ map: skin.map, normalMap: skin.normal, color: tint, roughness: 0.9, side: DoubleSide })));
+    group.add(new Mesh(g, surface({ skin, bare: true, color: tint, envMap: env, side: DoubleSide }, far)));
   };
   add(walls, skins.ashlar, 0xaab2c8);
   add(roofs, skins.roof, 0xc0c0e0);
@@ -232,13 +236,14 @@ function mountains(): Mesh {
   }
   const m = new ShaderMaterial({
     side: DoubleSide,
+    uniforms: { towards: { value: LIGHT }, ...airUniforms },
     vertexShader: 'attribute vec2 far; varying vec2 f; varying vec3 n; varying vec3 d; varying float y; void main() { f = far; n = normal; y = position.y; d = position - cameraPosition; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
-      varying vec2 f; varying vec3 n; varying vec3 d; varying float y;
+      varying vec2 f; varying vec3 n; varying vec3 d; varying float y; uniform vec3 towards;
       ${AIR}
       void main() {
         vec3 k = normalize(n); if (k.y < 0.0) k = -k;
-        float moon = max(0.0, dot(k, ${vec(MOONLIGHT)}));
+        float moon = max(0.0, dot(k, towards));
         float snow = smoothstep(0.3, 0.55, f.y + 0.3 * (k.y - 0.6));
         vec3 rock = mix(vec3(0.008, 0.011, 0.026), vec3(0.09, 0.12, 0.21), snow) * (0.22 + 1.9 * moon * moon);
         vec3 air = airColor(d);
@@ -248,7 +253,8 @@ function mountains(): Mesh {
       }`,
   });
   const mesh = new Mesh(mergeGeometries(parts), m);
-  mesh.renderOrder = -90;
+  // Most of it is hidden behind the island, so it comes after everything on it.
+  mesh.renderOrder = 40;
   mesh.frustumCulled = false;
   return mesh;
 }
@@ -258,7 +264,7 @@ function mist(): Mesh<PlaneGeometry, ShaderMaterial> {
   const m = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { time: { value: 0 } },
+    uniforms: { time: { value: 0 }, ...airUniforms },
     vertexShader: 'varying vec3 w; void main() { w = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
     fragmentShader: `
       varying vec3 w; uniform float time;
@@ -282,10 +288,11 @@ function mist(): Mesh<PlaneGeometry, ShaderMaterial> {
 }
 
 /** Small lights that drift around her. They live in a box that moves with the eye. */
-class Motes {
+export class Motes {
   readonly object: Points<BufferGeometry, ShaderMaterial>;
 
-  constructor(count = 260) {
+  /** Two colours, the second for about a quarter of them. */
+  constructor(count = 260, [most, some]: readonly (readonly number[])[] = [[0.3, 0.6, 1.8], [1.7, 0.95, 0.35]]) {
     const r = dice(5);
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < pos.length; i++) pos[i] = r();
@@ -315,13 +322,20 @@ class Motes {
         varying float a; varying float warm; uniform float light;
         void main() {
           float d = length(gl_PointCoord - 0.5) * 2.0;
-          gl_FragColor = vec4(mix(vec3(0.3, 0.6, 1.8), vec3(1.7, 0.95, 0.35), warm), pow(max(0.0, 1.0 - d), 2.0) * max(0.0, a) * light);
+          gl_FragColor = vec4(mix(vec3(${most.join(', ')}), vec3(${some.join(', ')}), warm), pow(max(0.0, 1.0 - d), 2.0) * max(0.0, a) * light);
           #include <colorspace_fragment>
         }`,
     });
     this.object = new Points(g, m);
     this.object.frustumCulled = false;
     this.object.renderOrder = 3;
+  }
+
+  update(dt: number, pixels: number, light: number): void {
+    const { uniforms } = this.object.material;
+    uniforms.time.value += dt;
+    uniforms.light.value = light;
+    uniforms.scale.value = pixels;
   }
 }
 
@@ -330,22 +344,17 @@ export class Surroundings {
   readonly object = new Group();
   private readonly sea = mist();
   private readonly motes = new Motes();
+  private readonly beyond = new Beyond(HOME, SPIRES);
 
-  constructor(skins: Skins, env: Texture) {
-    const rocks = cliffs(skins);
-    const towers = skyline(skins);
-    for (const o of [rocks, ...towers.children]) {
-      const mat = (o as Mesh).material;
-      if (mat instanceof MeshStandardMaterial) mat.envMap = env;
-    }
-    this.object.add(mountains(), this.sea, rocks, towers, this.motes.object);
+  constructor(skins: Skins, env: Texture, far: FarShadow) {
+    const rocks = cliffs(skins, far, env);
+    const towers = skyline(skins, far, env);
+    this.object.add(mountains(), this.sea, rocks, towers, this.motes.object, this.beyond.object);
   }
 
   update(dt: number, pixels: number): void {
     this.sea.material.uniforms.time.value += dt;
-    const { uniforms } = this.motes.object.material;
-    uniforms.time.value += dt;
-    uniforms.light.value = C.look.motes;
-    uniforms.scale.value = pixels;
+    this.beyond.update(dt);
+    this.motes.update(dt, pixels, C.look.motes);
   }
 }

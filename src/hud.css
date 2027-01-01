@@ -1,0 +1,574 @@
+/* What is drawn over the game: health, spells, weapons. The metals and the type are those of Peak Fowler. */
+
+@font-face {
+  font-family: 'Grenze Gotisch';
+  font-weight: 600;
+  src: url('./fonts/grenze-gotisch-600.woff2') format('woff2');
+}
+@font-face {
+  font-family: Grenze;
+  font-weight: 500;
+  src: url('./fonts/grenze-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: Grenze;
+  font-weight: 700;
+  src: url('./fonts/grenze-700.woff2') format('woff2');
+}
+
+:root {
+  --pale: #ece6da;
+  --gold: #d3a75f;
+  --bronze: #7d5a2e;
+  --type: Grenze, Georgia, serif;
+  --display: 'Grenze Gotisch', 'Palatino Linotype', Palatino, Georgia, serif;
+}
+
+.paints {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+#hud {
+  --size: 1;
+  /* One pixel of a window that is 720 high. */
+  --h: calc(var(--size) * clamp(0.85px, min(0.139cqh, 0.1cqw), 1.6px));
+  position: fixed;
+  inset: 0;
+  color: var(--pale);
+  font: 500 18px/1.2 var(--type);
+  /* Strong enough for grass in daylight. */
+  text-shadow: 0 1px 2px #0b0d1c, 0 0 4px #0b0d1c, 0 0 9px #0b0d1c;
+  pointer-events: none;
+}
+#hud svg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 2px 4px rgb(4 5 14 / 75%));
+}
+#hud .gilt,
+:is(#hud, #touch) .weapon-art .gilt {
+  fill: url(#gilding);
+  stroke: #2b1b0c;
+  stroke-width: 1;
+}
+
+/* Health */
+
+.health {
+  position: absolute;
+  left: calc(12 * var(--h) + var(--left));
+  top: calc(8 * var(--h) + var(--top));
+  width: calc(405 * var(--h));
+}
+/* On a phone the line in the middle of the top starts right behind it. */
+:root[data-device='touch'] #hud .health {
+  zoom: 0.9;
+}
+.health .trough {
+  fill: #12080f;
+}
+.health .fill {
+  fill: #c22f45;
+}
+.health .shine {
+  fill: #ff8d8d;
+  opacity: 0.45;
+}
+.health .lost {
+  fill: #f3dcc0;
+  opacity: 0.8;
+}
+.health .notch {
+  stroke: #3a2412;
+  stroke-width: 2.5;
+}
+.health .gem {
+  fill: #2447d8;
+  stroke: #0e1450;
+  transition: fill 0.3s;
+}
+.health .facet {
+  fill: #a9c4ff;
+  opacity: 0.35;
+}
+.health .head path {
+  fill: #fff;
+  stroke: #1f3cb8;
+  stroke-width: 1.2;
+  paint-order: stroke;
+  stroke-linejoin: round;
+}
+.health.low .head path {
+  stroke: #a81c31;
+}
+.health.low .fill {
+  animation: throb 0.7s ease-in-out infinite alternate;
+}
+.health.low .gem {
+  fill: #c9243b;
+}
+.health.struck svg {
+  animation: struck 0.3s;
+}
+@keyframes throb {
+  to {
+    fill: #ff6673;
+  }
+}
+@keyframes struck {
+  20% {
+    translate: -5px 2px;
+  }
+  45% {
+    translate: 4px -1px;
+  }
+  70% {
+    translate: -2px 0;
+  }
+}
+
+/* Keys */
+
+#hud .tab path:first-child {
+  fill: #17142b;
+  stroke: var(--bronze);
+  stroke-width: 1.2;
+}
+#hud .key {
+  fill: var(--pale);
+  font: 700 13px/1 var(--type);
+  text-anchor: middle;
+  text-shadow: none;
+}
+
+/* Spells */
+
+.spells {
+  --spell: #5c93ff;
+  /* The size of a spell, and of the chosen one. */
+  --rest: 0.82;
+  --large: 1.24;
+  /* How far a ring can fly off it before it touches what is next to it. */
+  --room: 0.55;
+  --charge: 0;
+  position: absolute;
+  left: calc(8 * var(--h) + var(--left));
+  bottom: calc(18 * var(--h) + var(--bottom));
+  display: flex;
+  align-items: center;
+  transform: perspective(700px) rotateY(16deg);
+  transform-origin: left;
+}
+.spells .bolt {
+  --spell: #5c93ff;
+}
+.spells[data-spell='ember'],
+.spells .ember {
+  --spell: #ff9035;
+}
+.spells[data-spell='ray'],
+.spells .ray {
+  --spell: #86dcff;
+}
+.spells > svg {
+  width: calc(216 * var(--h));
+  height: calc(118 * var(--h));
+}
+.spells[data-layout='pad'] > svg {
+  width: calc(152 * var(--h));
+  height: calc(102 * var(--h));
+}
+/* Level with the arms, not with the spell on top. */
+.spells[data-layout='pad'] > div {
+  margin: calc(50 * var(--h)) 0 0 calc(10 * var(--h));
+}
+.spells[data-layout='pad'] {
+  --rest: 0.62;
+  --large: 0.84;
+  --room: 0.4;
+  /* As high as the weapons on the other side. */
+  bottom: calc(46 * var(--h) + var(--bottom));
+}
+.spells:not([data-layout='pad']) .cross,
+.spells[data-layout='pad'] .row {
+  display: none;
+}
+#hud .edges {
+  fill: var(--gold);
+  stroke: #2b1b0c;
+}
+.spells .arm {
+  fill: #17142b;
+  stroke: var(--bronze);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.spells .arrow {
+  fill: #a08a64;
+}
+.spells .lit .arm {
+  fill: color-mix(in srgb, var(--spell) 45%, #0a0b1c);
+  stroke: #edc987;
+}
+.spells .lit .arrow {
+  fill: #fff;
+}
+.spells .socket {
+  transform: scale(var(--rest));
+  transition: transform 0.32s cubic-bezier(0.3, 1.35, 0.5, 1), opacity 0.3s;
+}
+.spells .plate {
+  fill: var(--bronze);
+  stroke: #1c1108;
+}
+.spells .well {
+  fill: rgb(10 11 28 / 92%);
+}
+.spells :is(.ring, .track, .burst) {
+  fill: none;
+  stroke: var(--spell);
+  stroke-width: 3;
+}
+.spells .track {
+  stroke: #0a0b1c;
+  stroke-width: 4;
+}
+.spells .gilding {
+  stroke: #ffc64f;
+}
+.spells stop {
+  stop-color: var(--spell);
+}
+.spells :is(.halo, .burst) {
+  opacity: 0;
+}
+.spells .glyph {
+  fill: color-mix(in srgb, var(--spell) 70%, white);
+  transform: scale(1.12);
+}
+.spells .current {
+  transform: scale(var(--large));
+}
+.spells .current .plate {
+  fill: #edc987;
+}
+.spells .current .well {
+  fill: color-mix(in srgb, var(--spell) calc(32% + 34% * var(--charge)), #0a0b1c);
+}
+.spells .current .glyph {
+  fill: #fff;
+}
+/* A bolt gathers in her hand. */
+.spells.charging .current :is(.ring, .track) {
+  stroke-width: 5;
+}
+.spells.charging .current .halo {
+  opacity: calc(0.75 * var(--charge));
+}
+/* It has turned to gold. */
+.spells.gold,
+.spells.gold .current,
+.spells.golden.flash .current .burst {
+  --spell: #ffc64f;
+}
+.spells.gold .current .plate {
+  fill: #fff0c4;
+}
+.spells.gold .current .well {
+  fill: #7d5212;
+}
+.spells.gold .current .halo {
+  opacity: 1;
+  animation: glow 0.5s ease-in-out infinite alternate;
+}
+@keyframes glow {
+  from {
+    opacity: 0.6;
+  }
+}
+/* That hand is busy with a roll or a slide. */
+.spells.waits .current :is(.ring, .glyph) {
+  opacity: 0.5;
+}
+.spells.waits .current .halo {
+  opacity: 0.15;
+  animation: none;
+}
+/* The one cast of a jump is used up. */
+.spells.spent :is(.socket, .cast) {
+  opacity: 0.5;
+}
+.spells.flash .current .well {
+  animation: flash 0.4s;
+}
+.spells.flash .current .burst {
+  animation: burst 0.45s ease-out;
+}
+@keyframes burst {
+  from {
+    opacity: 1;
+    stroke-width: 7;
+  }
+  to {
+    opacity: 0;
+    stroke-width: 1;
+    transform: scale(calc(1 + var(--far, 0) * var(--room)));
+  }
+}
+@keyframes flash {
+  from {
+    /* Written like the mixed colour it fades to. Chrome goes from #fff to that through yellow and red. */
+    fill: color(srgb 1 1 1);
+  }
+}
+#hud strong {
+  display: block;
+  font: 600 calc(32 * var(--h)) / 1 var(--display);
+}
+#hud span {
+  color: #f2d9a4;
+  font-size: calc(18 * var(--h));
+}
+.spells > div {
+  margin-left: calc(4 * var(--h));
+}
+.spells strong {
+  color: color-mix(in srgb, var(--spell) 35%, white);
+}
+.spells span {
+  display: flex;
+  gap: calc(12 * var(--h));
+}
+.spells b {
+  display: flex;
+  align-items: center;
+  gap: calc(5 * var(--h));
+  font-weight: inherit;
+  white-space: nowrap;
+}
+.spells b[hidden] {
+  display: none;
+}
+.spells i {
+  font-style: normal;
+}
+.spells .cast {
+  width: calc(22 * var(--h));
+  height: calc(22 * var(--h));
+}
+
+/* The crosshair of Peak Fowler, while she aims */
+
+.crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.crosshair.on {
+  opacity: 1;
+}
+#hud .crosshair svg {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  transform-origin: 0 0;
+  filter: none;
+}
+.crosshair :is(path, circle) {
+  fill: var(--pale);
+  stroke: rgb(11 13 28 / 60%);
+  stroke-width: 1;
+  paint-order: stroke;
+}
+.crosshair :is(.ring-edge, .ring) {
+  fill: none;
+}
+.crosshair .ring-edge {
+  stroke-width: 4;
+}
+.crosshair .ring {
+  stroke: var(--pale);
+  stroke-width: 2;
+  transition: stroke 0.1s;
+}
+.crosshair :is(.line, .gems) {
+  fill: color-mix(in srgb, var(--spell) 45%, white);
+  transition: fill 0.2s;
+}
+.crosshair.over .ring {
+  stroke: color-mix(in srgb, var(--spell) 75%, white);
+}
+.crosshair.over :is(.line, .gems) {
+  fill: color-mix(in srgb, var(--spell) 80%, white);
+  transition: none;
+}
+.crosshair.lit .ring {
+  stroke: color-mix(in srgb, var(--spell) 80%, white);
+}
+/* The ray gathers its light: a faint triangle that fills in. */
+.crosshair.waiting .ring {
+  opacity: 0.6;
+}
+.crosshair.waiting .ring-edge {
+  stroke: rgb(11 13 28 / 50%);
+  stroke-width: 2;
+}
+.crosshair.waiting .dot {
+  opacity: 0.45;
+}
+/* Out of sight until she hits somebody. */
+.crosshair .mark path {
+  fill: #ffd977;
+  opacity: 0;
+}
+.crosshair .kill path {
+  fill: #ff2b3c;
+  stroke-linejoin: miter;
+  stroke-miterlimit: 12;
+}
+.crosshair.on-enemy .ring {
+  stroke: #ff4a55;
+}
+.crosshair.on-enemy :is(.line, .gems, .dot) {
+  fill: #ff8a8a;
+}
+
+/* Weapons */
+
+.weapons {
+  position: absolute;
+  right: calc(8 * var(--h) + var(--right));
+  bottom: calc(18 * var(--h) + var(--bottom));
+  display: flex;
+  align-items: center;
+  text-align: right;
+  transform: perspective(700px) rotateY(-16deg);
+  transform-origin: right;
+}
+.weapons svg {
+  width: calc(264 * var(--h));
+  height: calc(118 * var(--h));
+}
+.weapons strong {
+  color: #dfe8ff;
+}
+.weapons .slot {
+  transform: scale(0.78);
+  transition: transform 0.32s cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+.weapons .slot.current {
+  transform: scale(1.24);
+}
+:is(.weapons, #touch) .plate {
+  fill: var(--bronze);
+  stroke: #1c1108;
+}
+:is(.weapons, #touch) .well {
+  fill: rgb(10 11 28 / 92%);
+}
+:is(.weapons, #touch) .current .plate {
+  fill: url(#gilding-lit);
+}
+:is(.weapons, #touch) .current .well {
+  fill: #1b2f86;
+}
+.weapon-art {
+  opacity: 0.78;
+  transition: opacity 0.3s;
+}
+.current .weapon-art {
+  opacity: 1;
+}
+:is(#hud, #touch) .weapon-art path {
+  stroke: #12141f;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+:is(#hud, #touch) .weapon-art .steel {
+  fill: url(#steel);
+  stroke-width: 1.6;
+}
+:is(#hud, #touch) .weapon-art .spine {
+  fill: #5a667d;
+  stroke: none;
+}
+:is(#hud, #touch) .weapon-art .edge {
+  fill: #cfeaff;
+  stroke: none;
+}
+:is(#hud, #touch) .weapon-art .grip {
+  fill: #2440b4;
+}
+:is(#hud, #touch) .weapon-art .wrap {
+  fill: none;
+  stroke: #e0b566;
+}
+:is(#hud, #touch) .weapon-art .ivory {
+  fill: #f2eada;
+  stroke: none;
+}
+:is(#hud, #touch) .weapon-art .stone {
+  fill: #3f8dff;
+  stroke: #0e1450;
+  stroke-width: 0.8;
+}
+:is(#hud, #touch) .weapon-art .skin {
+  fill: #f0d6c4;
+}
+:is(#hud, #touch) .weapon-art .fold {
+  fill: none;
+  stroke: #b98a78;
+}
+:is(#hud, #touch) .weapon-art .sleeve {
+  fill: #2440b4;
+}
+.weapons .spark {
+  fill: #fff;
+  filter: drop-shadow(0 0 5px #7fb4ff) drop-shadow(0 0 10px #4f8dff);
+  opacity: 0;
+}
+.weapons .spark.fuse {
+  animation: cross 0.38s ease-in;
+}
+.weapons .spark.split {
+  animation: cross 0.38s ease-in reverse;
+}
+@keyframes cross {
+  from {
+    transform: translateX(82px) scale(0.6);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(164px) scale(2.2);
+    opacity: 0;
+  }
+}
+
+[data-device='touch'] #hud {
+  --h: calc(var(--size) * clamp(0.7px, 0.18cqh, 1.1px));
+}
+/* The buttons on the glass have the spells and the weapons there. */
+[data-device='touch'] :is(.spells, .weapons) {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spells .socket,
+  .weapons .slot {
+    transition: none;
+  }
+  .health.struck svg,
+  .spells .halo,
+  .spells .burst,
+  .weapons .spark {
+    animation: none !important;
+  }
+}

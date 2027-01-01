@@ -83,6 +83,11 @@ class GateView {
     this.object.add(this.curtain, this.jewel);
   }
 
+  discard(): void {
+    this.object.removeFromParent();
+    for (const m of [this.curtain, this.stone, this.glow]) m.material.dispose();
+  }
+
   pass(): void {
     this.flash = 1;
   }
@@ -113,20 +118,27 @@ class GateView {
 /** The gates of the loop. The next one is lit, the one after it glows, the rest stay dark. */
 export class Gates {
   readonly object = new Group();
-  private readonly views: GateView[];
+  private views: GateView[];
+  private readonly gold = new MeshStandardMaterial({ color: 0xffc766, metalness: 1, roughness: 0.28, emissive: 0x6a3f08, emissiveIntensity: 0.5 });
   private readonly beam = new Mesh(plane, beamMaterial());
   /** Shows through walls, so the way is never lost. */
   private readonly pointer = new Mesh(halo, glowMaterial(0x6fa8ff));
   private clock = 0;
 
   constructor(private readonly course: Course) {
-    const gold = new MeshStandardMaterial({ color: 0xffc766, metalness: 1, roughness: 0.28, emissive: 0x6a3f08, emissiveIntensity: 0.5 });
-    this.views = course.gates.map((g) => new GateView(g, gold));
+    this.views = course.gates.map((g) => new GateView(g, this.gold));
     this.beam.renderOrder = 4;
     this.pointer.material.depthTest = false;
     this.pointer.material.uniforms.star.value = 1;
     this.pointer.renderOrder = 9;
     this.object.add(...this.views.map((v) => v.object), this.beam, this.pointer);
+  }
+
+  /** Another map, with gates in other places. */
+  lay(): void {
+    for (const v of this.views) v.discard();
+    this.views = this.course.gates.map((g) => new GateView(g, this.gold));
+    this.object.add(...this.views.map((v) => v.object));
   }
 
   pass(index: number): void {

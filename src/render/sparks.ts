@@ -17,6 +17,8 @@ export interface Spray {
   drag?: number;
   /** Starts this far from the point at most. */
   radius?: number;
+  /** Goes along with this place, such as the point of a blade. It has to be kept up to date. */
+  on?: Vector3;
 }
 
 /** A pool of small diamond-shaped lights, or of soft dust when `glow` is off. */
@@ -31,8 +33,13 @@ export class Sparks {
   private readonly size: Float32Array;
   private readonly gravity: Float32Array;
   private readonly drag: Float32Array;
+  /** What each spark goes along with, and where that was in the last picture. */
+  private readonly on: (Vector3 | null)[];
+  private readonly was: Float32Array;
   private next = 0;
   private alive = 0;
+  /** Drawn once while still empty, so that its shader is there before it is needed. */
+  private drawn = false;
 
   constructor(
     private readonly max: number,
@@ -48,6 +55,8 @@ export class Sparks {
     this.size = make(1);
     this.gravity = make(1);
     this.drag = make(1);
+    this.on = new Array<Vector3 | null>(max).fill(null);
+    this.was = make(3);
     const g = new BufferGeometry();
     for (const [name, array, n] of [['position', this.pos, 3], ['tint', this.tint, 3], ['look', this.look, 2]] as const) {
       const a = new Float32BufferAttribute(array, n);
@@ -92,7 +101,8 @@ export class Sparks {
     this.object.renderOrder = glow ? 5 : 4;
   }
 
-  emit(p: Vector3, v: Vector3, color: number, size: number, life: number, gravity = 0, drag = 0): void {
+  /** With `on` its speed is meant as seen from there, and it is carried along. */
+  emit(p: Vector3, v: Vector3, color: number, size: number, life: number, gravity = 0, drag = 0, on: Vector3 | null = null): void {
     const i = this.next;
     this.next = (i + 1) % this.max;
     p.toArray(this.pos, i * 3);
@@ -103,6 +113,8 @@ export class Sparks {
     this.life[i] = life;
     this.gravity[i] = gravity;
     this.drag[i] = drag;
+    this.on[i] = on;
+    on?.toArray(this.was, i * 3);
   }
 
   spray(p: Vector3, dir: Vector3, s: Spray): void {
@@ -111,7 +123,7 @@ export class Sparks {
       _v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
       at.copy(p).addScaledVector(_v, (s.radius ?? 0) * Math.random());
       _v.multiplyScalar(s.spread * (0.3 + 0.7 * Math.random())).addScaledVector(dir, s.speed * (0.35 + 0.65 * Math.random()));
-      this.emit(at, _v, s.color2 !== undefined && Math.random() < 0.45 ? s.color2 : s.color, s.size * (0.5 + 0.7 * Math.random()), s.life * (0.45 + 0.55 * Math.random()), s.gravity ?? 0, s.drag ?? 2.5);
+      this.emit(at, _v, s.color2 !== undefined && Math.random() < 0.45 ? s.color2 : s.color, s.size * (0.5 + 0.7 * Math.random()), s.life * (0.45 + 0.55 * Math.random()), s.gravity ?? 0, s.drag ?? 2.5, s.on);
     }
   }
 
@@ -136,10 +148,18 @@ export class Sparks {
       this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * k - this.gravity[i] * dt;
       this.vel[i * 3 + 2] *= k;
       for (let n = 0; n < 3; n++) this.pos[i * 3 + n] += this.vel[i * 3 + n] * dt;
+      const on = this.on[i];
+      if (on) {
+        this.pos[i * 3] += on.x - this.was[i * 3];
+        this.pos[i * 3 + 1] += on.y - this.was[i * 3 + 1];
+        this.pos[i * 3 + 2] += on.z - this.was[i * 3 + 2];
+        on.toArray(this.was, i * 3);
+      }
       this.look[i * 2] = this.size[i] * (1 - 0.45 * t);
       this.look[i * 2 + 1] = 1 - t * t;
     }
-    this.object.visible = alive > 0;
+    this.object.visible = alive > 0 || !this.drawn;
+    this.drawn = true;
     if (alive || this.alive) for (const n of ['position', 'tint', 'look']) this.object.geometry.attributes[n].needsUpdate = true;
     this.alive = alive;
   }

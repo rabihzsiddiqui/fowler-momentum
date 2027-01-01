@@ -2,6 +2,8 @@ import { Box3, Vector3 } from 'three';
 import { type Collider, RayHit } from './colliders';
 
 const CELL = 8;
+/** Smallest step of a sphere along something it nearly touches (m). */
+const GRAZE = 0.02;
 
 export interface Contact {
   /** From the surface towards the capsule. */
@@ -25,6 +27,12 @@ export class CollisionWorld {
   private readonly found: Collider[] = [];
   private readonly contact: Contact = { normal: new Vector3(), point: new Vector3(), depth: 0, collider: null! };
   private stamp = 0;
+
+  /** Takes everything out again, for another map. */
+  clear(): void {
+    this.colliders.length = 0;
+    this.cells.clear();
+  }
 
   add(collider: Collider): void {
     this.colliders.push(collider);
@@ -95,7 +103,8 @@ export class CollisionWorld {
     let best = max;
     for (const c of this.query(this.rayBox(origin, dir, max, radius))) {
       let t = 0;
-      for (let i = 0; i < 48; i++) {
+      // Along a wall that it almost touches the steps get tiny, so they have a smallest size. Otherwise it would run out of them and miss the wall.
+      for (let i = 0; ; i++) {
         _p.copy(origin).addScaledVector(dir, t);
         const d = c.closest(_p, _q, _n) - radius;
         if (d < 1e-3) {
@@ -109,19 +118,20 @@ export class CollisionWorld {
           }
           break;
         }
-        t += d;
+        t += Math.max(d, GRAZE);
         if (t > best) break;
       }
     }
     return any;
   }
 
-  /** Signed distance from a point to the nearest solid within `reach`, or `reach` when there is none. */
-  distance(p: Vector3, reach: number, out?: RayHit): number {
+  /** Signed distance from a point to the nearest solid within `reach`, or `reach` when there is none. `except` does not count. */
+  distance(p: Vector3, reach: number, out?: RayHit, except?: Collider): number {
     _box.min.copy(p).subScalar(reach);
     _box.max.copy(p).addScalar(reach);
     let best = reach;
     for (const c of this.query(_box)) {
+      if (c === except) continue;
       const d = c.closest(p, _q, _n);
       if (d < best) {
         best = d;

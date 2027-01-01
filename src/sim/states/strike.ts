@@ -3,7 +3,7 @@ import { approach, hermiteVelocity, yawOf } from '../../core/math';
 import type { Character, State } from '../character';
 import { stick, strafe } from './ground';
 
-/** One dagger, fist or kick strike: wind-up, a short active window, then recovery. */
+/** One strike with a blade, fist or foot: wind-up, a short active window, then recovery. */
 export const strike: State = {
   tick(c, dt) {
     const f = c.fight;
@@ -35,6 +35,14 @@ export const strike: State = {
       if (f.attackBuffer > 0) return f.startStrike(c);
       if (f.style === 'lock' && s.series !== 'heavy' && f.held > C.heavy.hold) return c.go('charge');
     }
+    // A strike out of a run goes on into the run while the player keeps steering.
+    const run = p.speed.length();
+    if (!(f.target && f.style === 'lock') && s.series !== 'heavy' && run > C.run.speed * 0.6 && c.intent.move.lengthSq() > 0.05 && rest >= Math.max(s.chain, s.recovery * 0.5)) {
+      f.sinceFight = 0;
+      c.vel.x = Math.sin(p.yaw) * run * C.combo.leave;
+      c.vel.z = Math.cos(p.yaw) * run * C.combo.leave;
+      return c.go('ground');
+    }
     if (rest >= s.recovery) {
       f.sinceFight = 0;
       c.go('ground');
@@ -42,7 +50,7 @@ export const strike: State = {
   },
 };
 
-/** Holding attack: she keeps the target in front of her and gathers light in the daggers. */
+/** Holding attack: she keeps the target in front of her and gathers light in the blades. */
 export const charge: State = {
   enter(c) {
     c.fight.charge = 0;
@@ -61,7 +69,7 @@ export const charge: State = {
   },
 };
 
-/** Daggers crossed behind a ward. Slow, and only good against what comes from the front. */
+/** Weapon up behind a ward. Slow, and only good against what comes from the front. */
 export const guard: State = {
   enter(c) {
     c.events.push({ type: 'guard', what: 'up', at: c.pos.clone() });
@@ -77,12 +85,12 @@ export const guard: State = {
   },
 };
 
-/** Side hops and backflips while locked on. Unlocked, crouch rolls instead. Returns true once she is on her way. */
+/** Side hops and backflips while locked on. Unlocked, crouch rolls instead if she is fast enough. Returns true once she is on her way. */
 export function tryDodge(c: Character): boolean {
   const f = c.fight;
   const { target } = f;
   if (!target) {
-    if (c.crouchBuffer <= 0) return false;
+    if (c.crouchBuffer <= 0 || !c.canRoll) return false;
     f.dropCombo();
     c.go('roll');
     return true;
@@ -145,7 +153,7 @@ function touch(c: Character): void {
   c.vel.z *= 0.35;
 }
 
-/** Both daggers first, out of a jump. Commits her until the landing is over. */
+/** Blades first, out of a jump. Commits her until the landing is over. */
 export const dive: State = {
   enter(c) {
     const f = c.fight;
@@ -157,7 +165,8 @@ export const dive: State = {
   },
   tick(c, dt) {
     const f = c.fight;
-    const cfg = C.dive;
+    const hands = f.arms === 'hands';
+    const cfg = hands ? C.heelDrop : C.dive;
     if (f.landed >= 0) {
       f.landed += dt;
       f.sinceFight = 0;
@@ -165,6 +174,11 @@ export const dive: State = {
       c.vel.z = approach(c.vel.z, 0, 50 * dt);
       c.move(dt);
       if (!stick(c, c.grade())) return;
+      // Bare-handed she is on her way again sooner.
+      if (hands && f.landed > cfg.recovery * 0.5 && c.intent.move.lengthSq() > 0.05) {
+        c.vel.set(c.intent.move.x, 0, c.intent.move.z).multiplyScalar(C.run.speed * 0.6);
+        return c.go('ground');
+      }
       if (f.landed >= cfg.recovery) c.go('ground');
       else if (f.landed > cfg.recovery * 0.5) tryDodge(c);
       return;
@@ -172,20 +186,27 @@ export const dive: State = {
     const foe = f.aim(c, 7);
     const yaw = foe ? f.bearing(c, foe) : c.speed > 1 ? yawOf(c.vel.x, c.vel.z) : c.yaw;
     c.face(yaw, dt, 0.035);
-    let forward = Math.min(cfg.forward, Math.max(c.speed, 3));
+    // Bare hands take the speed of the run along.
+    const most = hands ? Math.max(cfg.forward, Math.min(c.speed, C.momentum.fly)) : cfg.forward;
+    let forward = Math.min(most, Math.max(c.speed, 3));
     if (foe) {
       // Falls short of the target or right in front of it, never past it.
-      const gap = Math.max(0, Math.hypot(foe.pos.x - c.pos.x, foe.pos.z - c.pos.z) - foe.radius - C.combo.spacing * 0.8);
-      const left = Math.max(dt, (c.pos.y - foe.pos.y) / cfg.speed + Math.max(0, cfg.delay - c.time));
-      forward = Math.min(cfg.forward, gap / left);
+      const gap = Math.max(0, Math.hypot(foe.pos.x - c.pos.x, foe.pos.z - c.pos.z) - foe.radius - f.spacing * 0.8);
+      const v = Math.max(1, -c.vel.y, cfg.speed);
+      const left = Math.max(dt, (Math.sqrt(v * v + 2 * cfg.pull * Math.max(0, c.pos.y - foe.pos.y)) - v) / cfg.pull + Math.max(0, cfg.delay - c.time));
+      forward = Math.min(most, gap / left);
     }
     const hang = c.time < cfg.delay;
-    c.vel.set(Math.sin(yaw) * forward, hang ? cfg.rise * (1 - c.time / cfg.delay) : -cfg.speed, Math.cos(yaw) * forward);
+    // Falls like a weight that is pulled down hard: slow over the top, then faster and faster. Height makes the slam heavier.
+    const fall = Math.min(cfg.top, cfg.speed + cfg.pull * (c.time - cfg.delay));
+    c.vel.set(Math.sin(yaw) * forward, hang ? cfg.rise * (1 - c.time / cfg.delay) : -fall, Math.cos(yaw) * forward);
     c.move(dt);
     c.peakY = Math.max(c.peakY, c.pos.y);
     if (hang || !c.probeGround(C.body.step + 0.02, 0.02)) return;
     if (c.peakY - c.ground.y > C.land.ragdollHeight) return c.land();
     c.pos.y = c.ground.y;
+    // The blow freezes the game on this tick: show her on the ground, not where the last one left her.
+    c.prevPos.copy(c.pos);
     c.ground.on = true;
     c.vel.y = 0;
     c.vel.x *= 0.3;
@@ -193,6 +214,6 @@ export const dive: State = {
     c.jumped = false;
     f.landed = 0;
     c.events.push({ type: 'dive', landed: true });
-    f.crash();
+    f.crash(fall);
   },
 };

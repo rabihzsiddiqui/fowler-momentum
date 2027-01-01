@@ -115,6 +115,76 @@ describe('wall jump', () => {
   });
 });
 
+describe('between two walls', () => {
+  /** The practice pair in the courtyard. She meets the wall on +z. */
+  const pair = () => {
+    const s = Sim.playground().place(40, 0, -28.6).move(0).step(0.1).jump();
+    s.until((c) => c.state === 'wall', 1);
+    return s;
+  };
+  const jumps = (s: Sim) => s.log.filter((e) => e.type === 'jump' && e.wall).length;
+  /** Presses jump on every wall, holding it for a moment only. */
+  const climb = (s: Sim, times: number) => {
+    for (let i = 0; i < times; i++) {
+      s.step(0.12).jump().step(0.06).c.intent.jumpHeld = false;
+      s.until((c) => c.state === 'air', 0.3);
+      s.until((c) => c.state === 'wall', 1.2);
+    }
+    return s;
+  };
+
+  it('climbs with one key held into the first wall and short presses', () => {
+    const s = climb(pair(), 3);
+    expect(jumps(s)).toBe(3);
+    expect(s.c.pos.y).toBeGreaterThan(6);
+  });
+
+  it('climbs with no key at all', () => {
+    const s = climb(pair().move(null), 3);
+    expect(jumps(s)).toBe(3);
+    expect(s.c.pos.y).toBeGreaterThan(6);
+  });
+
+  it('keeps an early press for the next wall', () => {
+    const s = pair().step(0.12).jump();
+    s.until((c) => c.pos.z < -28.2, 1);
+    expect(s.c.state).toBe('air');
+    s.jump();
+    s.until((c) => c.vel.z > 3, 0.6);
+    expect(jumps(s)).toBe(2);
+    expect(s.log.some((e) => e.type === 'jump' && e.air)).toBe(false);
+  });
+
+  it('lets the player steer past the next wall', () => {
+    const s = pair().step(0.12).jump();
+    s.until((c) => c.state === 'air', 0.3);
+    s.move(null).step(0.1).move(0);
+    s.until((c) => c.ground.on, 3);
+    expect(s.log.filter((e) => e.type === 'wall').length).toBe(1);
+  });
+});
+
+describe('a wall she only passes', () => {
+  it('does not catch her without a key into it', () => {
+    for (const yaw of [5, 20, 40]) {
+      const s = beside(80).place(-1.2, 0, -20).move(yaw).step(0.6);
+      s.until((c) => c.pos.x > 0.1, 3);
+      s.jump().step(0.05).move(null);
+      s.until((c) => c.ground.on, 2);
+      expect(s.log.some((e) => e.type === 'wall')).toBe(false);
+    }
+  });
+
+  it('leaves the second jump alone', () => {
+    for (const yaw of [null, 0, -90]) {
+      const s = beside().place(-0.6, 0, 0).jump().step(0.1);
+      if (yaw !== null) s.move(yaw);
+      s.step(0.2).jump().step(0.02);
+      expect(s.log.filter((e) => e.type === 'jump').map((e) => e.type === 'jump' && e.air)).toEqual([false, true]);
+    }
+  });
+});
+
 describe('bent wall', () => {
   it('follows the curve all the way round', () => {
     const s = Sim.playground().place(68, LEDGES[2] - 0, -51.5, 180).move(180, true);

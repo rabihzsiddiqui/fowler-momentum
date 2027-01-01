@@ -5,14 +5,16 @@ import { type Collider, RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import type { Battle } from './combat/battle';
 import { Fight } from './combat/fight';
+import { staysLow } from './combat/strikes';
 import type { LandingKind, SimEvent } from './events';
 import { Intent } from './intent';
-import { jumpSpeed } from './jump';
+import { type Lift, jumpSpeed } from './jump';
 import { air } from './states/air';
 import { down, hurt, rise } from './states/down';
 import { ground } from './states/ground';
 import { hang } from './states/hang';
 import { roll } from './states/roll';
+import { rush } from './states/rush';
 import { slide } from './states/slide';
 import { squat } from './states/squat';
 import { charge, dive, dodge, guard, strike } from './states/strike';
@@ -26,9 +28,19 @@ export interface State {
   exit?(c: Character, to: StateId): void;
 }
 
+export interface LastWall {
+  collider: Collider;
+  normal: Vector3;
+  side: 1 | -1;
+  /** A wall she only touched can still be used later. */
+  how: 'touched' | 'dropped' | 'jumped';
+  /** The key she jumped with still points at it. It does not count until the player lets it go. */
+  held: boolean;
+}
+
 const STATES = {
   ground, squat, air, slide, roll, trick, hang, wall,
-  strike, charge, guard, dodge, dive, hurt, down, rise,
+  strike, rush, charge, guard, dodge, dive, hurt, down, rise,
 } satisfies Record<string, State>;
 export type StateId = keyof typeof STATES;
 
@@ -67,6 +79,12 @@ export class Character {
   offGround = 0;
   jumpBuffer = 0;
   crouchBuffer = 0;
+  /** How long the button of that press has been down (s). */
+  private crouchAge = 0;
+  /** Speed she went into her roll with (m/s). */
+  rolling = 0;
+  /** Speed of the roll without the ground braking her (m/s). */
+  pace = 0;
   /** Seconds until she may grab a ledge again. */
   noGrab = 0;
   /** The current trick while the state is `trick`, and the ledge while it is `hang`. */
@@ -74,7 +92,7 @@ export class Character {
   hang: Hang | null = null;
   wall: Wall | null = null;
   /** The wall she left last. It cannot be used again before she touches something else. */
-  lastWall: { collider: Collider; normal: Vector3; side: 1 | -1 } | null = null;
+  lastWall: LastWall | null = null;
   /** Seconds in which a wall jump still works after leaving the wall. */
   wallGrace = 0;
   /** Seconds until air steering is back in full after a wall jump. */
@@ -84,6 +102,14 @@ export class Character {
   airJumps = 0;
   /** True while the current air time came from a jump, which is what earns the apex hang. */
   jumped = false;
+  /** That jump was a beat of her wings. */
+  winged = false;
+  /** The button was held for all of it: this second jump goes to its full height, with a somersault. */
+  full = false;
+  /** The button came up before that: only a small hop on small wings. */
+  light = false;
+  /** Seconds until her open wings beat. They hold her in the air until then. */
+  gather = 0;
   cutDone = false;
   /** Highest point since leaving the ground. */
   peakY = 0;
@@ -105,9 +131,36 @@ export class Character {
   get speed(): number {
     return Math.hypot(this.vel.x, this.vel.z);
   }
+  get lift(): Lift {
+    return !this.jumped ? 'none' : this.winged ? 'wings' : 'jump';
+  }
+  /** The button is down, and not long enough to be a hold. */
+  private get undecided(): boolean {
+    return this.crouchBuffer > 0 && this.intent.crouchHeld && this.crouchAge < C.roll.tap;
+  }
+  /** Rolling takes a run. Standing or walking there is nothing to roll out of. */
+  get canRoll(): boolean {
+    return this.speed >= C.roll.minSpeed;
+  }
+  /** What the slide button asks for: a tap is a roll, a hold is a slide. Both take some speed. */
+  get low(): 'slide' | 'roll' | 'wait' | null {
+    if (this.crouchBuffer <= 0) return null;
+    if (this.speed <= Math.min(C.slide.minSpeed, C.roll.minSpeed)) return null;
+    if (this.undecided) return 'wait';
+    if (this.intent.crouchHeld) return this.speed > C.slide.minSpeed ? 'slide' : null;
+    return this.canRoll ? 'roll' : null;
+  }
+  /** Goes into the slide or the roll that was asked for. Returns true once she is on her way. */
+  goLow(): boolean {
+    const { low } = this;
+    if (!low || low === 'wait') return false;
+    this.go(low);
+    return true;
+  }
   /** Current capsule height. Low states shrink it. */
   get height(): number {
-    return LOW.has(this.state) ? C.body.crouchHeight : C.body.height;
+    const low = LOW.has(this.state) || (this.state === 'ground' && this.low === 'wait') || (this.state === 'rush' && staysLow(this.fight.strike));
+    return low ? C.body.crouchHeight : C.body.height;
   }
 
   teleport(at: Vector3, yaw: number): void {
@@ -123,6 +176,8 @@ export class Character {
     this.crouchBuffer = this.wallGrace = this.steerLock = this.noGrab = 0;
     this.lastWall = null;
     this.fight.reset();
+    // Or she would raise her hand for a moment where she comes back.
+    this.intent.aimHeld = false;
     this.go('air');
     this.events.push({ type: 'respawn', at: at.clone() });
   }
@@ -139,13 +194,25 @@ export class Character {
     this.landing.since += dt;
     this.offGround = this.ground.on ? 0 : this.offGround + dt;
     this.jumpBuffer = this.intent.jump ? Math.max(C.jump.buffer, dt) : Math.max(0, this.jumpBuffer - dt);
-    this.crouchBuffer = this.intent.crouch ? Math.max(C.roll.buffer, dt) : Math.max(0, this.crouchBuffer - dt);
+    if (this.intent.crouch) {
+      this.crouchBuffer = Math.max(C.roll.buffer, dt * 1.5);
+      this.crouchAge = 0;
+    } else {
+      // The press waits while nobody can tell yet whether it is a tap or a hold.
+      if (!this.undecided) this.crouchBuffer = Math.max(0, this.crouchBuffer - dt);
+      this.crouchAge += dt;
+    }
     this.noGrab = Math.max(0, this.noGrab - dt);
     this.wallGrace = Math.max(0, this.wallGrace - dt);
     this.steerLock = Math.max(0, this.steerLock - dt);
     if (this.ground.on || this.state === 'hang') this.lastWall = null;
     this.fight.tick(this, dt);
     (STATES[this.state] as State).tick(this, dt);
+    // The moment an attack grows out of her run still takes her further, or her whole body would hang for it.
+    if (this.state === 'rush' && this.time === 0 && this.pos.equals(this.prevPos)) {
+      this.time = dt;
+      rush.tick(this, dt);
+    }
     this.intent.clearPresses();
     if (this.pos.y < -30) this.respawn();
   }
@@ -156,6 +223,7 @@ export class Character {
     this.lastState = from;
     this.state = next;
     this.time = 0;
+    this.gather = 0;
     (STATES[next] as State).enter?.(this, from);
   }
 
@@ -201,6 +269,11 @@ export class Character {
   /** In the air she can bend her path and brake, and keeps any speed she took off with. */
   steerAir(dt: number): void {
     const wish = this.intent.move;
+    const last = this.lastWall;
+    if (last?.held) {
+      if (wish.dot(last.normal) < -0.1) return;
+      last.held = false;
+    }
     const want = Math.min(1, wish.length());
     // Right after a wall jump the push decides, then control fades back in.
     dt *= (1 - this.steerLock / Math.max(C.wallJump.steerLock, 1e-3)) ** 2;
@@ -318,22 +391,71 @@ export class Character {
 
   launch(height: number, isAir: boolean, wall = 0): void {
     const grade = this.ground.on ? this.grade() : 0;
-    this.vel.y = jumpSpeed(height) + Math.max(0, grade) * this.speed * C.jump.slopeBoost;
+    this.events.push({ type: 'jump', air: isAir, speed: this.speed, wall, wings: false });
+    this.rise(jumpSpeed(height) + Math.max(0, grade) * this.speed * C.jump.slopeBoost, false);
+  }
+
+  /** The second jump begins: her cape turns into wings that catch the air and stop her fall. */
+  spread(): void {
+    this.airJumps--;
+    this.jumpBuffer = 0;
+    this.events.push({ type: 'jump', air: true, speed: this.speed, wall: 0, wings: true });
+    this.gather = Math.max(C.wings.open, 1e-3);
+    this.light = false;
+  }
+
+  /** Then they beat, and that is what throws her up. */
+  beat(): void {
+    // It also lets her change direction, but not back to the wall she just left.
+    const { move } = this.intent;
+    if (move.lengthSq() > 0.05 && !this.lastWall?.held) {
+      const speed = Math.max(this.speed, C.run.speed * 0.6);
+      this.vel.x = move.x * speed;
+      this.vel.z = move.z * speed;
+    }
+    this.rise(jumpSpeed(C.jump.airJumpHeight, 'wings'), true);
+    this.events.push({ type: 'beat', speed: this.vel.y, light: this.light });
+  }
+
+  private rise(speed: number, winged: boolean): void {
+    this.vel.y = speed;
     this.ground.on = false;
     this.jumped = true;
+    this.winged = winged;
+    this.full = false;
     this.cutDone = false;
     this.jumpBuffer = 0;
     this.peakY = this.pos.y;
-    this.events.push({ type: 'jump', air: isAir, speed: this.speed, wall });
     this.go('air');
+  }
+
+  /** Something bursts next to her and throws her. A jump into it counts, a fall does not take anything away. */
+  hurl(push: Vector3): void {
+    this.vel.x += push.x;
+    this.vel.z += push.z;
+    this.vel.y = Math.max(0, this.vel.y) * 0.5 + push.y;
+    if (this.ground.on && this.vel.y < 1) {
+      this.vel.y = 0;
+      return;
+    }
+    this.ground.on = this.jumped = this.winged = false;
+    this.cutDone = true;
+    this.peakY = this.pos.y;
+    if (this.state !== 'air') this.go('air');
   }
 
   land(): void {
     const impact = -this.vel.y;
     const fall = Math.max(0, this.peakY - this.ground.y);
     const asked = this.crouchBuffer > 0;
-    let kind: LandingKind = fall < C.land.softHeight ? 'soft' : 'hard';
-    if (fall > C.land.rollHeight || (asked && fall > C.roll.minFall)) kind = 'roll';
+    // The height her own wings gave her does not make it a hard one, so she keeps her speed after a second jump.
+    const soft = C.land.softHeight + (this.lift === 'wings' ? C.jump.airJumpHeight : 0);
+    let kind: LandingKind = fall < soft ? 'soft' : 'hard';
+    // A hold slides out of a smaller drop, a tap rolls. While it is neither yet, she lands softly and the ground decides.
+    // From high up she always rolls.
+    const open = this.low === 'slide' || this.low === 'wait';
+    if (open && fall <= C.land.rollHeight) kind = 'soft';
+    else if (fall > C.land.rollHeight || (asked && fall > C.roll.minFall)) kind = 'roll';
     if (fall > C.land.ragdollHeight && !asked) kind = 'crash';
     this.pos.y = this.ground.y;
     this.vel.y = 0;
@@ -348,7 +470,7 @@ export class Character {
     this.events.push({ type: 'land', impact, fall, kind });
     if (kind === 'crash') this.go('down');
     else if (kind === 'roll') this.go('roll');
-    else if (kind === 'soft' && this.intent.crouchHeld && this.speed > C.slide.minSpeed) this.go('slide');
+    else if (kind === 'soft' && this.intent.crouchHeld && this.speed > C.slide.minSpeed && !this.undecided) this.go('slide');
     else this.go('ground');
   }
 

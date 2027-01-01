@@ -175,15 +175,27 @@ function wallRuns(b: LevelBuilder): void {
   b.arc(BEND.x, 3, BEND.z, BEND.inner, BEND.inner + 0.8, y + 2.5, 90, 90, 'dark', { wallRun: true });
   b.slab(53.75, SHAFT, -64, 10.5, 6, 1, 'stone');
   b.box(53.5, 0, -64, 2.6, SHAFT - 1, 2.6, 'dark', { climb: false });
-  // Shaft: two walls to bounce between, up to the tower
+  // Shaft: two walls to bounce between, up to the edge of the tower
   const base = SHAFT;
   b.slab(44.5, base, -64, 8, 6, 1, 'stone');
   b.box(44.5, 0, -64, 2.6, base - 1, 2.6, 'dark', { climb: false });
-  b.box(43.5, base, -61.4, 6, 9.4, 0.8, 'dark', { wallRun: true, climb: false });
-  b.box(43.5, base, -66.6, 6, 9.4, 0.8, 'dark', { wallRun: true, climb: false });
+  for (const z of [-61.4, -66.6]) b.box(43.5, base, z, 6, 9.4, 0.8, 'dark', { wallRun: true, climb: false });
+  zigzag(b, 43.5, base, -61.8, -66.2);
+  b.label('Jump on each wall', 47.6, base + 0.02, -64, 270, 0.62);
   // Free-standing pillar pair in the courtyard, for practice at ground level
-  b.box(40, 0, -30, 14, 5, 0.8, 'dark', { wallRun: true, climb: false });
-  b.box(40, 0, -25, 14, 5, 0.8, 'dark', { wallRun: true, climb: false });
+  b.station('Wall jumps', 31, 0, -27.5, 90);
+  for (const z of [-30, -25]) b.box(40, 0, z, 14, 9.4, 0.8, 'dark', { wallRun: true, climb: false });
+  zigzag(b, 40, 0, -25.4, -29.6);
+  b.label('Jump on each wall', 32.4, 0.02, -27.5, 90, 0.62);
+}
+
+/** Bright bars on two facing walls, one here, the next one higher up across: the way she climbs between them. */
+function zigzag(b: LevelBuilder, x: number, bottom: number, here: number, across: number): void {
+  for (let i = 0; i < 5; i++) {
+    const z = i % 2 === 0 ? here : across;
+    const h = bottom + 1.3 + i * 1.75;
+    b.box(x, h, z, 2.4 - i * 0.15, 0.2, 0.06, 'accent', { ghost: true });
+  }
 }
 
 /** Layers to drop down, each fall longer than the last. */
@@ -191,8 +203,6 @@ export const TOWER = [15, 12.4, 7.6, 0] as const;
 function dropTower(b: LevelBuilder): void {
   b.station('Drop tower', 38, TOWER[0], -64, 270);
   b.box(37.5, 0, -64, 6, TOWER[0], 7, 'stone');
-  // Balcony into the shaft, within reach from the last wall jump
-  b.slab(41.75, TOWER[0], -64, 2.5, 4.4, 0.6, 'stone');
   b.box(31, 0, -64, 7, TOWER[1], 7, 'stone');
   b.box(22.5, 0, -64, 10, TOWER[2], 7, 'stone');
   b.label('3 m', 35.2, TOWER[0] + 0.02, -64, 270, 1);
@@ -222,10 +232,12 @@ function arena(b: LevelBuilder): void {
   b.station('Arena', ARENA.x, 0, ARENA.z - 12, 0);
   for (let i = 0; i < 20; i++) {
     const a = (i / 20) * Math.PI * 2;
-    if (i % 5 === 0) continue;
+    if (i % 5 === 0 || i === 6) continue;
     const deg = (a * 180) / Math.PI;
     b.box(ARENA.x + Math.sin(a) * (ARENA.radius + 0.6), 0, ARENA.z + Math.cos(a) * (ARENA.radius + 0.6), 4.1, 0.9, 0.5, 'stone', { yaw: deg });
   }
+  // A wall to kick off from, beside the dummies
+  b.box(ARENA.x + 13.4, 0, ARENA.z - 2, 0.8, 4.6, 10, 'dark', { wallRun: true, climb: false });
 }
 
 /** Middle of the courtyard. */

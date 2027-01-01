@@ -3,22 +3,22 @@ import { GAPS, LEDGES, TOWER } from '../src/level/playground';
 import type { Character } from '../src/sim/character';
 import type { Course } from '../src/sim/course';
 
-type Step = { name: string; act: (c: Character) => void; done: (c: Character) => boolean; limit?: number };
+export type Step = { name: string; act: (c: Character) => void; done: (c: Character) => boolean; limit?: number };
 
 const to = new Vector3();
 
 /** Holds the stick towards a point. */
-const steer = (c: Character, x: number, z: number, sprint = true) => {
+export const steer = (c: Character, x: number, z: number, sprint = true) => {
   to.set(x - c.pos.x, 0, z - c.pos.z).normalize();
   c.intent.move.copy(to);
   c.intent.sprint = sprint;
 };
-const hold = (c: Character, yawDeg: number, sprint = true) => {
+export const hold = (c: Character, yawDeg: number, sprint = true) => {
   const a = (yawDeg * Math.PI) / 180;
   c.intent.move.set(Math.sin(a), 0, Math.cos(a));
   c.intent.sprint = sprint;
 };
-const jump = (c: Character) => {
+export const jump = (c: Character) => {
   c.intent.jump = c.intent.jumpHeld = true;
 };
 
@@ -74,11 +74,11 @@ export function lapSteps(course: Course): Step[] {
   go('to the shaft', (c) => steer(c, 45.2, -64, false), (c) => c.pos.x < 46.2);
   go('at the wall', (c) => (steer(c, 44.8, -61, false), c.pos.z > -63 && c.ground.on && jump(c)), (c) => c.state === 'wall', 4);
   go('climb', (c) => {
-    if (c.state === 'wall' && c.wall!.push < 0 && c.time > 0.04) {
+    if (c.pos.y > TOWER[0]) hold(c, 270, false);
+    else if (c.state === 'wall' && c.wall!.push < 0 && c.time > 0.04) {
       c.intent.move.set(-0.05, 0, c.wall!.normal.z).normalize();
       jump(c);
     }
-    if (c.state !== 'wall' && c.pos.y > TOWER[0] - 0.7) hold(c, 270, false);
   }, (c) => c.ground.on && c.pos.y > TOWER[0] - 0.05, 14);
 
   // Drops
@@ -90,7 +90,8 @@ export function lapSteps(course: Course): Step[] {
   go('to the beams', (c) => steer(c, c.pos.x - 6, -64), (c) => c.pos.x < 8.2 && c.state === 'ground', 4);
   go('under the beams', (c) => {
     steer(c, c.pos.x - 6, -64);
-    if (c.state === 'ground') c.intent.crouch = true;
+    // Presses again whenever she is back on her feet.
+    if (!c.intent.crouchHeld || (c.state === 'ground' && c.time < 0.01)) c.intent.crouch = true;
     c.intent.crouchHeld = true;
   }, (c) => c.pos.x < -17, 9);
 
@@ -117,8 +118,8 @@ export class Bot {
   /** How every step ended, for finding out where a lap goes wrong. */
   readonly log: string[] = [];
 
-  constructor(course: Course) {
-    this.steps = lapSteps(course);
+  constructor(course: Course, steps = lapSteps) {
+    this.steps = steps(course);
   }
 
   get finished(): boolean {

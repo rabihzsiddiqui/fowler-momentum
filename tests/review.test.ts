@@ -96,7 +96,7 @@ describe('steering', () => {
   });
 
   it('works out the turn of a roll over several frames', () => {
-    const s = Sim.flat().place(0, 0, 0, 0).move(180);
+    const s = Sim.flat().place(0, 0, 0, 0).move(0).step(0.6).move(180);
     s.c.intent.crouch = true;
     s.step(TICK * 2);
     expect(s.c.state).toBe('roll');
@@ -110,11 +110,11 @@ describe('steering', () => {
     const s = Sim.flat().place(0, 0, 0);
     s.jump().step(0.2);
     expect(s.c.pos.y).toBeGreaterThan(0.3);
-    s.step(1);
+    s.step(1).move(0).step(0.6);
     s.c.intent.crouch = true;
     s.step(TICK * 2);
     expect(s.c.state).toBe('roll');
-    s.step(1).attack().step(TICK * 2);
+    s.move(null).step(1.2).attack().step(TICK * 2);
     expect(s.c.state).toBe('strike');
   });
 });
@@ -167,7 +167,7 @@ describe('the fight', () => {
     s.c.fight.spell = spell;
     s.c.intent.cast = true;
     s.step(1.5);
-    expect(s.all('burst')).toHaveLength(1);
+    expect(s.all(spell === 'ray' ? 'ray' : 'burst')).toHaveLength(1);
     expect(d.health).toBe(d.max);
   });
 

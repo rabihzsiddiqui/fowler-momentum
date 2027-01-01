@@ -1,0 +1,98 @@
+import type { SpellKind } from '../../sim/combat/shots';
+import type { HandPose } from './limbs';
+import type { Limb, Stance } from './stance';
+import type { Arc, Swing } from './swing';
+
+// How Kestrel stands, moves and casts while she aims. Her hands, legs and casts are taken over from Peak Fowler as they are there. The
+// line of her body is after Stellar Blade: side on behind the casting hand, with the other arm low and behind her.
+// "Right" is the hand that casts, as it is there. In this game that is her left one, see `Frame`.
+
+/** The moves of one spell: aiming it, drawing back for it, and the moment it leaves the hand. The arm that casts a Bolt has its own, see `Palm`. */
+export interface Cast {
+  ready: Stance;
+  /** Drawn back to charge. */
+  charge: Stance;
+  strike: Stance;
+  /** How quickly the arm comes back from the strike. Bolt follows a movement of its own instead. */
+  recover?: number;
+}
+
+export interface Style {
+  /** Standing: half the distance between the feet, how far the left foot leads, or the right one below zero, how far toes point out, and how far the heel behind is off the ground (rad). */
+  feet: { wide: number; lead: number; out: number; heel: number };
+  /** Running: half the distance between the feet, how far they lean into it, how much the chest rocks, and how the arms swing. */
+  run: { narrow: number; lean: number; roll: number; arms: Swing };
+  /** Breathing and shifting weight while standing. */
+  restless: { pace: number; sway: number; bob: number };
+  /** How the body is held on the run. The numbers mean the same as in a stance. */
+  sprint: Stance['body'];
+  /** A second jump in the air: where the arms are thrown up to, and where they beat down to. */
+  beat: { up: Stance['right']; down: Stance['right'] };
+  /** Where she comes from when she raises her hand: it goes up close to her and only then out. */
+  enter: Stance;
+  /** The other arm while it holds a weapon, and where the weapon points: to her left, up, forward, as this game has it. */
+  carry: { enter: Limb; ready: Limb; charge: Limb; strike: Limb; run: Arc; blade: Record<'ready' | 'charge' | 'strike' | 'run', readonly [number, number, number]> };
+  /** How far the shoulder goes out behind a hand that points, behind one that a charge pushes back, and behind one that strikes, and how far up (rad). */
+  reaches: { ahead: number; drawn: number; struck: number; up: number };
+  /** How hard a charge is on her: how deep she breathes, and how far the back foot steps out to brace her (m). */
+  effort: { heave: number; brace: number };
+  /** How far she leans her head over to the arm that points (rad). */
+  sights: number;
+  casts: Record<SpellKind, Cast>;
+}
+
+export const HAND_POSES: Record<SpellKind | 'guard' | 'run' | 'loose', HandPose> = {
+  // Only as she goes over to another spell. Before that the hand is the one of `Palm`.
+  bolt: { roll: 1.4, wrist: 0.6, thumb: 0.1, index: 0.1, middle: 0.38, ring: 0.55, pinky: 0.68, palm: 1 },
+  ember: { roll: -1.8, wrist: 0.2, thumb: 0.1, index: 0.3, middle: 0.32, ring: 0.36, pinky: 0.42, palm: 1 },
+  ray: { roll: 0.75, wrist: 0.14, thumb: 0.5, index: 0.08, middle: 1.32, ring: 1.42, pinky: 1.45, palm: 0 },
+  // The free hand between casts: fingers hooked and ready.
+  guard: { roll: 1, wrist: 0.35, thumb: 0.1, index: 0.16, middle: 0.34, ring: 0.44, pinky: 0.5, palm: 1 },
+  // Running: palms to her sides, fingers loose. The free hand has no light to hold and closes further.
+  run: { roll: 0, wrist: 0, thumb: 0.4, index: 0.3, middle: 0.42, ring: 0.5, pinky: 0.56, palm: 1 },
+  loose: { roll: 0, wrist: 0, thumb: 0.55, index: 0.7, middle: 0.86, ring: 0.96, pinky: 1.02, palm: 1 },
+};
+
+/** Side on, the foot under the casting hand in front, her weight a little forward, the other arm low and behind her. */
+export const STYLE: Style = {
+  feet: { wide: 0.12, lead: -0.27, out: 0.38, heel: 0.3 },
+  run: {
+    narrow: 0.055, lean: 0.3, roll: 0.06,
+    arms: { ahead: [0.95, 0.42, 0.2, 1.8], past: [0.04, 0.55, 0.15, 1.4], behind: [-0.86, 0.72, 0.1, 1.6], bends: 0.22, trails: 0.15, shoulder: { ahead: 0.28, up: 0.12 } },
+  },
+  restless: { pace: 2.3, sway: 0.022, bob: 0.008 },
+  sprint: [0, 0, 0.1, 0.05],
+  enter: { right: [0.62, 0.28, 0.35, 1.95], left: [0.3, 0.4, 0, 0.9], body: [0, 0.15, 0.13, 0.08] },
+  carry: {
+    enter: [0.45, 0.35, 0, 0.8], ready: [0.12, 0.4, -0.2, 0.42], charge: [-0.05, 0.52, -0.2, 0.5], strike: [-0.4, 0.74, -0.2, 0.4],
+    run: { ahead: [0.1, 0.3, -0.1, 0.6], past: [-0.2, 0.36, -0.15, 0.45], behind: [-0.55, 0.42, -0.2, 0.45], bends: 0.08 },
+    blade: { ready: [-0.6, -0.6, 0.42], charge: [-0.68, -0.58, 0.12], strike: [-0.68, -0.55, -0.15], run: [-0.56, -0.48, -0.42] },
+  },
+  reaches: { ahead: 0.16, drawn: -0.04, struck: 0.34, up: 0.05 },
+  effort: { heave: 0.35, brace: 0.13 },
+  sights: 0.07,
+  // Mostly her legs: her arms are drawn in over her knees and swing down past her hips, close to her body.
+  beat: { up: [0.95, 0.16, 0.15, 1.25], down: [-0.4, 0.2, 0, 0.4] },
+  casts: {
+    // A quick flick of the palm.
+    bolt: {
+      ready: { right: [1.4, 0.04, 0.12, 0.42], left: [-0.2, 0.5, 0.1, 0.95], body: [0.42, 1.0, 0.09, 0.1] },
+      // Her weight sinks behind the hand, and the shoulder gives way to the power in it.
+      charge: { right: [1.1, 0.04, 0.12, 0.95], left: [-0.3, 0.6, 0.1, 0.9], body: [0.36, 0.84, 0.13, 0.15] },
+      strike: { right: [1.58, 0.02, 0, 0.04], left: [-0.5, 0.6, 0.1, 0.8], body: [0.52, 1.24, 0.15, 0.115] },
+    },
+    // An underarm throw: down and back, then up and through.
+    ember: {
+      ready: { right: [1.1, -0.12, 0.1, 0.85], left: [-0.15, 0.55, 0.1, 0.9], body: [0.38, 0.92, 0.09, 0.1] },
+      charge: { right: [-0.5, 0.35, 0, 0.7], left: [0.5, 0.45, 0.2, 0.7], body: [0.05, 0.25, 0.17, 0.14] },
+      strike: { right: [2, 0.12, 0.1, 0.25], left: [-0.5, 0.7, 0.1, 0.6], body: [0.55, 1.25, 0.09, 0.06] },
+      recover: 5,
+    },
+    // Side on like a fencer, arm straight out and pointing. The shot throws the arm and the shoulder back.
+    ray: {
+      ready: { right: [1.54, 0.02, 0, 0.06], left: [-0.3, 0.6, 0.1, 0.9], body: [0.46, 1.14, 0.05, 0.1] },
+      charge: { right: [1.54, 0.02, 0, 0.06], left: [-0.3, 0.6, 0.1, 0.9], body: [0.46, 1.14, 0.05, 0.1] },
+      strike: { right: [1.35, 0.3, 0.1, 1.15], left: [-0.1, 0.8, 0.1, 1.1], body: [0.24, 0.62, -0.11, 0.13] },
+    },
+  },
+};

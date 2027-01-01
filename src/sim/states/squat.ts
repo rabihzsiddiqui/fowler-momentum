@@ -6,7 +6,7 @@ import { groundMove, strafe } from './ground';
 export const squat: State = {
   tick(c, dt) {
     const foe = c.fight.engaged(c);
-    const onGround = foe ? strafe(c, dt, C.lock.speed, foe) : groundMove(c, dt);
+    const onGround = c.fight.aiming.on ? strafe(c, dt, C.aim.speed, null, C.aim.facing) : foe ? strafe(c, dt, C.lock.speed, foe) : groundMove(c, dt);
     if (c.time >= C.jump.anticipation || !onGround) c.launch(C.jump.height, false);
   },
 };

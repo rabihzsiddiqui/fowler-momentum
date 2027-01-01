@@ -1,15 +1,15 @@
 import {
-  type Camera, HalfFloatType, LinearFilter, type Scene, ShaderMaterial, Vector2, WebGLRenderTarget, type WebGLRenderer,
+  DepthTexture, HalfFloatType, LinearFilter, type Object3D, type PerspectiveCamera, type Scene, ShaderMaterial, Vector2, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { C } from '../config';
+import { HOT, type Shimmer } from './shimmer';
 
 const VERTEX = 'varying vec2 p; void main() { p = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const LEVELS = 6;
 
 /** Draws the scene in full brightness range, lets bright things glow and develops the picture. */
 export class Post {
-  private readonly scene = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4 });
+  private readonly scene = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4, depthTexture: new DepthTexture(4, 4) });
   private readonly steps: WebGLRenderTarget[] = [];
   private readonly down = new ShaderMaterial({
     depthTest: false,
@@ -20,7 +20,7 @@ export class Post {
     fragmentShader: `
       varying vec2 p; uniform sampler2D map; uniform vec2 texel; uniform float from; uniform bool first;
       vec3 at(float x, float y) {
-        vec3 c = min(texture2D(map, p + vec2(x, y) * texel).rgb, vec3(24.0));
+        vec3 c = clamp(texture2D(map, p + vec2(x, y) * texel).rgb, 0.0, 24.0);
         if (first) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(0.0, 1.0, (l - from) / max(0.001, from)) / (1.0 + l * 0.25); }
         return c;
       }
@@ -48,13 +48,16 @@ export class Post {
   private readonly last = new ShaderMaterial({
     depthTest: false,
     depthWrite: false,
-    uniforms: { map: { value: null }, glow: { value: null }, bloom: { value: 0 }, vignette: { value: 0 }, seed: { value: 0 } },
+    uniforms: { map: { value: null }, glow: { value: null }, bloom: { value: 0 }, vignette: { value: 0 }, seed: { value: 0 },
+      hotSpots: { value: null as unknown }, hotForms: { value: null as unknown }, hotCount: { value: 0 }, hotTime: { value: 0 }, aspect: { value: 1 }, deep: { value: null as unknown }, lens: { value: new Vector2() },
+    },
     vertexShader: VERTEX,
     fragmentShader: `
       varying vec2 p; uniform sampler2D map; uniform sampler2D glow; uniform float bloom; uniform float vignette; uniform float seed;
+      ${HOT}
       float grain(vec2 q) { return fract(52.9829189 * fract(dot(q, vec2(0.06711056, 0.00583715)))); }
       void main() {
-        vec3 c = texture2D(map, p).rgb + texture2D(glow, p).rgb * bloom;
+        vec3 c = texture2D(map, hotCount > 0 ? p + shimmer(p) : p).rgb + texture2D(glow, p).rgb * bloom;
         vec2 q = p - 0.5;
         c *= 1.0 - vignette * smoothstep(0.12, 0.75, dot(q, q) * 2.0);
         gl_FragColor = vec4(c, 1.0);
@@ -75,6 +78,22 @@ export class Post {
     }
   }
 
+  /** Builds the shaders of something hidden, so that the picture does not stop the first time it shows. */
+  prepare(renderer: WebGLRenderer, object: Object3D, scene: Scene, camera: PerspectiveCamera): void {
+    // They depend on where they are drawn to.
+    renderer.setRenderTarget(this.scene);
+    renderer.compile(object, camera, scene);
+    renderer.setRenderTarget(null);
+  }
+
+  /** Edges without steps cost memory and time on a weak graphics card. */
+  smooth(on: boolean): void {
+    const samples = on ? 4 : 0;
+    if (this.scene.samples === samples) return;
+    this.scene.samples = samples;
+    this.scene.dispose();
+  }
+
   /** Size in real pixels. */
   resize(w: number, h: number): void {
     this.scene.setSize(w, h);
@@ -91,13 +110,13 @@ export class Post {
     this.quad.render(renderer);
   }
 
-  render(renderer: WebGLRenderer, scene: Scene, camera: Camera): void {
+  render(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, shimmer: Shimmer, look: { bloom: number; bloomFrom: number; vignette: number }): void {
     renderer.setRenderTarget(this.scene);
     renderer.render(scene, camera);
     const { down, up, last } = this;
-    if (C.look.bloom > 0) {
+    if (look.bloom > 0) {
       let from = this.scene;
-      down.uniforms.from.value = C.look.bloomFrom;
+      down.uniforms.from.value = look.bloomFrom;
       for (let i = 0; i < LEVELS; i++) {
         down.uniforms.first.value = i === 0;
         down.uniforms.map.value = from.texture;
@@ -115,9 +134,17 @@ export class Post {
     }
     last.uniforms.map.value = this.scene.texture;
     last.uniforms.glow.value = this.back[0].texture;
-    last.uniforms.bloom.value = C.look.bloom;
-    last.uniforms.vignette.value = C.look.vignette;
+    last.uniforms.bloom.value = look.bloom;
+    last.uniforms.vignette.value = look.vignette;
     last.uniforms.seed.value = (last.uniforms.seed.value + 5.588) % 64;
+    const { uniforms: u } = last;
+    u.hotSpots.value = shimmer.spots;
+    u.hotForms.value = shimmer.forms;
+    u.hotCount.value = shimmer.count;
+    u.hotTime.value = shimmer.seconds;
+    u.aspect.value = camera.aspect;
+    u.deep.value = this.scene.depthTexture;
+    u.lens.value.set(camera.projectionMatrix.elements[10], camera.projectionMatrix.elements[14]);
     this.draw(renderer, last, null);
   }
 }

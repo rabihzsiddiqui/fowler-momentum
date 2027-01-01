@@ -69,3 +69,15 @@ export function lowest(hull: readonly BoneHull[], model: ModelSpace): number {
   for (const h of hull) for (const p of h.points) low = Math.min(low, _p.copy(p).applyQuaternion(model.rot[h.bone]).y + model.pos[h.bone].y);
   return low;
 }
+
+/** How high and how far ahead every outermost point is in model space, one pair after the other. */
+export function profile(hull: readonly BoneHull[], model: ModelSpace): Float32Array {
+  const out: number[] = [];
+  for (const h of hull) {
+    for (const p of h.points) {
+      _p.copy(p).applyQuaternion(model.rot[h.bone]).add(model.pos[h.bone]);
+      out.push(_p.y, _p.z);
+    }
+  }
+  return Float32Array.from(out);
+}
