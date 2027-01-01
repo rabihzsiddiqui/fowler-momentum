@@ -79,13 +79,14 @@ Sound starts with the Enter button on the loading screen, because browsers do no
 | `src/render` | Stage, night sky (`night.ts`), day sky (`day.ts`), glow, camera, gates, lap clock, opponents' bodies, daggers, effects, help and the buttons on a phone |
 | `src/anim/aim`, `src/render/aim` | Aiming with the gestures of Peak Fowler: her body, and the look of the three spells |
 | `src/render/hud` | Health bar, spell select, weapon select and crosshair. The weapons' names are in `weapons.ts`, the look is in `src/hud.css` |
-| `src/audio` | Sounds. `cues.ts` says which recording plays when, `steps.ts` what goes with how she moves, `voice.ts` who may speak, `sound.ts` plays them and makes the rest in code. No music |
+| `src/audio` | Sounds. `cues.ts` says which recording plays when, `steps.ts` what goes with how she moves, `voice.ts` who may speak, `sound.ts` plays them and makes the rest in code. `music.ts` plays the track of a map |
 | `src/debug` | Tuning panel and readout |
 | `src/version.ts` | The number in the corner of the game. The rule for raising it and what came with each version is in `CHANGELOG.md` |
 | `tests/hands.ts` | A controller and two thumbs for tests |
 | `tests/bot.ts`, `tests/peakBot.ts` | Run a whole lap of the citadel and of the training grounds with the inputs a player has |
 | `assets` | Kestrel and the README that describes her |
 | `assets/sounds` | Recordings from Peak Fowler, and those that the scripts in `tools` make |
+| `assets/music` | The track of the training grounds |
 | `tools` | `bake-sounds.mjs` builds the sounds of this game's own, `cut-steps.mjs` cuts her heels out of public domain recordings, `cut-voice.mjs` cuts Kestrel's shouts out of Rabih's |
 
 Each drawn frame goes through these steps in `src/anim/animator.ts`:
@@ -628,6 +629,15 @@ Rabih asked for a mark over whoever she would target, which turns into the lock-
 - The keyboard keeps its buttons.
 - The new rules are in `tests/aim.test.ts`, `tests/pad.test.ts`, `tests/fight.test.ts` and `tests/camera.test.ts`. In the browser, with a simulated controller, the crosshair was 0 to 2 pixels off a target she ran past. Not yet tried with a real one.
 
+### Music
+
+Rabih: "Add this as the track that plays in the level." So the training grounds have music, "Expanses of air", an instrumental of 4:07 that Rabih made with Suno. Suno's terms apply to it. The citadel stays without.
+
+- **When it plays**: from the moment she enters, over and over. It fades out by itself at its end and then starts again. In the pause menu and in a hidden window it waits where it is, and on the way back from the other map it starts over.
+- **How loud**: below the blows and a little above her steps at a run, about -44 LUFS at the usual volume. `Music` in the pause menu and under `Sound` changes that, and it is heard for a moment while the slider moves.
+- **How it works** (`src/audio/music.ts`): the file is the one Rabih sent, without its cover and its tags, 5.5 MB. It loads in the background once the game is there, and is played while it is read, because unpacked it would take about 95 MB. A new track is a file in `assets/music`, a line in `TRACKS`, and its name at the map in `src/level/maps.ts`.
+- `tests/music.test.ts` checks when it plays, waits, starts over and follows its volume.
+
 ### Training grounds on a mountain top
 
 Rabih asked for a new default map: daytime, almost sunset, grassy, closed off because it is the top of a mountain with clouds all around, and with a better flow than the citadel. The citadel stays as a choice.
@@ -683,7 +693,7 @@ Rabih asked for a pause menu, graphics settings, controller binds and a loading 
 - **Controls.** Speed and direction of the mouse, stick or thumb, and everything the buttons do, for the device in use.
 - **Keys and buttons** (`src/core/bindings.ts`, `src/menu/remap.ts`). Two places for each action, for the keyboard with the mouse and for the controller. A key that already does something trades places with the old one, so nothing is left without a key by accident. Reset can be taken back. Dead zones, rumble, and swapped or inverted sticks have a page too. Esc and Menu are fixed, so the menu can always be reached. The HUD and both lists of controls are written from the bindings.
 - **Graphics** (`src/menu/graphics.ts`). Low, Medium and High set everything at once: resolution, smooth edges, shadows, stone and wood, grass, ground fog, light from spells, hot air and glow. Each can be set alone too. Computers start on High and phones on Medium. In the first picture of the training grounds Low draws 0.47 million triangles, Medium 0.89 and High 1.24.
-- **Settings.** Volume, effects and voices, field of view, distance and shake of the camera, the HUD, full screen and the tuning panel, which is no longer a button of its own on phones.
+- **Settings.** Volume, music, effects and voices, field of view, distance and shake of the camera, the HUD, full screen and the tuning panel, which is no longer a button of its own on phones.
 - **All of these are values in `src/config.ts`**, so the tuning panel shows and saves the same ones. New: `look.scale`, `look.smooth`, `look.shadows`, `look.glow`, `look.brightness`, `sound.effects`, `sound.voices`, `camera.invert`, `pad.speed`, `pad.swap`, `hud.show`, `hud.fps`.
 - **Loading screen** (`src/loading.ts`, drawn by `index.html` before any code arrives). Kestrel's wing fills with light as things load, with a tip below. It waits for the first pictures to run smoothly, so the game does not begin with a stutter. Enter starts it, and with that click the browser allows sound and the mouse.
 - **On a controller** the stick or the D-pad moves, A selects, B goes back and the shoulder buttons change the page. Arrow keys work as well.
