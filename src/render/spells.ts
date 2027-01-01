@@ -91,6 +91,9 @@ class Orb {
   }
 }
 
+/** As many as there usually are at a time. They are made ahead, because that takes a moment. */
+const AHEAD = { orbs: 4, flashes: 15, shocks: 4 };
+
 /** All orbs on screen. */
 export class Orbs {
   readonly object = new Group();
@@ -99,12 +102,19 @@ export class Orbs {
   /** Tails that still fade after their shot is gone. */
   private readonly fading: Orb[] = [];
 
+  constructor() {
+    for (let i = 0; i < AHEAD.orbs; i++) this.pool.push(this.make());
+  }
+
+  private make(): Orb {
+    const orb = new Orb();
+    orb.end();
+    this.object.add(orb.object, orb.ribbon.object);
+    return orb;
+  }
+
   launch(shot: Shot, hand: Vector3): void {
-    let orb = this.pool.pop();
-    if (!orb) {
-      orb = new Orb();
-      this.object.add(orb.object, orb.ribbon.object);
-    }
+    const orb = this.pool.pop() ?? this.make();
     orb.begin(shot, hand);
     this.flying.set(shot, orb);
   }
@@ -222,19 +232,20 @@ export class Flashes {
   readonly object = new Group();
   private readonly pool: { mesh: Mesh<PlaneGeometry, ShaderMaterial>; age: number; life: number; size: number; vel: Vector3; on: Vector3 | null }[] = [];
 
+  constructor() {
+    for (let i = 0; i < AHEAD.flashes; i++) {
+      const mesh = new Mesh(halo, glowMaterial(0xffffff));
+      mesh.frustumCulled = mesh.visible = false;
+      mesh.renderOrder = 7;
+      this.pool.push({ mesh, age: 1, life: 1, size: 1, vel: new Vector3(), on: null });
+      this.object.add(mesh);
+    }
+  }
+
   /** `vel` for a flash on something that moves, `on` for one that stays on a place that is kept up to date. */
   add(at: Vector3, color: number, size: number, life: number, star = 0, vel: Vector3 | null = null, on: Vector3 | null = null): void {
-    let f = this.pool.find((f) => f.age >= f.life);
-    if (!f) {
-      if (this.pool.length > 14) f = this.pool.reduce((a, b) => (a.age / a.life > b.age / b.life ? a : b));
-      else {
-        f = { mesh: new Mesh(halo, glowMaterial(color)), age: 0, life: 1, size: 1, vel: new Vector3(), on: null };
-        f.mesh.frustumCulled = false;
-        f.mesh.renderOrder = 7;
-        this.pool.push(f);
-        this.object.add(f.mesh);
-      }
-    }
+    // With all of them in use, the one that is nearly over makes room.
+    const f = this.pool.find((f) => f.age >= f.life) ?? this.pool.reduce((a, b) => (a.age / a.life > b.age / b.life ? a : b));
     f.age = 0;
     f.life = life;
     f.size = size;
@@ -275,36 +286,39 @@ export class Shocks {
   private readonly plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
 
   constructor() {
+    for (let i = 0; i < AHEAD.shocks; i++) this.make();
     // A black one that nobody sees, so that the shader is made with the first picture and not in the middle of a jump.
     this.add(new Vector3(), 0, 0, 0.5);
   }
 
+  private make(): Shock {
+    const material = new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: DoubleSide,
+      blending: AdditiveBlending,
+      uniforms: { color: { value: new Color() }, t: { value: 0 } },
+      vertexShader: 'varying vec2 p; void main() { p = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `
+        varying vec2 p; uniform vec3 color; uniform float t;
+        void main() {
+          float d = length(p);
+          float r = 1.0 - (1.0 - t) * (1.0 - t);
+          float ring = smoothstep(0.16, 0.0, abs(d - r * 0.95)) * step(d, 1.0);
+          gl_FragColor = vec4(color * 1.6, (ring + 0.25 * smoothstep(r, 0.0, d)) * (1.0 - t) * (1.0 - t));
+          #include <colorspace_fragment>
+        }`,
+    });
+    const shock: Shock = { mesh: new Mesh(this.plane, material), age: 1, life: 1, size: 1 };
+    shock.mesh.renderOrder = 3;
+    shock.mesh.frustumCulled = shock.mesh.visible = false;
+    this.pool.push(shock);
+    this.object.add(shock.mesh);
+    return shock;
+  }
+
   add(at: Vector3, color: number, size: number, life: number): Shock {
-    let f = this.pool.find((f) => f.age >= f.life);
-    if (!f) {
-      const material = new ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        side: DoubleSide,
-        blending: AdditiveBlending,
-        uniforms: { color: { value: new Color() }, t: { value: 0 } },
-        vertexShader: 'varying vec2 p; void main() { p = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `
-          varying vec2 p; uniform vec3 color; uniform float t;
-          void main() {
-            float d = length(p);
-            float r = 1.0 - (1.0 - t) * (1.0 - t);
-            float ring = smoothstep(0.16, 0.0, abs(d - r * 0.95)) * step(d, 1.0);
-            gl_FragColor = vec4(color * 1.6, (ring + 0.25 * smoothstep(r, 0.0, d)) * (1.0 - t) * (1.0 - t));
-            #include <colorspace_fragment>
-          }`,
-      });
-      f = { mesh: new Mesh(this.plane, material), age: 0, life: 1, size: 1 };
-      f.mesh.renderOrder = 3;
-      f.mesh.frustumCulled = false;
-      this.pool.push(f);
-      this.object.add(f.mesh);
-    }
+    const f = this.pool.find((f) => f.age >= f.life) ?? this.make();
     f.age = 0;
     f.life = life;
     f.size = size;

@@ -1,10 +1,14 @@
 // The screen over everything else, from before the code has arrived until the game can be played, and again when the map
 // changes. It is part of index.html, so that it is there first.
 
+import type { Pad } from './core/pad';
+import { Navigator } from './menu/navigator';
+
 const screen = document.querySelector<HTMLElement>('#loading')!;
 const state = screen.querySelector<HTMLElement>('.state')!;
 const tip = screen.querySelector<HTMLElement>('.tip')!;
-const enter = screen.querySelector<HTMLButtonElement>('button')!;
+const enter = screen.querySelector<HTMLButtonElement>('.main')!;
+const first = screen.querySelector<HTMLButtonElement>('.optimize')!;
 const root = document.documentElement;
 
 const TIPS = [
@@ -72,18 +76,39 @@ export function uncover(): void {
 
 /**
  * Offers the way in and waits for a click on it. Browsers only allow sound and the capture of the mouse after a click, so
- * the game begins with both.
+ * the game begins with both. Next to it is the offer to load everything first, unless that is done already.
  */
-export function waitToEnter(): Promise<void> {
-  showLoading(1, 'Ready');
-  screen.classList.add('ready');
-  enter.focus({ preventScroll: true });
-  return new Promise((entered) => enter.addEventListener('click', () => entered(), { once: true }));
+export function waitToEnter(optimize: (() => Promise<void>) | null): Promise<void> {
+  const open = (optimized: boolean) => {
+    showLoading(1, optimized ? 'Ready and optimized' : 'Ready');
+    screen.classList.toggle('optional', !optimized);
+    screen.classList.add('ready');
+    thumbs.open();
+  };
+  first.addEventListener('click', async () => {
+    if (!optimize || !ready()) return;
+    screen.classList.remove('ready');
+    await optimize();
+    open(true);
+  });
+  open(!optimize);
+  return new Promise((entered) => enter.addEventListener('click', () => ready() && entered()));
 }
 
-/** A button of the controller does the same as the click. */
-export function pressEnter(): void {
-  if (screen.classList.contains('ready')) enter.click();
+const ready = () => screen.classList.contains('ready');
+
+const thumbs = new Navigator({
+  layer: () => screen,
+  start: () => enter.click(),
+  back: () => {},
+  turn: () => {},
+  clear: () => {},
+  takes: () => false,
+});
+
+/** A controller reaches both buttons. */
+export function steer(pad: Pad, dt: number): void {
+  if (ready()) thumbs.read(pad, dt);
 }
 
 export function failLoading(error: unknown): void {

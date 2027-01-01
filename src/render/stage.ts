@@ -39,7 +39,6 @@ export class Stage {
   readonly shimmer = new Shimmer();
   private readonly post = new Post();
   private readonly size = { w: 1, h: 1 };
-  /** Share of the full resolution. Drops when frames get slow. */
   /** Share of the full sharpness that this machine keeps up with. */
   private quality = 1;
   /** Frame times since the last look, and the usual one before the last drop. */
@@ -227,12 +226,20 @@ export class Stage {
     this.before = this.seconds = this.times.length = 0;
   }
 
-  /** `dt` is the time that passed for the picture, `raw` what the frame really took. */
   /** Call for things that stay hidden at first, once they are in the scene. */
   prepare(object: Object3D, camera: PerspectiveCamera): void {
     this.post.prepare(this.renderer, object, this.scene, camera);
   }
 
+  /** Makes everything in the scene ready, so that nothing of it has to be made the first time it shows. In between it says how far it is, 0 to 1. */
+  async rehearse(camera: PerspectiveCamera, step: (share: number) => Promise<void>): Promise<void> {
+    await this.post.compile(this.renderer, this.scene, camera);
+    await step(0.6);
+    this.post.rehearse(this.renderer, this.scene, camera);
+    await step(1);
+  }
+
+  /** `dt` is the time that passed for the picture, `raw` what the frame really took. */
   render(camera: PerspectiveCamera, around: Vector3, dt: number, raw: number): void {
     const { mood } = this;
     const look = mood.day ? C.day : C.look;

@@ -283,6 +283,8 @@ export class Menu {
       check(page, 'Show the HUD', () => hud.show, (v) => this.set(() => (hud.show = v))),
       slider(page, 'Size of the HUD', { ...percent, min: 0.6, max: 1.6 }, () => hud.size, (v) => this.set(() => (hud.size = v))),
     );
+    this.shows.push(check(page, 'Optimize before you play', () => C.look.optimize, (v) => this.set(() => (C.look.optimize = v))));
+    page.append(element('p', 'note', 'It takes a few seconds on the loading screen and helps prevent stutters.'));
     const actions = element('div', 'actions small');
     if (hooks.fill) actions.append(button('Full screen', hooks.fill));
     actions.append(button('Tuning panel', () => hooks.command('tuning')));
