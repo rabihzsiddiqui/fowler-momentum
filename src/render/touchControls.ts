@@ -323,8 +323,12 @@ export class TouchControls {
   }
 }
 
-/** Safari on an iPad leaves fullscreen when a finger flicks down, and no page can prevent it. */
-export const canFill = () => document.fullscreenEnabled === true && !('GestureEvent' in window && navigator.maxTouchPoints > 1);
+/**
+ * Safari on an iPad leaves fullscreen when a finger flicks down, and no page can prevent it. The installed game on Android
+ * fills the screen from the start, so there is nothing left to ask for. Read this while the game starts.
+ */
+export const canFill = () =>
+  document.fullscreenEnabled === true && !('GestureEvent' in window && navigator.maxTouchPoints > 1) && !matchMedia('(display-mode: fullscreen)').matches;
 
 /** Into fullscreen and back. In there a phone may also be told to stay sideways. */
 export function fill(): void {

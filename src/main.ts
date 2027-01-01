@@ -9,6 +9,7 @@ import { handheld, mayTurn } from './core/screen';
 import { Game } from './game';
 import { loadSkins } from './level/textures';
 import { drawn, failLoading, showLoading, uncover, waitToEnter } from './loading';
+import { keepOffline } from './offline/offline';
 import { loadTuning, saveTuning } from './tuning';
 import { VERSION } from './version';
 
@@ -60,6 +61,7 @@ try {
     game.start();
     await game.settled();
     if (C.look.optimize) await game.optimize(BUILT);
+    keepOffline();
     await waitToEnter(
       C.look.optimize
         ? null
