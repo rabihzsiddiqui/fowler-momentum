@@ -1,7 +1,6 @@
 import type { SpellKind } from '../../sim/combat/shots';
 import type { HandPose } from './limbs';
 import type { Limb, Stance } from './stance';
-import type { Gait } from './steps';
 import type { Arc, Swing } from './swing';
 
 // How Kestrel stands, moves and casts while she aims. Her hands, legs and casts are taken over from Peak Fowler as they are there. The
@@ -18,15 +17,11 @@ export interface Cast {
   recover?: number;
 }
 
-export type Way = 'run' | 'strafe' | 'back';
-
 export interface Style {
   /** Standing: half the distance between the feet, how far the left foot leads, or the right one below zero, how far toes point out, and how far the heel behind is off the ground (rad). */
   feet: { wide: number; lead: number; out: number; heel: number };
-  /** How the legs move running ahead, sideways and backwards. */
-  gaits: Record<Way, Gait>;
-  /** Running: half the distance between the feet, how far they lean into it, how much the body moves, and how the arms swing. */
-  run: { narrow: number; lean: number; bounce: number; roll: number; arms: Swing };
+  /** Running: half the distance between the feet, how far they lean into it, how much the chest rocks, and how the arms swing. */
+  run: { narrow: number; lean: number; roll: number; arms: Swing };
   /** Breathing and shifting weight while standing. */
   restless: { pace: number; sway: number; bob: number };
   /** How the body is held on the run. The numbers mean the same as in a stance. */
@@ -61,14 +56,8 @@ export const HAND_POSES: Record<SpellKind | 'guard' | 'run' | 'loose', HandPose>
 /** Side on, the foot under the casting hand in front, her weight a little forward, the other arm low and behind her. */
 export const STYLE: Style = {
   feet: { wide: 0.12, lead: -0.27, out: 0.38, heel: 0.3 },
-  gaits: {
-    run: { cycle: 4.1, ahead: 0.27, behind: 0.56, push: 0.15, swing: [[0.14, -0.38, 1], [0.34, 0.12, 2.05], [0.54, 0.86, 1.95], [0.7, 1.12, 1.4], [0.87, 0.86, 0.66]] },
-    // Long, low strides that reach out to the side and cross in front of each other, with the chest still towards the opponent.
-    strafe: { cycle: 5, ahead: 0.46, behind: 0.6, low: 0.1, push: 0.13, swing: [[0.16, -0.42, 1.15], [0.38, 0.12, 1.75], [0.6, 0.84, 1.75], [0.82, 1.16, 1.3]] },
-    back: { cycle: 4.6, ahead: 0.5, behind: 0.36, low: 0.07, push: 0.13, swing: [[0.14, 1.09, 0.98], [0.3, 1.3, 1.53], [0.5, 1.04, 1.87], [0.7, 0.23, 1.47], [0.87, -0.41, 0.7]] },
-  },
   run: {
-    narrow: 0.055, lean: 0.3, bounce: 0.035, roll: 0.06,
+    narrow: 0.055, lean: 0.3, roll: 0.06,
     arms: { ahead: [0.95, 0.42, 0.2, 1.8], past: [0.04, 0.55, 0.15, 1.4], behind: [-0.86, 0.72, 0.1, 1.6], bends: 0.22, trails: 0.15, shoulder: { ahead: 0.28, up: 0.12 } },
   },
   restless: { pace: 2.3, sway: 0.022, bob: 0.008 },

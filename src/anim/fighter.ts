@@ -10,6 +10,7 @@ import { add } from './body';
 import { Contact, type Mark } from './contact';
 import type { AimBody } from './aim/aimBody';
 import { type Force, releaseOf, throwBody, throwEnd } from './aim/flick';
+import type { Borne } from './bearing';
 import { type CastPose, CASTS } from './casts';
 import { AT_ONCE, Fusion } from './fusion';
 import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, DIVE_STEPS, DROP_AIR, DROP_LAND, DROP_ONTO, DROP_ONTO_LAND, FLINCH, GUARD, HOP_SIDE, STAGGER, STANCE, STANCE_HANDS } from './fightMoves';
@@ -27,6 +28,7 @@ import { type Lowest, rounded } from './low';
 import { type Mood, Weight, strikeMood } from './weight';
 
 const X = new Vector3(1, 0, 0);
+const Z = new Vector3(0, 0, 1);
 /** Steps per stage in which the ground under a strike is felt out. */
 const LOW_STEPS = 40;
 const _v = new Vector3();
@@ -64,11 +66,21 @@ interface Thrown {
   pose: CastPose;
   time: number;
   flicked: boolean;
+  /** A Bolt on the run: only the arm throws it, and the rest of her runs on. */
+  light: boolean;
 }
 
-/** With a Bolt in her hand she runs with that shoulder this far ahead (rad), and points it no further to the side than this until she lets go. */
-const LEADS = 0.32;
+/** With a Bolt in her hand she points it no further to the side than this until she lets go (rad). */
 const POINTS = 0.6;
+/** A quick Bolt on the run is over when the arm goes back to it (s), and takes her shoulder along this far at its furthest (rad). */
+const TOSSED = 0.42;
+const TOSS = 0.16;
+/** How far ahead a quick Bolt takes the hand (m). */
+const TOSS_REACH = 0.085;
+/** Faster than this she runs, and a quick Bolt is not worth more than an arm (m/s). */
+const ON_THE_RUN = 3;
+/** So long after a Bolt her arms still belong to the run rather than to her stance (s). */
+const RUNS_ON = 2.5;
 /** Half of the last part of a throw is over when the arm goes back to what the rest of her does. */
 const GOES_BACK = 0.7;
 /** A hand trails behind a turn: seconds of it, and at most this far (rad). */
@@ -218,12 +230,12 @@ export class Fighter {
   private readonly fist: { bone: number; rot: Quaternion }[][];
   private readonly bare: { bone: number; rot: Quaternion }[][];
   private readonly upper: { bone: number; spine: boolean }[] = [];
-  /** The bones of the arm that casts. */
-  private readonly casts = new Set<number>();
   private readonly free: Pair<number> = [1, 1];
   private breath = 0;
   /** The spell being cast, in seconds since the button at the speed the clips were made for. */
   private spell: Thrown | null = null;
+  /** It began in this picture. */
+  private fresh = false;
   /** How much of her upper body belongs to the cast. */
   private castWeight = 0;
   private readonly clipModel: ModelSpace;
@@ -239,6 +251,12 @@ export class Fighter {
   /** Seconds since she let the last one go, and how it was thrown. */
   private since = Infinity;
   private force: Force = 'quick';
+  /** Her left arm belongs to a Bolt in this picture, whatever the rest of her does. */
+  bears = false;
+  /** Seconds since it last did, without a fight in between, and how much the other arm belongs to her run because of that. */
+  private sinceBorne = Infinity;
+  private readonly swings = new Spring();
+  private readonly carried: Borne = { on: false, throws: false, aside: 0, rise: 0, run: 0, hurry: false };
 
   /** The roll or slide the current strike came out of, `t` seconds after the strike began. */
   private under: ((t: number, out: Float32Array) => void) | null = null;
@@ -308,10 +326,7 @@ export class Fighter {
     for (let i = 0; i < this.sk.bodyCount; i++) {
       const n = this.sk.names[i];
       if (/^(spine|neck|head)/.test(n)) this.upper.push({ bone: i, spine: true });
-      else if (/^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/.test(n)) {
-        this.upper.push({ bone: i, spine: false });
-        if (/_l$/.test(n)) this.casts.add(i);
-      }
+      else if (/^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/.test(n)) this.upper.push({ bone: i, spine: false });
     }
   }
 
@@ -330,7 +345,8 @@ export class Fighter {
   /** Starts the baked cast over whatever she is doing. */
   cast(kind: SpellKind): void {
     if (kind === 'bolt' && this.spell?.pose !== CASTS.bolt) this.aimBody.palm.begin();
-    this.spell = { pose: CASTS[kind], time: 0, flicked: false };
+    this.spell = { pose: CASTS[kind], time: 0, flicked: false, light: false };
+    this.fresh = true;
   }
 
   /** She takes her hand out of the cast, because it goes up to aim. */
@@ -391,6 +407,8 @@ export class Fighter {
 
     this.both = 0;
     let changed = false;
+    if (this.spell && this.fresh) this.spell.light = this.spell.pose === CASTS.bolt && c.state === 'ground' && view.speed > ON_THE_RUN;
+    this.fresh = false;
     if (this.spell) {
       const wait = Math.max(C.cast.release, 1e-3);
       const early = this.spell.time < RELEASE;
@@ -414,7 +432,9 @@ export class Fighter {
     this.load.charge = this.held ? aiming.charge : 0;
     this.load.over = this.held ? aiming.over : 0;
     const upright = c.state === 'ground' || c.state === 'squat' || c.state === 'air';
-    const up = upright && ((this.held && aiming.charge > 0.04) || loosing);
+    const up = (this.bears = upright && !aiming.on && ((this.held && aiming.charge > 0.04) || loosing || (!!this.spell?.light && this.spell.time < TOSSED)));
+    this.sinceBorne = up || this.held ? 0 : AT_ONCE.has(c.state) || (this.spell && !this.spell.light) ? Infinity : this.sinceBorne + dt;
+    this.swings.update(this.sinceBorne < RUNS_ON && !f.target ? 1 : 0, 0.06, dt);
     this.carries.update(up ? 1 : 0, up ? 0.05 : upright ? 0.1 : 0.03, dt);
 
     this.prey = aiming.prey ?? (loosing ? this.prey : null);
@@ -498,7 +518,8 @@ export class Fighter {
    */
   overlay(c: Character, out: Pose, { run: running, phase, turning }: Stride): void {
     const { state } = c;
-    const w = saturate(this.ready.x) * running;
+    // With a Bolt in one hand the other arm and her chest stay with the run.
+    const w = saturate(this.ready.x) * running * (1 - saturate(this.swings.x));
     if (w > 0.01) {
       this.written.copy(out);
       this.sampleStance(c);
@@ -531,29 +552,44 @@ export class Fighter {
       const beat = phase * TAU;
       palm.update({ ...this.load, rests: false, lag: clamp(turning * TRAILS, -TRAIL, TRAIL), step: Math.sin(beat) * running, passing: Math.cos(beat) * running }, this.dt);
     }
-    if (spell) this.throwSpell(spell, c.fight.arms !== 'hands', out);
+    if (spell && !spell.light) this.throwSpell(spell, c.fight.arms !== 'hands', out);
     if (carries) this.bear(out);
   }
 
-  /** The Bolt that she charges or lets go of without aiming: that arm belongs to it, with its shoulder ahead, and the rest of her goes on. */
+  /**
+   * What the rest of her does for a Bolt that she charges or throws without aiming, added to whatever pose she is in: that shoulder goes
+   * ahead, she leans into a charge, and its force throws her back. The arm itself comes last, see `Bearing`.
+   */
   private bear(out: Pose): void {
-    const { model, written, idle, since, force } = this;
+    const { model, since, force } = this;
     const { b } = this.sk;
-    const w = saturate(this.carries.x);
     const { lunge, kick } = force === 'quick' || since > throwEnd(force) ? STILL : throwBody(force, since);
-    written.copy(out);
-    model.solve(written);
+    const { ahead } = this.aimBody.palm.flick.arm;
+    // The other arm gives way, so that what it holds stays clear of her face and of the light.
+    const aside = C.bear.free * DEG * this.carries.x * this.swings.x;
+    add(out, b.upperarm_r, Z, -aside);
+    add(out, b.upperarm_r, X, aside);
+    const toss = this.spell?.light ? TOSS * clamp(ahead / TOSS_REACH, 0, 1) : 0;
+    const spine = [b.spine_01, b.spine_02, b.spine_03];
+    model.solve(out);
     const head = _part.copy(model.rot[b.head]);
-    // A charged one takes her chest along, and then its force throws the shoulder back.
-    _q.setFromAxisAngle(UP, this.aim.x * 0.5 - LEADS - lunge * 0.2 + kick * 0.32).multiply(_chest.setFromAxisAngle(X, lunge * 0.12 - kick * 0.2));
-    [b.spine_01, b.spine_02, b.spine_03].forEach((bone, i) => _goals[i].identity().slerp(_q, SPREAD[i]).multiply(model.rot[bone]));
-    [b.spine_01, b.spine_02, b.spine_03].forEach((bone, i) => {
-      setModelRotation(this.sk, written, model, bone, _goals[i]);
-    });
-    model.solve(written);
-    setModelRotation(this.sk, written, model, b.head, head);
-    this.aimBody.lend(model.rot[b.spine_03], this.aim.x, this.tilt.x, idle);
-    for (const u of this.upper) nlerp(out.rot[u.bone], (this.casts.has(u.bone) ? idle : written).rot[u.bone], w);
+    const w = saturate(this.carries.x);
+    _q.setFromAxisAngle(UP, (this.aim.x * 0.5 - C.bear.lead * DEG - toss - lunge * 0.2 + kick * 0.32) * w);
+    _q.multiply(_chest.setFromAxisAngle(X, (C.bear.lean * DEG * this.aimBody.palm.opened + lunge * 0.12 - kick * 0.2) * w));
+    spine.forEach((bone, i) => _goals[i].identity().slerp(_q, SPREAD[i]).multiply(model.rot[bone]));
+    spine.forEach((bone, i) => setModelRotation(this.sk, out, model, bone, _goals[i]));
+    model.solve(out);
+    setModelRotation(this.sk, out, model, b.head, head);
+  }
+
+  /** What the arm with the Bolt has to know, see `Bearing`. */
+  borne(run: number): Borne {
+    const { carried } = this;
+    carried.throws = this.loosing ? this.since < throwEnd(this.force === 'gold' ? 'gold' : 'full') * 0.5 : !!this.spell?.light;
+    carried.aside = this.aim.x;
+    carried.rise = this.tilt.x;
+    carried.run = run;
+    return carried;
   }
 
   /** Two daggers become one sword in her hands, or the other way round, while her legs run or jump. */
