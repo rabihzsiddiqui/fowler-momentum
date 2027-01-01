@@ -42,8 +42,8 @@ export interface FeetInput {
   soles: [Quaternion, Quaternion];
   contact: readonly [boolean, boolean];
   grounded: boolean;
-  /** Standing rather than running: a foot left behind is picked up and put back under her. */
-  standing: boolean;
+  /** Standing rather than running: a foot that is left behind this far is picked up and put back under her (m). */
+  steps: number;
   velocity: Vector3;
   /** 0 to 1: she runs, and a foot that is left behind may leave the ground early. */
   stride: number;
@@ -69,6 +69,8 @@ class Foot {
   slip = 0;
   readonly shown = new Vector3();
   held = false;
+  /** The lock is where its ball is, not its ankle. */
+  toes = false;
   /** 0 to 1 through a step she takes while standing, or -1. */
   step = -1;
   readonly from = new Vector3();
@@ -137,15 +139,20 @@ export class Feet {
       const ball = _ball.set(0, 0, 0);
       if (input.toes) ball.copy(BALL).applyQuaternion(input.soles[k]).applyQuaternion(rotation);
       animated.add(ball);
+      // The same spot, told from the other end of the foot.
+      if (input.toes !== foot.toes) {
+        foot.toes = input.toes;
+        foot.lock.addScaledVector(_hip.copy(BALL).applyQuaternion(input.soles[k]).applyQuaternion(rotation), input.toes ? 1 : -1);
+      }
 
       if (foot.step >= 0) {
         foot.step += dt / cfg.stepTime;
-        if (foot.step >= 1 || !contact || !input.standing) foot.step = -1;
-      } else if (contact && input.standing && foot.locked && this.feet[1 - k].step < 0) {
+        if (foot.step >= 1 || !contact || input.steps === Infinity) foot.step = -1;
+      } else if (contact && input.steps < Infinity && foot.locked && this.feet[1 - k].step < 0) {
         _o.subVectors(foot.lock, animated);
         _o.addScaledVector(up, -_o.dot(up));
         // The foot that is further off goes first.
-        if (_o.length() > cfg.stepAt && _o.length() >= this.feet[1 - k].offset.length()) {
+        if (_o.length() > input.steps && _o.length() >= this.feet[1 - k].offset.length()) {
           foot.step = 0;
           foot.from.copy(_o);
         }

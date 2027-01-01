@@ -160,6 +160,17 @@ export class WallRun {
     this.steps.forEach((s, k) => (s.planted = k === this.kick));
   }
 
+  /** Straight out of a step into an attack: the foot on the wall pushes her off, or the one that was about to land there. */
+  spring(world: CollisionWorld): void {
+    const { steps } = this;
+    if (!this.pushing) {
+      const k = steps[0].t > steps[1].t ? 0 : 1;
+      if (steps[k].t > 0.55) this.land(steps[k], k, world);
+    }
+    this.pushed = C.wallJump.compress;
+    this.raised = heel(0.4);
+  }
+
   /** Off a wall she clung to: every foot with an ankle on the wall pushes. `heels` is how far they are off it, in degrees. */
   shove(normal: Vector3, ankles: readonly (Vector3 | null)[], heels: number): void {
     this.pushed = C.wallJump.compress;

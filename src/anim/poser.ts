@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { DEG, clamp, lerp } from '../core/math';
+import { DEG, clamp, lerp, wrapAngle } from '../core/math';
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import { ANKLE } from './locomotion';
 import type { ModelSpace, Pose, Side, Skeleton } from './skeleton';
@@ -280,6 +280,8 @@ const _palm = new Vector3();
 const _knee = new Vector3();
 const _goal = new Vector3();
 const _side = new Vector3();
+const _was = new Vector3();
+const _around = new Vector3();
 /** Furthest a wrist bends, a forearm turns, and a blade rolls to bring its edge to the front. */
 const WRIST = 80 * DEG;
 const TWIST = 100 * DEG;
@@ -349,6 +351,28 @@ export function footAt(x: number, z: number, yaw: number, heel: number, pos: Vec
   const ahead = BALL - back;
   pos.set(x + Math.sin(yaw * DEG) * ahead, BALL_UP + BALL * Math.sin(p) + up * Math.cos(p), z + Math.cos(yaw * DEG) * ahead);
   rot.setFromAxisAngle(Y, yaw * DEG).multiply(_q.setFromAxisAngle(X, p));
+}
+
+/**
+ * Where her joints were a moment ago, left and right: how far a blade is rolled, a forearm wants to turn and is turned
+ * (rad), and which way a knee points. `dt` is how long ago that was (s). A joint at the end of its range has to go back
+ * through the middle, it never changes sides in one picture.
+ */
+export interface Joints {
+  dt: number;
+  roll: [number, number];
+  want: [number, number];
+  turn: [number, number];
+  knee: [Vector3, Vector3];
+}
+export const newJoints = (): Joints => ({ dt: Infinity, roll: [0, 0], want: [0, 0], turn: [0, 0], knee: [new Vector3(), new Vector3()] });
+/** Fastest a forearm turns around itself, and a knee around the leg (rad/s). */
+const FOREARM = 34;
+const KNEES = 16;
+/** The same angle, or a full turn further if that is where it was a moment ago. Well past the other end it lets go. */
+function onFrom(angle: number, last: number): number {
+  const on = last + wrapAngle(angle - last);
+  return Math.abs(on) > Math.PI * 1.35 ? angle : on;
 }
 
 /** Writes key pose channels onto the skeleton. Fingers, face and cloth stay as they are in `out`. */
@@ -467,13 +491,16 @@ export class Poser {
    * Bends the legs until the soles stand where the keys want them. `weight` is per foot: 0 keeps the
    * leg angles of the pose, for kicks. Leaves `model` solved.
    */
-  stand(ch: Float32Array, out: Pose, model: ModelSpace, weight: readonly [number, number], lift: readonly [number, number] = [0, 0]): void {
+  stand(ch: Float32Array, out: Pose, model: ModelSpace, weight: readonly [number, number], lift: readonly [number, number] = [0, 0], joints: Joints | null = null): void {
     const { b } = this.sk;
     model.solve(out);
     for (const k of [0, 1] as const) {
-      if (weight[k] <= 0) continue;
-      const o = FOOT + k * 4;
       const [thigh, calf, foot] = k === 0 ? [b.thigh_l, b.calf_l, b.foot_l] : [b.thigh_r, b.calf_r, b.foot_r];
+      if (weight[k] <= 0) {
+        joints?.knee[k].set(0, 0, 1).applyQuaternion(model.rot[thigh]).applyQuaternion(_q.copy(model.rot[b.pelvis]).invert());
+        continue;
+      }
+      const o = FOOT + k * 4;
       footAt(ch[o], ch[o + 1], ch[o + 2], ch[o + 3], _goal, _f);
       _goal.y += lift[k];
       const was = _u.copy(model.rot[foot]);
@@ -481,6 +508,7 @@ export class Poser {
       // Knees follow the toes, or the thigh once the foot is free.
       _palm.set(Math.sin(ch[o + 2] * DEG), 0.1, Math.cos(ch[o + 2] * DEG));
       this.target.pole = _knee.set(0, 0, 1).applyQuaternion(model.rot[thigh]).lerp(_palm, weight[k]);
+      if (joints) this.turnKnee(joints, k, model, model.pos[thigh], this.target.position);
       solveLimb(this.sk, out, model, thigh, calf, foot, this.target);
       setModelRotation(this.sk, out, model, foot, was.slerp(_f, weight[k]));
     }
@@ -489,8 +517,9 @@ export class Poser {
   /**
    * Turns forearms and wrists until the blades point where the keys want them. In a cut the edge
    * goes first: `cuts` holds the plane each blade swings in. Needs `model` solved.
+   * `joints` has where they were a moment ago and gets what they are now.
    */
-  aimBlades(ch: Float32Array, out: Pose, model: ModelSpace, grips: readonly [Grip, Grip], cuts: readonly [Cut, Cut] | null = null): void {
+  aimBlades(ch: Float32Array, out: Pose, model: ModelSpace, grips: readonly [Grip, Grip], cuts: readonly [Cut, Cut] | null = null, joints: Joints | null = null): void {
     const { b, restPos } = this.sk;
     for (const k of [0, 1] as const) {
       const o = BLADE + k * 3;
@@ -505,7 +534,8 @@ export class Poser {
         const edge = _palm.copy(grips[k].edge).applyQuaternion(aim);
         const want = _knee.crossVectors(cut.normal, axis);
         if (want.lengthSq() > 0.02) {
-          const roll = Math.atan2(_side.crossVectors(edge, want).dot(axis), edge.dot(want));
+          let roll = Math.atan2(_side.crossVectors(edge, want).dot(axis), edge.dot(want));
+          if (joints) roll = joints.roll[k] = onFrom(roll, joints.roll[k]);
           aim.premultiply(_q.setFromAxisAngle(axis, clamp(roll, -ROLL, ROLL) * cut.weight * strength));
         }
       }
@@ -513,8 +543,10 @@ export class Poser {
       const along = _palm.copy(restPos[hand]).normalize();
       const bent = _u.copy(model.rot[fore]).invert().multiply(aim);
       if (bent.w < 0) bent.set(-bent.x, -bent.y, -bent.z, -bent.w);
-      const turn = clamp(2 * Math.atan2(bent.x * along.x + bent.y * along.y + bent.z * along.z, bent.w), -TWIST, TWIST);
-      const full = 2 * Math.atan2(bent.x * along.x + bent.y * along.y + bent.z * along.z, bent.w);
+      let full = 2 * Math.atan2(bent.x * along.x + bent.y * along.y + bent.z * along.z, bent.w);
+      if (joints) full = joints.want[k] = onFrom(full, joints.want[k]);
+      let turn = clamp(full, -TWIST, TWIST);
+      if (joints) turn = joints.turn[k] = clamp(turn, joints.turn[k] - FOREARM * joints.dt, joints.turn[k] + FOREARM * joints.dt);
       bent.multiply(_q.setFromAxisAngle(along, -full));
       const angle = 2 * Math.acos(clamp(Math.abs(bent.w), 0, 1));
       if (angle > WRIST) bent.slerp(_q.identity(), 1 - WRIST / angle);
@@ -523,6 +555,21 @@ export class Poser {
       setModelRotation(this.sk, out, model, fore, _u.copy(model.rot[fore]).multiply(_q.setFromAxisAngle(along, turn * 0.55)));
       setModelRotation(this.sk, out, model, hand, goal);
     }
+  }
+
+  /** The knee goes around the line from hip to foot, and never faster than a knee can. It is remembered as her hips see it. Works on `_knee`. */
+  private turnKnee(joints: Joints, k: 0 | 1, model: ModelSpace, hip: Vector3, foot: Vector3): void {
+    const hips = model.rot[this.sk.b.pelvis];
+    const along = _side.subVectors(foot, hip).normalize();
+    const flat = (v: Vector3) => v.addScaledVector(along, -v.dot(along));
+    const was = flat(_was.copy(joints.knee[k]).applyQuaternion(hips));
+    flat(_knee);
+    if (was.length() > 0.15 && _knee.lengthSq() > 1e-6 && joints.dt < Infinity) {
+      const off = Math.atan2(_around.crossVectors(was, _knee).dot(along), was.dot(_knee));
+      const most = KNEES * joints.dt;
+      if (Math.abs(off) > most) _knee.copy(was).applyQuaternion(_q.setFromAxisAngle(along, Math.sign(off) * most));
+    }
+    joints.knee[k].copy(_knee.normalize()).applyQuaternion(_q.copy(hips).invert());
   }
 
   private readonly target: LimbTarget = { position: new Vector3(), pole: null, hinge: X };

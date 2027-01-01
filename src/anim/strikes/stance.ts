@@ -47,8 +47,12 @@ export interface StrikePose {
   outOf?: { arms: Window; legs: Window };
   /** When her left hand is on the grip of the sword as well. */
   grip?: Window;
-  /** The foot that is out in front at the end, 0 left and 1 right: the run goes on from there. */
-  into?: 0 | 1;
+  /** Out of her run: the foot that pushes her off, 0 left and 1 right, and when it does. Until then her legs belong to the baked run. */
+  leaves?: { foot: 0 | 1; at: number };
+  /** The foot she comes down on and when. From there on they do again, and from `out` on all of her. */
+  lands?: { foot: 0 | 1; at: number; out?: number };
+  /** When both palms are on the ground and carry her. They stay on one spot for as long. */
+  palms?: Window;
   /** She stays down: her height is worked out so that she lies on the ground, and in the recovery she is back in her slide. */
   low?: boolean;
 }

@@ -8,6 +8,15 @@ The number is in the top right corner of the game, on phones at the bottom (`src
 
 An update with several changes goes up once, by its biggest one. Times are Pacific.
 
+## 10.50 (December 31, 2026, 5:38 PM)
+
+- Attacks follow the same rule as the rolls: what stands on the ground stays there, and the baked run carries her in and out
+- Knee, shoulder ram and wheel kick push off from one foot and land on the other, in step with her run
+- Handspring goes over two planted hands. The flying kick lands in a step of the run
+- Knives and sword out of a roll, and the sword out of a slide, come up over planted feet
+- No more hitch when an attack begins at speed
+- Combos: forearms and knees no longer flip over, and her feet stay put between blows
+
 ## 10.40 (December 31, 2026, 5:29 PM)
 
 - Running with a charged bolt: her free arm, chest and steps now run on as in her normal run, the light floats in her hand, and the charge starts and ends without a jump. Same while aiming

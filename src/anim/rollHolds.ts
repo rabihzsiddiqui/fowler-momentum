@@ -71,9 +71,9 @@ export class RollHolds {
 
   /**
    * Call once a picture during a roll. `side` is -1 for a roll that is drawn mirrored. An attack out of a roll goes on
-   * with it for a while: then `after` is how long ago the attack began and `share` how much of the roll is left.
+   * with it for a while: then `after` is how long ago the attack began.
    */
-  update(c: Character, view: View, low: Low, side: 1 | -1, world: CollisionWorld, after = 0, share = 1): void {
+  update(c: Character, view: View, low: Low, side: 1 | -1, world: CollisionWorld, after = 0): void {
     const lead = C.low.ease;
     const now = low.through * C.roll.time + after;
     for (const hold of low.holds()) {
@@ -91,7 +91,7 @@ export class RollHolds {
       if (weight <= 0) continue;
       const limb = (hand ? this.plants.hands : this.plants.feet)[k];
       limb.passing = true;
-      limb.set(spot, weight * share * C.low.hold);
+      limb.set(spot, weight * C.low.hold);
     }
   }
 

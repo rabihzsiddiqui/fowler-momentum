@@ -1,6 +1,6 @@
 import { Box3, Euler, Quaternion, Vector3 } from 'three';
 import { C } from '../config';
-import { DEG, TAU, UP, Spring, angleTo, clamp, damp, lerp, saturate, smooth, smoothstep, yawOf } from '../core/math';
+import { DEG, TAU, UP, Spring, angleTo, approach, clamp, damp, lerp, saturate, smooth, smoothstep, yawOf } from '../core/math';
 import { RayHit } from '../physics/colliders';
 import type { CollisionWorld } from '../physics/world';
 import type { Character } from '../sim/character';
@@ -15,6 +15,7 @@ import { forceOf, releaseOf } from './aim/flick';
 import { Bearing } from './bearing';
 import { BodyLayer, add } from './body';
 import { Cape } from './cape';
+import { Carry } from './carry';
 import { Climb } from './climb';
 import { JUMP_TIMES } from './clips';
 import { BALL, Feet } from './feet';
@@ -29,10 +30,11 @@ import { CLING, HANG, HOP, KONG, LEAP, MANTLE, SPRING, VAULT } from './moves';
 import { BALL_UP, Plants, isBelow, plantWeight } from './plants';
 import { RollHolds } from './rollHolds';
 import { strikePose } from './strikes';
+import { StrikeHolds } from './strikeHolds';
 import { MOVING } from './strikes/moving';
 import { type Move, Poser, mirrorChannels, newChannels } from './poser';
 import { Ragdoll } from './ragdoll';
-import { ModelSpace, Pose, type Skeleton } from './skeleton';
+import { ModelSpace, Pose, type Skeleton, nlerp } from './skeleton';
 import { type GarmentInput, Skirt } from './skirt';
 import { WallRun } from './wallRun';
 import { Leap } from './leap';
@@ -93,8 +95,15 @@ export class Animator {
   readonly wings: Wings;
   readonly plants: Plants;
   private readonly holds: RollHolds;
+  private readonly palms: StrikeHolds;
+  /** The run under an attack that grows out of it. */
+  readonly carry = new Carry();
   /** The strike began in a roll. */
   private risen = false;
+  /** 1 to 0 after an attack out of her run: how much her feet still go by the run alone. */
+  private sure = 0;
+  /** 0 to 1: how far she already reaches for the ground at the end of an attack in the air. */
+  private reaching = 0;
   /** How her legs were turned in the last picture and in the one before. */
   private readonly seen = Array.from({ length: 6 }, () => new Quaternion());
   private readonly stepped = Array.from({ length: 6 }, () => new Quaternion());
@@ -145,6 +154,10 @@ export class Animator {
   private readonly ground = [{ down: false, at: new Vector3() }, { down: false, at: new Vector3() }];
   private readonly ankles: [Vector3, Vector3] = [new Vector3(), new Vector3()];
   private readonly soles: [Quaternion, Quaternion] = [new Quaternion(), new Quaternion()];
+  /** The same for the run under a blow, and which of its feet are on the ground. */
+  private readonly run: [Vector3, Vector3] = [new Vector3(), new Vector3()];
+  private readonly runSoles: [Quaternion, Quaternion] = [new Quaternion(), new Quaternion()];
+  private readonly stepping: [boolean, boolean] = [false, false];
   /** How far stride warping moved each ankle. Fades when another source takes over. */
   private readonly warp: [Vector3, Vector3] = [new Vector3(), new Vector3()];
   private warpWeight = 1;
@@ -215,6 +228,7 @@ export class Animator {
       Object.assign((keys: Float32Array) => (strike(keys), lowest(data.hull, model)), { outline: (keys: Float32Array) => (strike(keys), profile(data.hull, model)), limbs }),
     );
     this.fighter = new Fighter(data, this.poser, this.low.lowest, this.aimBody);
+    this.palms = new StrikeHolds(this.sk, this.fighter, this.plants);
     this.fighter.prepare(MOVING.daggers.slide!);
   }
 
@@ -250,7 +264,7 @@ export class Animator {
     this.blend.transition(halflife * far);
   }
 
-  private onEvent(e: SimEvent, c: Character, view: View, dt: number): void {
+  private onEvent(e: SimEvent, c: Character, view: View, world: CollisionWorld, dt: number): void {
     // Her body stays with her aim in a jump and out of it.
     if (c.fight.aiming.on && (e.type === 'jump' || e.type === 'land')) {
       if (e.type === 'jump' && (e.wings || e.wall)) this.aimBody.leap();
@@ -311,7 +325,7 @@ export class Animator {
         if (c.speed > 1.5) {
           // The foot that is in front lands first and takes the next step.
           const right = this.ankles[1].z > this.ankles[0].z;
-          this.gait.stepInto(right ? 1 : 0);
+          if (this.source !== 'strike' || this.reaching === 0) this.gait.stepInto(right ? 1 : 0);
           this.use('run', C.blend.land);
         } else {
           this.settleTime = JUMP_TIMES.land;
@@ -341,11 +355,18 @@ export class Animator {
         }
         break;
       case 'strike':
-        if (e.strike.rush) this.fighter.side = this.sideOf(e.strike, c);
+        if (e.strike.rush) {
+          this.fighter.side = this.carry.begin(e.strike, this.gait, this.sideOf(e.strike, c));
+          this.fighter.air = this.carry.on ? this.carry.air : null;
+        } else this.carry.stop();
+        if (this.source === 'wall') this.wallRun.spring(world);
+        else this.wallRun.stop();
         this.fighter.outOf(this.below(e.strike));
         this.risen = this.source === 'roll';
+        this.palms.start();
+        this.reaching = 0;
         // Every strike of a combo is a switch of its own.
-        this.use('strike', C.blend.strike);
+        this.use('strike', e.strike.rush ? C.blend.rushIn : C.blend.strike);
         break;
       case 'dive':
         this.use('dive', e.landed ? 0.025 : C.blend.strike);
@@ -401,14 +422,15 @@ export class Animator {
   }
 
   /** Which way around she does an attack: it goes on with the turn, the wall or the leap it comes from. */
-  private sideOf({ rush, arms }: Strike, c: Character): 1 | -1 {
+  private sideOf({ rush, arms }: Strike, c: Character): 1 | -1 | null {
     // The sword stays in her right hand.
     if (arms === 'sword') return 1;
     if (arms === 'daggers' && rush !== 'wall') return this.side;
     if (rush === 'wheel') return angleTo(yawOf(c.vel.x, c.vel.z), c.fight.rush.yaw) < -0.2 ? -1 : 1;
     if (rush === 'wall') return this.wallRun.side === 1 ? -1 : 1;
     if (rush === 'fly') return this.air.mirrored ? -1 : 1;
-    return 1;
+    // For a knee or a ram she takes the leg that is ready.
+    return rush === 'knee' || rush === 'ram' ? null : 1;
   }
 
   /** The roll or slide that goes on under the start of an attack. */
@@ -419,6 +441,52 @@ export class Animator {
       this.low.ahead(t, out);
       if (flip) mirrorChannels(out);
     };
+  }
+
+  /** In an attack that her run carries. */
+  private get carried(): boolean {
+    return this.source === 'strike' && this.carry.on;
+  }
+
+  /** The run goes on below the blow: its feet, and how far each leg still belongs to it. */
+  private runUnder(view: View, dt: number): void {
+    const { carry, scratch: run } = this;
+    const { b } = this.sk;
+    carry.update(view.time, dt);
+    this.gait.evaluate(run);
+    this.runFeet(run);
+    for (const k of [0, 1] as const) {
+      const share = 1 - carry.legs[k];
+      this.stepping[k] = this.gait.contact[k] && share > 0.95;
+      // Near enough for the last bit to be found by IK
+      for (const i of k === 0 ? [b.thigh_l, b.calf_l, b.foot_l] : [b.thigh_r, b.calf_r, b.foot_r]) nlerp(this.pose.rot[i], run.rot[i], share);
+    }
+  }
+
+  /** Before an attack in the air meets the ground, she reaches for it with the foot in front and lands in a step of her run. */
+  private comeDown(c: Character, view: View, world: CollisionWorld, dt: number): void {
+    const { rush } = this.lastStrike!;
+    if (rush !== 'fly' && rush !== 'wall') return;
+    const fall = -view.vel.y;
+    const near = c.fight.rush.hit < 0 && fall > 1 && view.speed > 1.5 && !c.ground.on && this.dropBelow(world, view.pos) < fall * C.momentum.reach;
+    // In the middle of a turn there is no way down to a step.
+    if (near && this.reaching === 0 && strikePose(this.lastStrike!).spins && (this.fighter.swing?.stage ?? 0) < 1.7) return;
+    if (near && this.reaching === 0) this.gait.stepInto(this.ankles[1].z > this.ankles[0].z ? 1 : 0);
+    this.reaching = approach(this.reaching, near ? 1 : 0, dt / C.momentum.reach);
+    if (this.reaching === 0) return;
+    this.gait.run = 1;
+    this.gait.evaluate(this.scratch);
+    this.pose.blend(this.scratch, smooth(this.reaching));
+  }
+
+  /** Where the run alone has her feet. */
+  private runFeet(run: Pose): void {
+    this.model.solve(run);
+    const { b } = this.sk;
+    for (const k of [0, 1] as const) {
+      this.run[k].copy(this.model.pos[k === 0 ? b.foot_l : b.foot_r]);
+      this.runSoles[k].copy(this.model.rot[k === 0 ? b.foot_l : b.foot_r]);
+    }
   }
 
   /** In a cut that stays down in the slide. */
@@ -456,7 +524,7 @@ export class Animator {
   update(c: Character, view: View, events: readonly SimEvent[], world: CollisionWorld, dt: number): void {
     if (dt <= 0) return;
     this.legs.forEach((i, n) => this.stepped[n].copy(this.seen[n]) && this.seen[n].copy(this.pose.rot[i]));
-    for (const e of events) this.onEvent(e, c, view, dt);
+    for (const e of events) this.onEvent(e, c, view, world, dt);
     this.follow(c);
     if (this.source !== 'strike') this.fighter.swing = null;
     const grounded = c.ground.on;
@@ -492,7 +560,7 @@ export class Animator {
       this.gait.advance(dt, view.vel.length(), 0);
       this.gait.phase = this.wallRun.phase;
       this.gait.run = 1;
-    } else this.gait.advance(dt, grounded ? forward : 0, grounded ? left : 0);
+    } else this.gait.advance(dt, grounded ? forward : 0, grounded ? left : 0, this.carried ? this.carry.pace(view.time, this.gait) : 1);
     if (this.source === 'settle') {
       this.settleTime += dt;
       // Before the pose is taken: a switch has to see the pose it goes to, or she is thrown past it.
@@ -540,8 +608,11 @@ export class Animator {
       this.fighter.strike(c.fight.strike ?? this.lastStrike!, view.time, this.pose);
       this.lastStrike = c.fight.strike ?? this.lastStrike;
       this.struck = view.time;
+      if (this.carried) this.runUnder(view, dt);
+      this.palms.update(this.lastStrike!, c, view, world);
+      this.comeDown(c, view, world, dt);
       // Out of a roll she still gets up on her feet first.
-      if (this.risen && this.fighter.underfoot > 0) this.holds.update(c, view, this.low, this.side, world, view.time, this.fighter.underfoot);
+      if (this.risen && this.fighter.underfoot > 0) this.holds.update(c, view, this.low, this.side, world, view.time);
     } else if (this.source === 'dodge') {
       this.fighter.dodge(c, view, this.pose);
     } else if (this.source === 'fuse') {
@@ -568,6 +639,12 @@ export class Animator {
     this.fighter.shiver(this.pose);
     if (this.source !== 'down') this.blendIn(dt);
 
+    // Out of an attack her feet go on exactly where the run has them, while her hips are still coming back from the blow.
+    this.sure = this.source === 'run' ? approach(this.sure, 0, dt / RETURNS) : 0;
+    if (this.sure > 0) {
+      this.gait.evaluate(this.scratch);
+      this.runFeet(this.scratch);
+    }
     // Where the clips want her feet, before any layer moves the hips
     this.model.solve(this.pose);
     const { b } = this.sk;
@@ -576,9 +653,19 @@ export class Animator {
       const foot = k === 0 ? b.foot_l : b.foot_r;
       this.ankles[k].copy(this.model.pos[foot]);
       this.soles[k].copy(this.model.rot[foot]);
-      if (this.source === 'run' || (this.source === 'aim' && grounded)) {
+      if (this.carried) {
+        // The leg that runs stands where the run has it, whatever the hips above do.
+        const share = 1 - this.carry.legs[k];
+        this.warpWeight = 1;
+        this.warp[k].copy(this.run[k]);
+        this.gait.warp(this.warp[k], k);
+        this.warp[k].sub(this.ankles[k]).multiplyScalar(share);
+        this.soles[k].slerp(this.runSoles[k], share);
+      } else if (this.source === 'run' || (this.source === 'aim' && grounded)) {
         this.warpWeight = Math.min(1, this.warpWeight + dt / 0.12);
-        this.warp[k].copy(this.ankles[k]);
+        const sure = smooth(saturate(this.sure * 2));
+        this.warp[k].copy(this.ankles[k]).lerp(this.run[k], sure);
+        this.soles[k].slerp(this.runSoles[k], sure);
         this.gait.warp(this.warp[k], k);
         this.warp[k].sub(this.ankles[k]).multiplyScalar(this.warpWeight);
       } else {
@@ -624,7 +711,7 @@ export class Animator {
 
     this.rest(c, dt);
 
-    const standing = grounded && (this.source === 'run' || this.source === 'wind' || this.source === 'settle' || aims || planted);
+    const standing = grounded && (this.source === 'run' || this.source === 'wind' || this.source === 'settle' || aims || planted || this.carried);
     this.place(view, grounded, dt, c, world);
     this.position.addScaledVector(this.surface, this.lift);
     this.plants.reach(this.model, this.position, this.rotation, dt);
@@ -638,11 +725,11 @@ export class Animator {
         stance: this.yawTurn,
         ankles: this.ankles,
         soles: this.soles,
-        contact: this.source === 'run' || aims ? this.gait.contact : this.source === 'wind' ? this.leap.pushing : planted ? this.stands : BOTH,
+        contact: this.source === 'run' || aims ? this.gait.contact : this.carried ? this.stepping : this.source === 'wind' ? this.leap.pushing : planted ? this.stands : BOTH,
         grounded: standing,
-        standing: this.source === 'hurt' || this.source === 'settle' || ((this.source === 'run' || aims) && this.gait.run < 0.3),
+        steps: this.source === 'hurt' || this.source === 'settle' || ((this.source === 'run' || aims) && this.gait.run < 0.3) ? C.feet.stepAt : planted ? C.feet.stepFight : Infinity,
         velocity: view.vel,
-        stride: aims || this.source === 'run' || this.source === 'wind' ? this.gait.run : 0,
+        stride: aims || this.source === 'run' || this.carried || this.source === 'wind' ? this.gait.run : 0,
         toes: planted,
       },
       world,
@@ -784,6 +871,14 @@ export class Animator {
       if (this.source === 'run') this.blend.transition(0.06);
     }
     if (FIGHT.has(state)) {
+      // The blow is done, and the run already has her again.
+      if (state === 'rush' && this.carry.on && this.carry.over(c.time)) {
+        if (this.source === 'strike') {
+          this.use('run', C.blend.rushOut);
+          this.sure = 1;
+        }
+        return;
+      }
       const source = state === 'rush' ? 'strike' : (state as Source);
       if (this.source === source) return;
       if (state === 'down' && c.landing.kind === 'crash' && c.landing.since < 0.1) this.crash(c);
@@ -826,8 +921,10 @@ export class Animator {
       if (slid && state === 'ground') this.low.leave();
       // Out of a trick on the foot that is in front.
       const front = this.source === 'slide' || (this.source === 'trick' && (c.trick?.kind === 'vault' || c.trick?.kind === 'kong')) ? 1 : 0;
-      const cut = this.source === 'strike' && this.lastStrike?.rush ? strikePose(this.lastStrike).into : undefined;
-      if (cut !== undefined) this.gait.stepInto((this.fighter.side === 1 ? cut : 1 - cut) as 0 | 1);
+      if (this.carried) {
+        this.carry.stop();
+        this.sure = 1;
+      }
       // Out of her aim she runs on in the same step.
       else if (c.speed > 1.5 && this.source !== 'aim') this.gait.stepInto((this.side === 1 ? front : 1 - front) as 0 | 1);
       this.use('run', low || (this.source === 'aim' ? C.blend.aimOut : FIGHT.has(this.source) ? C.blend.strikeOut : C.blend.trickOut));
@@ -1047,7 +1144,7 @@ export class Animator {
   private stepOnWall(dt: number): void {
     const run = this.wallRun;
     const before = run.pushing;
-    const off = this.source === 'air' && before > 0;
+    const off = (this.source === 'air' || this.source === 'strike') && before > 0;
     if (this.source !== 'wall' && !off) return run.stop();
     if (off) run.extend(dt);
     run.pin(this.pose, this.model, this.position, this.rotation, off);
@@ -1126,6 +1223,8 @@ export class Animator {
   }
 }
 
+/** Her hips need this long to come back from a blow (s). */
+const RETURNS = 0.35;
 const BOTH = [true, true] as const;
 const NOWHERE = Object.freeze(new Vector3()) as Vector3;
 const LYING: ReadonlySet<string> = new Set(['slide', 'roll', 'rise', 'down']);

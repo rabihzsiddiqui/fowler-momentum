@@ -17,7 +17,7 @@ import { BACKFLIP, CHARGE, DIVE_AIR, DIVE_LAND, DIVE_STEPS, DROP_AIR, DROP_LAND,
 import { type LimbTarget, setModelRotation, solveLimb } from './ik';
 import type { KestrelData } from './kestrel';
 import { ANKLE } from './locomotion';
-import { BLADE, CHANNELS, type Chain, type Cut, FOOT, type Grip, type Move, Poser, bodyTurn, mirrorChannels, newChannels, readGrip, readPalm, sampleChain } from './poser';
+import { BLADE, CHANNELS, type Chain, type Cut, FOOT, type Grip, type Move, Poser, bodyTurn, mirrorChannels, newChannels, newJoints, readGrip, readPalm, sampleChain } from './poser';
 import { SWORD_CHARGE, SWORD_DIVE_AIR, SWORD_DIVE_LAND, SWORD_DIVE_STEPS, SWORD_GUARD, SWORD_STANCE } from './swordMoves';
 import { ModelSpace, Pose, type Skeleton, nlerp } from './skeleton';
 import { type StrikePose, strikePose } from './strikes';
@@ -113,6 +113,13 @@ export function stageOf(s: Strike, time: number): number {
   return 2 + (time - s.startup - s.active) / Math.max(s.recovery, 1e-3);
 }
 
+/** The other way around: seconds into a strike for a key time. */
+export function momentOf(s: Strike, stage: number): number {
+  return stage < 1 ? stage * s.startup : stage < 2 ? s.startup + (stage - 1) * s.active : s.startup + s.active + (stage - 2) * s.recovery;
+}
+
+/** How firmly she keeps to the drawn pose while her hands carry her (1/s). */
+const GRIPS = 50;
 /** The heel is pulled back and comes down in the last moment of a fall (s). */
 const CHOP = 0.16;
 /** A heel drop that ends this close to somebody lands on them, otherwise on the ground (m). */
@@ -139,6 +146,8 @@ const _part = new Quaternion();
 const _spots = newChannels();
 const _goals = [new Quaternion(), new Quaternion(), new Quaternion()] as const;
 const SPREAD = [0.3, 0.65, 1] as const;
+/** Seconds in which her left hand takes the sword or lets go of it. */
+const GRABS = 0.1;
 /** The left hand holds a sword this far behind the right one (m). */
 const SECOND_HAND = 0.1;
 
@@ -180,6 +189,7 @@ export class Fighter {
   sword = 0;
   /** 0 to 1: the left hand is on the grip of the sword as well. */
   private both = 0;
+  private bothBefore = 0;
   /** 0 to 1: how far each empty hand is closed. */
   readonly fists: Pair<number> = [0, 0];
   /** 0 to 1: light gathered in the blades. */
@@ -226,6 +236,11 @@ export class Fighter {
   private readonly planes: Pair<Cut> = noCuts();
   private readonly cuts: Pair<Cut> = noCuts();
   current: Strike | null = null;
+  /** Where her forearms and knees are in this strike, as if she was right-handed, and the same for looking back. */
+  private readonly joints = newJoints();
+  private readonly jointsThen = newJoints();
+  /** How far into the strike that is (s). */
+  private shownAt = 0;
   private readonly second: LimbTarget = { position: new Vector3(), pole: null, hinge: new Vector3(0, 1, 0) };
   private readonly fist: { bone: number; rot: Quaternion }[][];
   private readonly bare: { bone: number; rot: Quaternion }[][];
@@ -258,6 +273,8 @@ export class Fighter {
   private readonly swings = new Spring();
   private readonly carried: Borne = { on: false, throws: false, aside: 0, rise: 0, run: 0, hurry: false };
 
+  /** When she is off the ground in an attack out of her run, in stages. */
+  air: readonly [number, number] | null = null;
   /** The roll or slide the current strike came out of, `t` seconds after the strike began. */
   private under: ((t: number, out: Float32Array) => void) | null = null;
   /** How much of her legs still belongs to the move that a strike grows out of, 1 to 0. */
@@ -405,6 +422,7 @@ export class Fighter {
     const alert = f.target || f.sinceFight < 2.2 || this.fusion.moving || this.spell || aiming.carries || c.state === 'guard' || c.state === 'charge';
     this.ready.update(alert && c.ground.on ? 1 : 0, alert ? 0.05 : 0.16, dt);
 
+    this.bothBefore = this.both;
     this.both = 0;
     let changed = false;
     if (this.spell && this.fresh) this.spell.light = this.spell.pose === CASTS.bolt && c.state === 'ground' && view.speed > ON_THE_RUN;
@@ -727,7 +745,9 @@ export class Fighter {
     model.solve(written);
     const goal = this.second.position.copy(this.grips[1].axis).applyQuaternion(model.rot[sk.b.hand_r]).multiplyScalar(-SECOND_HAND).add(model.pos[sk.b.hand_r]);
     const hand = model.pos[sk.b.hand_l];
-    this.both = Math.max(least, 1 - smoothstep(0.08, 0.2, goal.distanceTo(hand)));
+    // A hand closes and opens in its own time, however fast the sword goes by.
+    const most = this.dt / GRABS;
+    this.both = clamp(Math.max(least, 1 - smoothstep(0.08, 0.2, goal.distanceTo(hand))), this.bothBefore - most, this.bothBefore + most);
     if (this.both <= 0) return;
     goal.lerpVectors(hand, goal, this.both);
     solveLimb(sk, written, model, sk.b.upperarm_l, sk.b.lowerarm_l, sk.b.hand_l, this.second);
@@ -783,6 +803,9 @@ export class Fighter {
       this.current = s;
       this.played = null;
       this.contact[0] = this.contact[1] = true;
+      this.joints.dt = Infinity;
+      this.joints.roll.fill(0);
+      this.joints.want.fill(0);
       pose.move.start(this.chained ? this.from : null);
       this.plan(s, pose);
     }
@@ -790,8 +813,11 @@ export class Fighter {
     const { written } = this;
     const arm = pose.hand === 'both' ? 2 : pose.hand === 'l' ? 0 : pose.hand === 'r' ? 1 : -1;
     this.weight.run(t, (at, keys) => this.want(s, at, keys), (at, m) => {
-      strikeMood(stageOf(s, at), m);
+      const stage = stageOf(s, at);
+      strikeMood(stage, m);
       m.arm = arm;
+      // On her hands she holds herself up. Thrown on by her own swing she would lose the ground.
+      if (pose.palms && stage < 1) m.pin = Math.max(m.pin, GRIPS * smoothstep(pose.palms[0] - 0.4, pose.palms[0], stage));
     }, this.keys);
     const now = this.dress(s, t, this.keys, written, this.base);
     this.swing = { hand: pose.hand, stage: now, mirrored };
@@ -799,9 +825,11 @@ export class Fighter {
     if (mirrored && this.mark) this.mark.at.x *= -1;
     if (this.contacts.lean(written, pose, now, this.mark, REACH[s.arms])) this.model.solve(written);
     this.steps(s, pose, now);
-    this.poser.stand(this.keys, written, this.model, this.free, this.lifts);
+    this.poser.stand(this.keys, written, this.model, this.free, this.lifts, this.joints);
     this.contacts.meet(written, this.model, pose);
-    if (s.arms !== 'hands') this.poser.aimBlades(this.keys, written, this.model, this.grips, this.cutting(pose, now, this.cuts));
+    if (s.arms !== 'hands') this.poser.aimBlades(this.keys, written, this.model, this.grips, this.cutting(pose, now, this.cuts), this.joints);
+    this.joints.dt = this.dt;
+    this.shownAt = t;
     if (s.arms === 'sword') this.hold(written, pose.grip ? smoothstep(pose.grip[0], pose.grip[0] + 0.4, now) * (1 - smoothstep(pose.grip[1], pose.grip[1] + 0.4, now)) : 0);
     if (!pose.spins || s.series !== 'rush') this.watch(written, C.chain.eyes);
     if (mirrored) {
@@ -822,6 +850,15 @@ export class Fighter {
     this.written.copy(out);
     this.poser.write(this.keys, this.written);
     out.blend(this.written, w);
+  }
+
+  /** How a strike that never turns around looks `t` seconds into it, in her own space. */
+  foresee(s: Strike, t: number): ModelSpace {
+    const { keys, written, base, model } = this.between;
+    this.want(s, t, keys);
+    this.dress(s, t, keys, written, base);
+    model.solve(written);
+    return model;
   }
 
   /** Looks ahead to the hit, to know where it lands and which way the edges have to face. */
@@ -946,7 +983,7 @@ export class Fighter {
 
     if (pose.hop) {
       // Up and down like a thing that was thrown
-      const [up, down] = pose.air ?? [0.45, 1.75];
+      const [up, down] = (pose.leaves && this.air) || pose.air || [0.45, 1.75];
       const u = saturate((now - up) / (down - up));
       written.pos[this.sk.b.pelvis].y += pose.hop * 4 * u * (1 - u);
     }
@@ -963,7 +1000,11 @@ export class Fighter {
     this.weight.at(t, keys);
     this.dress(s, t, keys, written, base);
     model.solve(written);
-    if (s.arms !== 'hands') this.poser.aimBlades(keys, written, model, this.grips, this.cutting(strikePose(s), stageOf(s, t), this.between.cuts));
+    if (s.arms !== 'hands') {
+      this.jointsThen.dt = Math.abs(this.shownAt - t);
+      for (const of of ['roll', 'want', 'turn'] as const) for (const k of [0, 1] as const) this.jointsThen[of][k] = this.joints[of][k];
+      this.poser.aimBlades(keys, written, model, this.grips, this.cutting(strikePose(s), stageOf(s, t), this.between.cuts), this.jointsThen);
+    }
     const mirrored = this.mirrored(s);
     const at = mirrored ? this.sk.mirror[bone] : bone;
     for (const [from, out] of [[a, outA], [b, outB]] as const) {
@@ -1007,7 +1048,9 @@ export class Fighter {
       this.contact[k] = !step;
       // A long step goes higher than a short one.
       this.lifts[k] = step ? C.chain.lift * clamp(this.strides[k] / 0.35, 1, 2.2) * arch(step, stage) : 0;
-      this.free[k] = free ? 1 - smoothstep(free[0], free[0] + 0.5, stage) * (1 - smoothstep(free[1] - 0.35, free[1], stage)) : 1;
+      // A leg follows its angles only while the foot is up, or it would drag over the ground.
+      const [from, to] = free && step ? [Math.max(free[0], step[0]), Math.min(free[1], step[1])] : [0, 0];
+      this.free[k] = to > from ? 1 - smoothstep(from, from + 0.35, stage) * (1 - smoothstep(to - 0.35, to, stage)) : 1;
     }
     if (C.weight.pivot > 0) this.poser.pivot(this.keys, this.model, C.weight.pivot, this.lifts);
     for (const k of [0, 1] as const) {

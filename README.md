@@ -598,6 +598,21 @@ Rabih asked for the run with a held charge to follow the rule for every animatio
 - `tests/charge.test.ts` compares her with the plain run, at a run and a sprint, with each weapon: legs, free arm, chest, how calm the light is, and that the arm never jerks at the start, while it grows, at the shot, on the way back, in jumps, slides and in and out of the aim.
 - Sliders: `bear`.
 
+### Attacks on the same foundation
+
+Rabih asked for the attacks to follow the rule for every animation too, at least the ones that did not yet. All of them were measured: where feet and hands are on the ground, how fast they slide there, how much a joint jumps from one picture to the next, and how her hips move.
+
+- **The combos already followed it,** charged blows included: key poses on planted feet, hips first, blades led to the target. Their blows are as they were. What changed is what broke the rule: forearms and knees that flipped over, and feet that were moved a few centimetres at the start and end of each blow. Over 174 blows all feet together slid 9.2 m, now 0.9 m.
+- **Attacks out of a run** (`src/anim/carry.ts`): knee, ram and wheel kick used to lift off with both feet and glide. Now the baked run goes on below them. Its steps speed up or slow down a little, so that a foot pushes her off at the right moment. The blow has her legs while she is in the air, and the run takes them back with the foot she lands on. She takes the leg that is ready.
+- **Out of a roll and a slide:** the feet of the roll stay planted until she stands, and from there on her steps are the baked run again. The sword out of a slide comes up over a planted foot and no longer floats after it.
+- **Handspring** (`src/anim/strikeHolds.ts`): both palms get a spot on the real ground and stay on it while she goes over them. They used to skate at up to 25 m/s, and she hung 20 cm too high to reach the ground.
+- **Flying kick and cuts off a wall:** just before the ground she reaches for it with the foot in front and lands in a step of the run. Off a wall, the foot that was on the stone pushes her.
+- **Sliding kick:** she no longer drags her left hand along at the speed of the slide. It is out for balance.
+- **Into them:** her body used to stop for one tick when an attack out of a movement began, which showed as a hitch. She keeps her speed now.
+- Left alone: the plunges, and the knives in a slide, where sliding is the point.
+- Still weak: on slopes a foot can slip up to about 20 cm while she pushes off, and a knee moves abruptly for one picture in the quickest whirls.
+- Sliders: `blend.rushIn`, `blend.rushOut`, `feet.stepFight`, `momentum.reach`. `tests/attacks.test.ts` measures all of this on even ground and slopes.
+
 ### Targeting and the triggers
 
 Rabih asked for a mark over whoever she would target, which turns into the lock-on mark, for quick casts that look like the aimed ones, for a crosshair that locks on to her target and can still be moved a bit, and for a new layout: click the right stick to target, LT aims, RT shoots, and no sprint button besides the left stick.

@@ -81,10 +81,10 @@ const REAP: Key[] = [
   sword({ t: 0, pelvis: [0, 0.44, 0], turn: [6, -30, 0], spine: [22, -16, 0], head: [-6, 30, 0], armL: [40, 20, 0, 50, 0], armR: [-30, 24, 0, 20, 0], legL: [80, 20, 20, 126, 20], legR: [64, 6, 0, 50, 0] }, [-0.3, -0.12, -0.9]),
   sword({ t: 0.7, pelvis: [0, 0.5, 0.02], turn: [22, -36, 0], spine: [24, -24, 0], head: [-14, 58, 0], armL: [56, 14, 0, 50, 0], armR: [-52, 26, 0, 10, 0], legL: [54, 10, 0, 112, 30], legR: [86, 6, 0, 84, 0] }, [-0.2, 0, -1]),
   { t: 0.84, bladeR: at([22, -26, 0], -0.92, 0.1, 0.1) },
-  sword({ t: 1, pelvis: [0, 0.66, 0.1], turn: [22, -14, 0], spine: [18, -6, 0], head: [-20, 18, 0], armL: [30, 34, 0, 50, 0], armR: [20, 14, 0, 6, 0], legL: [36, 6, 0, 96, 34], legR: [62, 6, 0, 62, 4] }, [-0.15, 0, 1]),
-  sword({ t: 1.45, pelvis: [0, 0.94, 0.16], turn: [4, 12, 0], spine: [-8, 14, 0], head: [-6, -18, 0], armL: [-24, 46, 0, 40, 0], armR: [116, 0, 0, 10, 0], legL: [70, 5, 0, 96, 20], legR: [-10, 5, 0, 16, 34] }, [0.2, 0.75, 0.65]),
-  sword({ t: 2, pelvis: [0, 1, 0.12], turn: [-4, 20, 0], spine: [-16, 18, 0], head: [6, -20, 0], armL: [-40, 44, 0, 36, 0], armR: [168, -8, 0, 24, 0], legL: [50, 5, 0, 30, 6], legR: [-22, 5, 0, 40, 44] }, [0.35, 0.9, -0.2]),
-  sword({ t: 2.45, pelvis: [0, 0.94, 0.05], turn: [8, 12, 0], spine: [0, 6, 0], head: [-8, -12, 0], armL: [-10, 26, 0, 60, 0], armR: [100, 34, 0, 50, 0], legL: [8, 4, 0, 14, 26], legR: [40, 4, 0, 98, 24] }, [-0.2, 0.9, 0.2]),
+  sword({ t: 1, pelvis: [0, 0.7, 0.06], turn: [22, -14, 0], spine: [18, -6, 0], head: [-20, 18, 0], armL: [30, 34, 0, 50, 0], armR: [20, 14, 0, 6, 0], legL: [36, 6, 0, 96, 34], legR: [62, 6, 0, 62, 4] }, [-0.15, 0, 1]),
+  sword({ t: 1.45, pelvis: [0, 0.84, 0.06], turn: [4, 12, 0], spine: [-8, 14, 0], head: [-6, -18, 0], armL: [-24, 46, 0, 40, 0], armR: [116, 0, 0, 10, 0], legL: [70, 5, 0, 96, 20], legR: [-10, 5, 0, 16, 34] }, [0.2, 0.75, 0.65]),
+  sword({ t: 2, pelvis: [0, 0.89, 0.05], turn: [-4, 20, 0], spine: [-16, 18, 0], head: [6, -20, 0], armL: [-40, 44, 0, 36, 0], armR: [168, -8, 0, 24, 0], legL: [50, 5, 0, 30, 6], legR: [-22, 5, 0, 40, 44] }, [0.35, 0.9, -0.2]),
+  sword({ t: 2.45, pelvis: [0, 0.91, 0.03], turn: [8, 12, 0], spine: [0, 6, 0], head: [-8, -12, 0], armL: [-10, 26, 0, 60, 0], armR: [100, 34, 0, 50, 0], legL: [8, 4, 0, 14, 26], legR: [40, 4, 0, 98, 24] }, [-0.2, 0.9, 0.2]),
   ...after(0),
 ];
 
@@ -123,13 +123,13 @@ const LOOSE: Pick<StrikePose, 'steps' | 'free' | 'clip' | 'at'> = {
 
 export const MOVING: Record<Exclude<Arms, 'hands'>, Partial<Record<Rush, StrikePose>>> = {
   daggers: {
-    spring: pose(meeting(1.32, RIP), { ...LOOSE, into: 1, hand: 'both', spins: true, outOf: { arms: [0.1, 0.8], legs: [0.4, 0.85] } }),
+    spring: pose(meeting(1.32, RIP), { ...LOOSE, lands: { foot: 0, at: 0.96 }, hand: 'both', spins: true, outOf: { arms: [0.1, 0.8], legs: [0.4, 0.85] } }),
     slide: pose(meeting(1.2, RING), { ...LOOSE, hand: 'both', spins: true, low: true, outOf: { arms: [0, 0.6], legs: [0, 0.6] } }),
     wall: pose(meeting(1.18, WHIRL), { ...LOOSE, hand: 'both', spins: true }),
   },
   sword: {
-    spring: pose(meeting(1.33, CLEAVE), { ...LOOSE, into: 1, grip: [0.3, 1.8], hand: 'r', spins: true, outOf: { arms: [0.05, 0.75], legs: [0.4, 0.85] } }),
-    slide: pose(meeting(1.3, REAP), { ...LOOSE, into: 1, hand: 'r', spins: true, outOf: { arms: [0, 0.6], legs: [0.1, 0.8] } }),
+    spring: pose(meeting(1.33, CLEAVE), { ...LOOSE, lands: { foot: 0, at: 0.96 }, grip: [0.3, 1.8], hand: 'r', spins: true, outOf: { arms: [0.05, 0.75], legs: [0.4, 0.85] } }),
+    slide: pose(meeting(1.3, REAP), { ...LOOSE, lands: { foot: 1, at: 0.9 }, hand: 'r', spins: true, outOf: { arms: [0, 0.6], legs: [0.1, 0.8] } }),
     wall: pose(meeting(1.36, WHEEL_OVER), { ...LOOSE, grip: [0.1, 1.8], hand: 'r', spins: true }),
   },
 };

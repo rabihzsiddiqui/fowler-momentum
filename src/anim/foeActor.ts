@@ -291,7 +291,7 @@ export class FoeActor {
           contact: walks ? this.gait.contact : BOTH,
           // Dummies stand on their disc and slide with it.
           grounded: foe.kind !== 'dummy' && !(build.glides && walks),
-          standing: !walks || this.gait.run < 0.3,
+          steps: !walks || this.gait.run < 0.3 ? C.feet.stepAt : Infinity,
           velocity: _v.copy(foe.vel).multiplyScalar(1 / scale),
           stride: 0,
           toes: false,

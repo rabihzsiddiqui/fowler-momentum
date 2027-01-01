@@ -208,6 +208,11 @@ export class Character {
     if (this.ground.on || this.state === 'hang') this.lastWall = null;
     this.fight.tick(this, dt);
     (STATES[this.state] as State).tick(this, dt);
+    // The moment an attack grows out of her run still takes her further, or her whole body would hang for it.
+    if (this.state === 'rush' && this.time === 0 && this.pos.equals(this.prevPos)) {
+      this.time = dt;
+      rush.tick(this, dt);
+    }
     this.intent.clearPresses();
     if (this.pos.y < -30) this.respawn();
   }

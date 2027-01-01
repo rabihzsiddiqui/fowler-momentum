@@ -32,6 +32,8 @@ export class Locomotion {
   private readonly idlePose: Pose;
   private readonly weights: Record<RunName, number> = { Run_Forward: 1, Run_Back: 0, Run_Left: 0, Run_Right: 0 };
   private idleTime = 0;
+  /** Cycles per second at the speed she has. */
+  rate = 1;
   private right = 0.5;
   private half = 0.1;
 
@@ -42,8 +44,8 @@ export class Locomotion {
     this.idlePose = new Pose(data.skeleton);
   }
 
-  /** `forward` and `left` are speeds in her own space. */
-  advance(dt: number, forward: number, left: number): void {
+  /** `forward` and `left` are speeds in her own space. `pace` makes her steps quicker or slower than they would be. */
+  advance(dt: number, forward: number, left: number, pace = 1): void {
     const speed = Math.hypot(forward, left);
     const wasRunning = this.run > 0.05;
     this.idleTime += dt;
@@ -80,7 +82,8 @@ export class Locomotion {
     // Longer strides spend less of the cycle on the ground.
     this.half = half / Math.max(1, this.stride);
     const cycle = RUN_CLIP_SPEED * duration * this.stride;
-    if (speed > 0.05) this.phase = (this.phase + (speed / cycle) * dt) % 1;
+    this.rate = Math.max(0.2, speed / cycle);
+    if (speed > 0.05) this.phase = (this.phase + (speed / cycle) * dt * pace) % 1;
 
     const mids = [0, this.right];
     for (const k of [0, 1] as const) {
@@ -124,6 +127,11 @@ export class Locomotion {
   get last(): { foot: 0 | 1; past: number } {
     const [left, right] = [0, this.right].map((mid) => (this.phase - mid + this.half + 2) % 1);
     return left < right ? { foot: 0, past: left - this.half } : { foot: 1, past: right - this.half };
+  }
+
+  /** Part of a cycle until a foot comes down or has pushed her off, from 0 to 1. */
+  until(k: 0 | 1, what: 'down' | 'off'): number {
+    return (((k === 0 ? 0 : this.right) + (what === 'off' ? this.half : -this.half) - this.phase) % 1 + 2) % 1;
   }
 
   /** Phase of the run that starts with the given foot forward and about to land. */
